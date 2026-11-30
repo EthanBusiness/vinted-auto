@@ -99,6 +99,79 @@ def reponse_claude(corps):
             "usage": {"input_tokens": 3000, "output_tokens": 400, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}
 
 
+# ---------------------------------------------------------------- faux Vinted (recherche publique, visiteur anonyme)
+# Chaque catégorie reçoit des annonces au fil du temps ; une partie disparaît (= vendue), surtout les robes noires.
+VINTED_POP = {1065: 0.5, 1774: 0.15, 221: 0.05, 3001: 0.3}
+VINTED_ARTS = {}
+VINTED_ID = [100000]
+VINTED_VERROU = threading.Lock()
+VINTED_JOURNAL = {"accueil": 0, "recherches": 0, "sans_cookie": 0}
+MOTS_TEST = ["Robe midi noire manches bouffantes", "Robe longue bordeaux", "Pull col roulé blanc", "Robe fleurie été",
+             "Lot Lego Star Wars", "T-shirt basique gris"]
+
+
+def vinted_arbre():
+    return {"catalogs": [
+        {"id": 1904, "title": "Femmes", "catalogs": [{"id": 4, "title": "Vêtements", "catalogs": [
+            {"id": 10, "title": "Robes", "catalogs": [{"id": 1065, "title": "Robes d'été", "catalogs": []}, {"id": 1774, "title": "Mini-robes", "catalogs": []}]},
+            {"id": 12, "title": "Hauts et t-shirts", "catalogs": [{"id": 221, "title": "T-shirts", "catalogs": []}]}]}]},
+        {"id": 1918, "title": "Divertissement", "catalogs": [{"id": 3001, "title": "Lego", "catalogs": []}]}]}
+
+
+def vinted_avancer(cat):
+    """Ajoute quelques annonces et en fait disparaître (vendre) une partie."""
+    import random
+    r = random.Random(cat * 1000 + len(VINTED_ARTS.get(cat, [])))
+    arts = VINTED_ARTS.setdefault(cat, [])
+    n = 30
+    for k in range(n):
+        VINTED_ID[0] += 1
+        titre = MOTS_TEST[r.randrange(len(MOTS_TEST))]
+        arts.append({"id": VINTED_ID[0], "title": titre, "price": {"amount": str(r.choice([12.9, 19.9, 29.9, 34.9])), "currency_code": "EUR"},
+                     "brand_title": r.choice(["SHEIN", "Zara", ""]), "size_title": r.choice(["S", "M", "L"]),
+                     "status": "Neuf avec étiquette", "favourite_count": r.randint(0, 20), "view_count": r.randint(0, 200),
+                     "user": {"id": r.randint(1, 50)}, "url": f"/items/{VINTED_ID[0]}-test",
+                     "photo": {"url": f"http://127.0.0.1/vinted-photo/{VINTED_ID[0]}.jpg",
+                               "high_resolution": {"timestamp": int(time.time()) - (n - k) * 90}}})
+    pop = VINTED_POP.get(cat, 0.1)
+    garde = []
+    for a in arts:
+        bonus = 0.3 if "noire" in a["title"] else 0
+        if r.random() < pop + bonus and a["id"] < VINTED_ID[0] - 5:
+            continue
+        garde.append(a)
+    VINTED_ARTS[cat] = garde
+
+
+def vinted_get(h, p, q):
+    if p in ("/vinted", "/vinted/"):
+        VINTED_JOURNAL["accueil"] += 1
+        b = b"<html>Vinted</html>"
+        h.send_response(200)
+        h.send_header("Content-Type", "text/html")
+        h.send_header("Set-Cookie", "access_token_web=visiteur; Path=/")
+        h.send_header("Content-Length", str(len(b)))
+        h.end_headers()
+        h.wfile.write(b)
+        return
+    if "access_token_web=visiteur" not in (h.headers.get("Cookie") or ""):
+        VINTED_JOURNAL["sans_cookie"] += 1
+        return h.rep(401, {"code": 100, "message": "Token invalide"})
+    if p == "/vinted/api/v2/catalogs":
+        return h.rep(200, vinted_arbre())
+    if p == "/vinted/api/v2/catalog/items":
+        VINTED_JOURNAL["recherches"] += 1
+        cat = int(q.get("catalog_ids") or 0)
+        page, par_page = int(q.get("page") or 1), int(q.get("per_page") or 96)
+        with VINTED_VERROU:
+            if page == 1:
+                vinted_avancer(cat)
+            arts = sorted(VINTED_ARTS.get(cat, []), key=lambda a: -a["id"])
+        morceau = arts[(page - 1) * par_page: page * par_page]
+        return h.rep(200, {"items": morceau, "pagination": {"current_page": page, "total_entries": len(arts) * 37, "per_page": par_page}})
+    return h.rep(404, {"message": "introuvable"})
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -128,6 +201,8 @@ class H(BaseHTTPRequestHandler):
             sn = "sz2310071691901000" if m.group(1) == "24616628" else "sz" + m.group(1)
             return self.rep(200, brut=page_shein(m.group(1), sn).encode(), type_c="text/html; charset=utf-8")
         p = u.path
+        if p.startswith("/vinted"):
+            return vinted_get(self, p, q)
         if p.startswith("/images"):   # fausses photos produit Shein (img.ltwebstatic.com)
             JOURNAL.setdefault("images", []).append(p)
             return self.rep(200, brut=b"\xff\xd8\xff\xe0" + p.encode() + b"\x00" * 2000, type_c="image/jpeg")
