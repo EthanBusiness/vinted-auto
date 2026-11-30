@@ -58,17 +58,98 @@ def _appel(quoi, **params):
     return texte, usd
 
 
-SYSTEME_ANALYSE = """Tu aides une revendeuse Vinted (France). Elle achète des vêtements femme sur Shein et les revend sur Vinted.
-On te donne la fiche Shein d'un article. Tu réponds en JSON, en français.
+# ---------------------------------------------------------------- Type de produit
 
-1. description_visuelle : 2 à 4 phrases qui décrivent l'article VISUELLEMENT, avec une précision maximale, pour qu'une IA d'image le reproduise à l'identique : type d'article, couleur exacte (nuance), longueur, coupe, col/encolure, manches, motif (taille, couleurs, disposition), matière et texture apparentes, fermetures, boutons, ceinture, détails (froncés, volants, fentes, dentelle, transparence…). Ne parle ni de la marque ni du prix.
-2. type_article : 2 à 4 mots (ex : « Robe midi », « Pull court »).
+# famille -> (libellé, façon de faire les photos)
+#   « porte »  : vêtement porté par la femme de la scène du compte (le circuit d'origine)
+#   « accessoire » : chaussures, sac, bijou… porté par la même femme, cadrage sur l'accessoire
+#   « objet »  : tout le reste, mis en valeur dans une mise en situation réaliste (sans la femme)
+FAMILLES = {
+    "vetement": ("Vêtement", "porte"),
+    "chaussures": ("Chaussures", "accessoire"),
+    "sac": ("Sac", "accessoire"),
+    "bijou_accessoire": ("Bijou ou accessoire de mode", "accessoire"),
+    "maison_deco": ("Maison et déco", "objet"),
+    "cuisine": ("Cuisine et arts de la table", "objet"),
+    "electronique": ("Électronique", "objet"),
+    "jouet_enfant": ("Jouet ou article enfant", "objet"),
+    "beaute": ("Beauté et soin", "objet"),
+    "sport": ("Sport", "objet"),
+    "loisirs": ("Loisirs, papeterie, collection", "objet"),
+    "animaux": ("Animaux", "objet"),
+    "autre": ("Autre objet", "objet"),
+}
+
+# Grandes catégories Vinted (racines de l'arbre) où chercher la catégorie précise
+UNIVERS = {
+    1904: "Femmes (vêtements, chaussures, sacs, bijoux, accessoires, beauté)",
+    5: "Hommes",
+    1193: "Enfants (vêtements enfant, jeux et jouets, puériculture, chambre d'enfant)",
+    1918: "Maison (déco, linge, cuisine, arts de la table, rangement, luminaires, entretien)",
+    2994: "Électronique (téléphones, audio, ordinateurs, accessoires, petits appareils)",
+    2309: "Divertissement (livres, musique, vidéo)",
+    4824: "Loisirs et collections (jeux de société, puzzles, loisirs créatifs, papeterie)",
+    4332: "Sport",
+    5496: "Accessoires de mode (foulards, ceintures, gants…)",
+}
+
+
+def style_photo(famille: str) -> str:
+    """'porte' (vêtement, comme avant), 'accessoire' ou 'objet'. Sans famille connue : vêtement."""
+    return FAMILLES.get(famille or "vetement", FAMILLES["autre"])[1]
+
+
+def detecter(fiche: dict):
+    """Regarde la fiche et dit quel genre de produit c'est (vêtement, déco, électronique…) et dans quel univers Vinted
+    chercher sa catégorie. Appel très court (quelques dixièmes de centime)."""
+    schema = {"type": "object", "additionalProperties": False, "required": ["famille", "univers"],
+              "properties": {"famille": {"type": "string", "enum": list(FAMILLES)},
+                             "univers": {"type": "integer", "enum": list(UNIVERS)}}}
+    texte, usd = _appel(
+        "type de produit", max_tokens=200,
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        messages=[{"role": "user", "content":
+                   "TYPE_PRODUIT. Dis quel genre de produit est cette fiche Shein.\n"
+                   "famille : " + " ; ".join(f"{k} = {v[0]}" for k, v in FAMILLES.items()) + ".\n"
+                   "Un vêtement porté (robe, pull, pantalon, maillot, pyjama, lingerie…) = vetement. Un sac = sac. "
+                   "Bijoux, montres, lunettes, chapeaux, ceintures, écharpes, accessoires cheveux = bijou_accessoire.\n"
+                   "univers : la grande catégorie Vinted où le ranger : "
+                   + " ; ".join(f"{k} = {v}" for k, v in UNIVERS.items())
+                   + ". Un vêtement ou accessoire pour femme va dans 1904.\n\nFiche :\n"
+                   + json.dumps({"nom": fiche.get("titre"), "categorie_shein": fiche.get("categorie"),
+                                 "caracteristiques": (fiche.get("attributs") or [])[:15]}, ensure_ascii=False)}],
+    )
+    try:
+        res = json.loads(texte)
+    except ValueError:
+        raise ErreurIA("Réponse illisible de Claude (type de produit).")
+    famille = res.get("famille") if res.get("famille") in FAMILLES else "autre"
+    univers = res.get("univers") if res.get("univers") in UNIVERS else 1904
+    return famille, univers
+
+
+SYSTEME_ANALYSE = """Tu aides une revendeuse Vinted (France). Elle achète des articles sur Shein (surtout des vêtements femme, mais aussi de la déco, de l'électronique, des jouets, des accessoires…) et les revend sur Vinted.
+On te donne la fiche Shein d'un article et son TYPE (famille). Tu réponds en JSON, en français.
+
+1. description_visuelle : 2 à 4 phrases qui décrivent l'article VISUELLEMENT, avec une précision maximale, pour qu'une IA d'image le reproduise à l'identique. Ne parle ni de la marque ni du prix.
+   - Vêtement : type d'article, couleur exacte (nuance), longueur, coupe, col/encolure, manches, motif (taille, couleurs, disposition), matière et texture apparentes, fermetures, boutons, ceinture, détails (froncés, volants, fentes, dentelle, transparence…).
+   - Objet, chaussures, sac, bijou : forme, proportions et taille réelle approximative (en cm si la fiche les donne), couleurs exactes, matières et finitions (mat, brillant, verre, bois, métal doré…), motifs, textes ou logos imprimés sur l'objet, et tous les éléments visibles (abat-jour, câble, boutons, anses, fermoir, semelle, pierres…).
+2. type_article : 2 à 4 mots (ex : « Robe midi », « Lampe de chevet », « Écouteurs sans fil »).
 3. couleurs : 1 ou 2 couleurs, prises uniquement dans la liste des couleurs Vinted.
-4. matieres : 0 à 3 matières tirées de la composition, prises uniquement dans la liste des matières.
+4. matieres : 0 à 3 matières tirées de la composition ou de la fiche, prises uniquement dans la liste des matières.
 5. categorie_id : le numéro de la catégorie Vinted la plus précise, pris uniquement dans la liste des catégories.
-6. annonces : exactement le nombre d'annonces demandé. Chaque annonce est rédigée DIFFÉREMMENT des autres (autres mots, autre ordre), car elles vont sur des comptes différents :
-   - titre : 40 à 70 caractères, style « Robe midi noire à manches bouffantes » : type + couleur + 1 ou 2 détails clés. SANS la taille (elle est ajoutée automatiquement), sans marque, sans « Shein », sans emoji, sans majuscules partout.
-   - description : 3 à 5 phrases courtes et naturelles, comme une vraie particulière : ce que c'est, la coupe, la matière/le toucher, avec quoi le porter, l'état « très bon état ». Termine par une ligne de 4 à 6 hashtags (#robe #mode …). N'écris PAS la taille ni les mesures (ajoutées automatiquement). Jamais « Shein », jamais de prix.
+6. mise_en_situation : seulement si la famille n'est PAS « vetement » (sinon chaîne vide). 2 ou 3 phrases qui décrivent LA scène réaliste qui met le mieux cet article en valeur, comme la photo d'une vraie particulière chez elle, choisie selon l'usage de l'objet et le public qui l'achète :
+   - Objet : le lieu (pièce, extérieur), le support exact où il est posé (table de chevet, plan de travail, bureau, étagère, lit…), l'ambiance et la lumière qui le subliment (ex : une lampe ALLUMÉE le soir dans un salon cosy, lumière chaude ; un mug fumant sur un plan de travail en bois le matin ; des écouteurs à côté d'un téléphone sur un bureau clair), et 2 ou 3 accessoires discrets qui donnent l'échelle et l'envie sans voler la vedette.
+   - Chaussures, sac, bijou, accessoire : comment la femme le porte (aux pieds, à l'épaule, au poignet, au cou…), avec quelle tenue sobre qui le met en valeur, et le cadrage serré sur l'accessoire.
+7. second_angle : seulement si la famille n'est PAS « vetement » (sinon chaîne vide). Une phrase : ce que doit montrer la 2e photo pour rassurer l'acheteur (gros plan sur la matière ou un détail, autre face, l'objet en fonctionnement, l'intérieur du sac, la semelle…).
+8. annonces : exactement le nombre d'annonces demandé. Chaque annonce est rédigée DIFFÉREMMENT des autres (autres mots, autre ordre), car elles vont sur des comptes différents :
+   - titre : 40 à 70 caractères, sans marque, sans « Shein », sans emoji, sans majuscules partout.
+     Vêtement : style « Robe midi noire à manches bouffantes » : type + couleur + 1 ou 2 détails clés, SANS la taille (elle est ajoutée automatiquement).
+     Objet : style « Lampe de chevet champignon en verre ambré » : type + matière/couleur + détail ou usage clé, avec les mots que les acheteurs tapent dans la recherche Vinted.
+   - description : 3 à 5 phrases courtes et naturelles, comme une vraie particulière, adaptées au type :
+     Vêtement : ce que c'est, la coupe, la matière/le toucher, avec quoi le porter, l'état « très bon état ». N'écris PAS la taille ni les mesures (ajoutées automatiquement).
+     Objet : ce que c'est, à quoi il sert / où il rend bien, ses points forts concrets (dimensions si connues, matière, fonctionnement : piles, USB, nombre de pièces, contenance…), l'état « très bon état ».
+     Termine toujours par une ligne de 4 à 6 hashtags adaptés (#robe #mode … ou #deco #lampe …). Jamais « Shein », jamais de prix.
 
 Liste des couleurs Vinted : {couleurs}
 
@@ -88,6 +169,8 @@ def _schema_analyse():
             "couleurs": {"type": "array", "items": {"type": "string", "enum": list(COULEURS)}},
             "matieres": {"type": "array", "items": {"type": "string", "enum": MATIERES}},
             "categorie_id": {"type": "integer"},
+            "mise_en_situation": {"type": "string"},
+            "second_angle": {"type": "string"},
             "annonces": {
                 "type": "array",
                 "items": {
@@ -98,7 +181,8 @@ def _schema_analyse():
                 },
             },
         },
-        "required": ["description_visuelle", "type_article", "couleurs", "matieres", "categorie_id", "annonces"],
+        "required": ["description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
+                     "mise_en_situation", "second_angle", "annonces"],
         "additionalProperties": False,
     }
 
@@ -115,7 +199,7 @@ def resume_fiche(d: dict) -> dict:
     }
 
 
-def analyser(fiche: dict, nb_annonces: int, categories: list):
+def analyser(fiche: dict, nb_annonces: int, categories: list, famille: str = "vetement"):
     systeme = SYSTEME_ANALYSE.format(
         couleurs=", ".join(COULEURS),
         matieres=", ".join(MATIERES),
@@ -127,7 +211,8 @@ def analyser(fiche: dict, nb_annonces: int, categories: list):
         system=[{"type": "text", "text": systeme, "cache_control": {"type": "ephemeral"}}],
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": _schema_analyse()}},
         messages=[{"role": "user", "content":
-                   f"Nombre d'annonces à rédiger : {nb_annonces}\n\nFiche Shein :\n"
+                   f"Nombre d'annonces à rédiger : {nb_annonces}\n"
+                   f"Type de produit (famille) : {famille} ({FAMILLES.get(famille, FAMILLES['autre'])[0]})\n\nFiche Shein :\n"
                    + json.dumps(resume_fiche(fiche), ensure_ascii=False, indent=1)}],
     )
     try:
@@ -181,9 +266,9 @@ def trier_photos(images: list):
         contenu.append({"type": "text", "text": f"Photo {i} :"})
         contenu.append({"type": "image", "source": {"type": "base64", "media_type": typ, "data": base64.b64encode(octets).decode()}})
     contenu.append({"type": "text", "text": (
-        "TRI_PHOTOS. Voici les photos d'une fiche produit Shein. Donne les numéros des photos qui montrent le vêtement lui-même "
-        "(porté par une personne ou posé à plat, vue d'ensemble ou détail du tissu). Exclus tout tableau ou guide des tailles, "
-        "toute image composée surtout de texte ou de chiffres, les schémas de mesures et les nuanciers de couleurs.")})
+        "TRI_PHOTOS. Voici les photos d'une fiche produit Shein. Donne les numéros des photos qui montrent l'article lui-même "
+        "(vêtement porté ou posé à plat, objet seul ou en situation, vue d'ensemble ou détail de la matière). Exclus tout tableau ou guide des tailles, "
+        "toute image composée surtout de texte ou de chiffres, les schémas de mesures et de dimensions, les nuanciers de couleurs.")})
     schema = {"type": "object", "additionalProperties": False, "required": ["photos_article"],
               "properties": {"photos_article": {"type": "array", "items": {"type": "integer"}}}}
     texte, usd = _appel("tri des photos Shein", max_tokens=300,

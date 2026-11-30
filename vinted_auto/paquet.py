@@ -52,6 +52,12 @@ def contenu(annonce_id: int, quoi: str = "tout"):
     fiche = json.loads(p["donnees"] or "{}")
     fichiers = []
     n = 1
+    from . import ia
+    objet = ia.style_photo(json.loads(p["analyse"] or "{}").get("famille")) == "objet"
+    if objet:
+        if quoi == "scene":
+            raise ValueError("Pour un objet, pas besoin de la scène du compte : prends seulement les photos de l'article.")
+        c = {}   # l'objet est mis en situation seul : pas de femme ni de décor du compte
     if c.get("scene_fichier") and (IMAGES / c["scene_fichier"]).is_file():
         ext = c["scene_fichier"].rsplit(".", 1)[-1]
         fichiers.append((f"{n} - scene {_court(c.get('login') or c['id'], 25)}.{ext}", (IMAGES / c["scene_fichier"]).read_bytes()))

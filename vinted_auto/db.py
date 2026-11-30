@@ -95,7 +95,8 @@ def cx() -> sqlite3.Connection:
 COLONNES_AJOUTEES = {
     "comptes": {"scene_fichier": "TEXT DEFAULT ''", "scene_description": "TEXT DEFAULT ''", "prompt_scene": "TEXT DEFAULT ''",
                 "profil_fichier": "TEXT DEFAULT ''"},
-    "annonces": {"attributs": "TEXT DEFAULT '{}'"},   # autres champs Vinted de la catégorie (ex : longueur de jupe)
+    "annonces": {"attributs": "TEXT DEFAULT '{}'",     # autres champs Vinted de la catégorie (ex : longueur de jupe)
+                 "taille_requise": "INTEGER DEFAULT 1"},  # 0 = catégorie Vinted sans taille (déco, électronique…)
 }
 
 

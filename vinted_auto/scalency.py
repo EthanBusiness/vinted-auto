@@ -116,7 +116,8 @@ def categorie(id_):
 
 
 def chemins_categories(racine=1904):
-    """Liste des catégories « feuilles » sous Femmes : [(id, 'Femmes > Vêtements > Robes > Robes d'été')]."""
+    """Liste des catégories « feuilles » sous une racine (Femmes par défaut ; None = toutes) :
+    [(id, 'Femmes > Vêtements > Robes > Robes d'été')]."""
     cats = categories()
     par_id = {c["id"]: c for c in cats}
     enfants = {}
@@ -141,7 +142,10 @@ def chemins_categories(racine=1904):
             pile += enfants.get(x, [])
         return vus
 
-    zone = sous(racine)
+    if racine is None:
+        zone = set(par_id)
+    else:
+        zone = sous(racine)
     res = []
     for i in zone:
         if i == racine or enfants.get(i):
