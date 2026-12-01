@@ -25,7 +25,12 @@ CATALOGUES = [
     {"id": 221, "title": "T-shirts", "parent_id": 12},
     {"id": 5, "title": "Hommes", "parent_id": None},
     {"id": 2050, "title": "Vêtements", "parent_id": 5},
+    {"id": 1918, "title": "Maison", "parent_id": None},
+    {"id": 1920, "title": "Décoration", "parent_id": 1918},
+    {"id": 1934, "title": "Lampes", "parent_id": 1920},
 ]
+DETAIL_LAMPE = {"attributes": [{"code": "material", "options": [{"id": 70, "title": "Verre"}, {"id": 71, "title": "Bois"}]}],
+                "conditions": [{"id": 2, "title": "Très bon état"}], "size_groups": []}
 DETAIL = {
     "attributes": [{"code": "material", "options": [{"id": 45, "title": "Polyester"}, {"id": 53, "title": "Élasthanne"}, {"id": 44, "title": "Coton"}]},
                    {"code": "length", "title": "Longueur", "required": True, "selection_limit": 1,
@@ -81,14 +86,29 @@ def reponse_claude(corps):
         photos = [b for b in corps["messages"][0]["content"] if b.get("type") == "image"]
         garder = [i for i, b in enumerate(photos) if b"guide02" not in base64.b64decode(b["source"]["data"])]
         texte = json.dumps({"photos_article": garder})
+    elif fmt and "TYPE_PRODUIT" in texte_user:
+        lampe = "Lampe" in texte_user
+        texte = json.dumps({"famille": "maison_deco" if lampe else "vetement", "univers": 1918 if lampe else 1904})
     elif fmt and "CHOIX_ATTRIBUTS" in texte_user:
         texte = json.dumps({"choix": [{"code": "length", "ids": [903, 999]}]})
     elif fmt:
         m = re.search(r"Nombre d'annonces à rédiger : (\d+)", texte_user)
         n = int(m.group(1)) if m else 1
+        if "maison_deco" in texte_user:
+            res = {
+                "description_visuelle": "Lampe de chevet champignon en verre ambré, pied arrondi, environ 25 cm de haut, câble blanc avec interrupteur.",
+                "type_article": "Lampe de chevet", "couleurs": ["Orange"], "matieres": ["Verre"], "categorie_id": 1934,
+                "mise_en_situation": "Posée sur une table de chevet en bois clair dans une chambre cosy, le soir, lampe allumée, lumière chaude ; un livre et une petite plante à côté.",
+                "second_angle": "Gros plan sur le verre ambré et la lumière diffusée, lampe allumée.",
+                "annonces": [{"titre": f"Lampe de chevet champignon en verre ambré {i + 1}", "description": f"Jolie lampe champignon. Très bon état. Version {i + 1}.\n#deco #lampe #chambre"} for i in range(n)],
+            }
+            return {"id": "msg_test", "type": "message", "role": "assistant", "model": corps.get("model"),
+                    "content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}], "stop_reason": "end_turn", "stop_sequence": None,
+                    "usage": {"input_tokens": 3000, "output_tokens": 400, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}
         res = {
             "description_visuelle": "Robe courte fuchsia vif, col en V croisé, manches bouffantes resserrées aux poignets, taille froncée, jupe évasée.",
             "type_article": "Robe courte", "couleurs": ["Rose"], "matieres": ["Polyester", "Élasthanne"], "categorie_id": 1774,
+            "mise_en_situation": "", "second_angle": "",
             "annonces": [{"titre": f"Robe courte fuchsia à manches bouffantes {i + 1}", "description": f"Jolie robe fuchsia, col croisé. Très bon état. Version {i + 1}.\n#robe #fuchsia #mode"} for i in range(n)],
         }
         texte = json.dumps(res, ensure_ascii=False)
@@ -221,7 +241,8 @@ class H(BaseHTTPRequestHandler):
                 plus = o + 5 < len(CATALOGUES)
                 return self.rep(200, {"data": page, "has_more": plus, "next_cursor": str(o + 5) if plus else None})
             if re.fullmatch(r"/catalogs/\d+", p):
-                return self.rep(200, dict(DETAIL, id=int(p.rsplit("/", 1)[1])))
+                cid = int(p.rsplit("/", 1)[1])
+                return self.rep(200, dict(DETAIL_LAMPE if cid == 1934 else DETAIL, id=cid))
             if p == "/items":
                 return self.rep(200, {"data": ITEMS_EXISTANTS.get(q.get("account_id"), []), "has_more": False, "next_cursor": None})
             if p == "/jobs":

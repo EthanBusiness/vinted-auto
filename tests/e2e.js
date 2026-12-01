@@ -159,6 +159,7 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
       [det.prix === 19.9, "prix 10,05 × 1,6 + 2 = 18,08 → arrondi psychologique 19,90 € (" + det.prix + ")"],
       [det.prompt_face.includes("n'importe quel ordre") && det.prompt_face.includes("UNE photo est la SCÈNE du compte : on y voit ") && !/Image \d/.test(det.prompt_face) && det.prompt_face.includes("CADRAGE SERRÉ") && det.prompt_face.includes("Vue de FACE"), "prompt face avec la scène du compte et cadrage serré : " + det.prompt_face],
       [det.prompt_dos.includes("Vue de DOS") && det.prompt_dos.includes("CADRAGE SERRÉ"), "prompt dos"],
+      [det.famille === "vetement" && det.vues.face === "Photo de FACE", "un vêtement reste un vêtement : " + det.famille],
       [det.images_article.length === 2 && !det.images_article.some(u => /tableau|guide02/.test(u)), "2 photos gardées : le tableau des tailles est écarté (hors couleur + tri par l'IA) : " + det.images_article],
       [det.fiche.images[0] === "https://img.ltwebstatic.com/images3_pi/2023/10/13/02/16971684628a3ce766b3e854f3cedee214437dd785.jpg", "lien photo Shein en pleine taille : " + det.fiche.images[0]],
       [det.fiche.prix === 10.05, "prix Shein lu sur la page (10,05 €)"],
@@ -303,16 +304,47 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await jusqua(async () => (await apiGet("/api/annonces")).annonces.some(a => /33334444/.test(a.lien) && a.statut === "a_photographier" && a.taille === "S"), "brouillon → annonce");
     ok("Icône de l'extension sur une fiche Shein → l'article arrive dans le site avec la taille choisie");
 
+    // ---- Produit universel : un objet (lampe) est détecté et mis en situation, sans la femme de la scène
+    const post = (chemin, corps) => fetch(URL_SITE + chemin, { method: "POST", headers: { "Content-Type": "application/json", "X-Vinted-Auto": "1" }, body: JSON.stringify(corps) }).then(r => r.json());
+    const lampe = await post("api/shein/brouillon", {
+      lien: "https://fr.shein.com/Lampe-p-55556666.html", goods_id: "55556666", sku: "sz55556666", titre: "Lampe Champignon En Verre Ambré Veilleuse",
+      couleur: "Ambre", categorie: "Lampes de table", prix: "12,50€", taille_choisie: "1pc",
+      images: ["https://img.ltwebstatic.com/images3_pi/lampe01.jpg", "https://img.ltwebstatic.com/images3_pi/lampe02.jpg"],
+      attributs: ["Matière : Verre", "Hauteur : 25 cm"], tailles: [{ taille: "1pc", mesures: { "Hauteur": "25 cm" } }],
+    });
+    await post("api/brouillons/" + lampe.id + "/valider", { comptes: ["vt-1"], taille: "1pc" });
+    const aL = await jusqua(async () => (await apiGet("/api/annonces")).annonces.find(a => /55556666/.test(a.lien) && a.statut === "a_photographier"), "lampe rédigée");
+    const dL = await apiGet("/api/annonces/" + aL.id);
+    [[dL.famille === "maison_deco" && dL.style_photo === "objet", "type détecté : " + dL.famille],
+     [dL.catalog_id === 1934 && /Maison/.test(dL.catalogue), "catégorie Maison : " + dL.catalogue],
+     [!/taille/i.test(dL.titre), "pas de taille dans le titre d'un objet : " + dL.titre],
+     [dL.description.includes("Dimensions :") && dL.description.includes("Hauteur : 25 cm") && !/1pc/i.test(dL.description), "dimensions dans la description : " + dL.description],
+     [dL.taille_requise === 0, "taille non obligatoire pour une lampe"],
+     [dL.prompt_face.includes("MISE EN SITUATION") && dL.prompt_face.includes("table de chevet") && !dL.prompt_face.includes("SCÈNE du compte"), "prompt objet en situation : " + dL.prompt_face],
+     [dL.prompt_dos.includes("Gros plan sur le verre ambré"), "2e prompt = détail : " + dL.prompt_dos],
+     [dL.vues.face === "Photo en situation", "libellés des photos"],
+     [JSON.stringify(dL.material_ids) === "[70]", "matière d'objet (Verre) : " + JSON.stringify(dL.material_ids)],
+    ].forEach(([v, m]) => { if (!v) throw new Error(m); });
+    const zipL = await fetch(URL_SITE + "api/annonces/" + aL.id + "/images.zip?quoi=tout");
+    const zipTxt = Buffer.from(await zipL.arrayBuffer()).toString("latin1");
+    if (/scene/.test(zipTxt) || !/1 - article/.test(zipTxt)) throw new Error("images d'un objet : pas de scène attendue");
+    await page.goto(URL_SITE + "#article/" + aL.id);
+    await page.waitForSelector(".depot[data-vue=\"face\"]");
+    const txtL = await page.textContent("#a");
+    if (!txtL.includes("Photo en situation") || !txtL.includes("Maison et déco") || txtL.includes("Taille non trouvée")) throw new Error("page article d'un objet : " + txtL.slice(0, 300));
+    await page.screenshot({ path: path.join(SORTIE, "9-objet-lampe.png"), fullPage: true });
+    ok("Produit universel : une lampe est reconnue (Maison et déco), rangée dans Maison, sans taille, prompts « en situation » + détail, sans la scène du compte");
+
     // ---- Onglet Niches : la collecte tourne toute seule (faux Vinted, sans compte)
     await jusqua(async () => (await apiGet("/api/niches")).lignes.some(l => l.score != null), "premières niches classées", 60000);
     await page.goto(URL_SITE + "#niches");
     await page.waitForSelector("#ntab table");
     const nbLignes = await page.$$eval("#ntab tbody tr", t => t.length);
     if (nbLignes < 1) throw new Error("tableau des niches vide");
-    await page.screenshot({ path: path.join(SORTIE, "9-niches.png"), fullPage: true });
+    await page.screenshot({ path: path.join(SORTIE, "10-niches.png"), fullPage: true });
     await page.click("#ntab tbody tr a");
     await page.waitForSelector(".compteurs");
-    await page.screenshot({ path: path.join(SORTIE, "10-niche-detail.png"), fullPage: true });
+    await page.screenshot({ path: path.join(SORTIE, "11-niche-detail.png"), fullPage: true });
     ok(`Onglet Niches : collecte automatique sans compte Vinted, ${nbLignes} catégorie(s) classée(s), page détail`);
 
     // ---- Sécurité : une autre page web ne peut pas piloter le site
