@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, config, db, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency
+from . import atelier, config, db, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency
 from .config import CODE, DONNEES, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -248,7 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"erreur": str(e)}, e.http)
         except (ValueError, KeyError, RuntimeError) as e:
             self.json({"erreur": str(e)}, 400)
-        except (scalency.ErreurScalency, ia.ErreurIA, photos.ErreurPhotos) as e:
+        except (scalency.ErreurScalency, ia.ErreurIA, photos.ErreurPhotos, niches.ErreurVinted) as e:
             self.json({"erreur": str(e)}, 502)
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -781,11 +781,13 @@ ROUTES = [
     ("POST", r"/api/chrome-profil", r_chrome_essayer, ADMIN),
     ("POST", r"/api/demarrage-auto", r_demarrage_changer, ADMIN),
 ]
+ROUTES += niches.ROUTES   # traqueur de niches Vinted (onglet « Niches »)
 SERVEUR = {}
 
 
 def main():
     db.init()
+    niches.init()
     copier_extension()
     port = int(config.get("PORT", "8000") or 8000)
     # Accès depuis un autre appareil seulement si un mot de passe est choisi (sinon : ce PC uniquement,
@@ -802,6 +804,7 @@ def main():
     SERVEUR["hote"] = hote
     stop = threading.Event()
     threading.Thread(target=atelier.boucle_suivi, args=(stop,), daemon=True).start()
+    threading.Thread(target=niches.boucle, args=(stop,), daemon=True).start()
     if config.get("ANTHROPIC_API_KEY"):
         atelier.lancer(decrire_scenes_manquantes)
     atelier.reprendre_au_demarrage()

@@ -32,6 +32,7 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     VINTED_AUTO_DONNEES: DONNEES, PORT: String(SITE), VINTED_AUTO_SANS_NAVIGATEUR: "1", HOME: MAISON,
     VINTED_AUTO_IMAGES_SHEIN: `http://127.0.0.1:${FAUX}`,
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${FAUX}`, SCALENCY_BASE_URL: `http://127.0.0.1:${FAUX}/api/pub/public_api/v1`,
+    VINTED_BASE_URL: `http://127.0.0.1:${FAUX}/vinted`, VINTED_AUTO_NICHES_DEMARRAGE: "1", VINTED_AUTO_NICHES_PAUSE: "0.05", VINTED_AUTO_NICHES_CONTROLE: "2",
     ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", HTTPS_PROXY: "", HTTP_PROXY: "", https_proxy: "", http_proxy: "", NO_PROXY: "*", no_proxy: "*",
   });
   const site = spawn(PY, ["-m", "vinted_auto.serveur"], { cwd: RACINE, env, stdio: "inherit" });
@@ -333,6 +334,18 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     if (!txtL.includes("Photo en situation") || !txtL.includes("Maison et déco") || txtL.includes("Taille non trouvée")) throw new Error("page article d'un objet : " + txtL.slice(0, 300));
     await page.screenshot({ path: path.join(SORTIE, "9-objet-lampe.png"), fullPage: true });
     ok("Produit universel : une lampe est reconnue (Maison et déco), rangée dans Maison, sans taille, prompts « en situation » + détail, sans la scène du compte");
+
+    // ---- Onglet Niches : la collecte tourne toute seule (faux Vinted, sans compte)
+    await jusqua(async () => (await apiGet("/api/niches")).lignes.some(l => l.score != null), "premières niches classées", 60000);
+    await page.goto(URL_SITE + "#niches");
+    await page.waitForSelector("#ntab table");
+    const nbLignes = await page.$$eval("#ntab tbody tr", t => t.length);
+    if (nbLignes < 1) throw new Error("tableau des niches vide");
+    await page.screenshot({ path: path.join(SORTIE, "10-niches.png"), fullPage: true });
+    await page.click("#ntab tbody tr a");
+    await page.waitForSelector(".compteurs");
+    await page.screenshot({ path: path.join(SORTIE, "11-niche-detail.png"), fullPage: true });
+    ok(`Onglet Niches : collecte automatique sans compte Vinted, ${nbLignes} catégorie(s) classée(s), page détail`);
 
     // ---- Sécurité : une autre page web ne peut pas piloter le site
     const r403 = await fetch(URL_SITE + "api/importer", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });

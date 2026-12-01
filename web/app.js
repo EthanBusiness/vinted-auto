@@ -123,7 +123,7 @@ document.addEventListener("paste", function (e) {
 // ------------------------------------------------------------ navigation
 function routes() {
   if (ETAT.role === "employee") return [["photos", T("📸 Photos")]];
-  return [["articles", "📋 Articles"], ["ajouter", "➕ Ajouter"], ["photos", "📸 Photos"], ["comptes", "👗 Comptes"], ["reglages", "⚙️ Réglages"]];
+  return [["articles", "📋 Articles"], ["ajouter", "➕ Ajouter"], ["photos", "📸 Photos"], ["comptes", "👗 Comptes"], ["niches", "📈 Niches"], ["reglages", "⚙️ Réglages"]];
 }
 
 function lireHash() {
@@ -142,9 +142,9 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension };
+  var pages = { articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, niches: pageNiches, niche: pageNiche };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
-  rendreMenu(h.page === "article" ? "articles" : h.page);
+  rendreMenu(h.page === "article" ? "articles" : (h.page === "niche" ? "niches" : h.page));
   (pages[h.page] || pageArticles)(h);
   window.scrollTo(0, 0);
 }
