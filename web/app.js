@@ -17,7 +17,13 @@ var EN = {
   "Scène du compte seulement": "Account scene only", "ou en ZIP": "or as ZIP",
   "Les photos de cet article sont déjà téléchargées (pour un autre compte) : prends seulement la scène de ce compte.": "This item's photos are already downloaded (for another account): just get this account's scene.",
   "Dans Gemini : clique sur ＋, choisis les fichiers, sélectionne-les tous (Ctrl+A) puis Ouvrir. L'ordre n'a pas d'importance.": "In Gemini: click ＋, choose files, select them all (Ctrl+A) then Open. The order doesn't matter.",
-  "Photo de FACE": "FRONT photo", "Photo de DOS": "BACK photo", "📋 Copier le prompt": "📋 Copy the prompt", "Voir le prompt": "Show the prompt",
+  "Photo de FACE": "FRONT photo", "Photo de DOS": "BACK photo", "Photo portée": "Worn photo", "Photo en gros plan": "Close-up photo",
+  "Photo en situation": "Lifestyle photo (in context)", "2e photo (détail)": "2nd photo (detail)", "Type de produit détecté": "Detected product type",
+  "les photos le montrent en situation, sans la scène du compte.": "the photos show it in a real-life setting, without the account scene.",
+  "Vêtement": "Clothing", "Chaussures": "Shoes", "Sac": "Bag", "Bijou ou accessoire de mode": "Jewellery or fashion accessory",
+  "Maison et déco": "Home and decor", "Cuisine et arts de la table": "Kitchen and tableware", "Électronique": "Electronics",
+  "Jouet ou article enfant": "Toy or kids item", "Beauté et soin": "Beauty and care", "Sport": "Sport",
+  "Loisirs, papeterie, collection": "Hobbies, stationery, collectibles", "Animaux": "Pets", "Autre objet": "Other item", "📋 Copier le prompt": "📋 Copy the prompt", "Voir le prompt": "Show the prompt",
   "Glisse la photo ici": "Drop the photo here", "ou clique, ou Ctrl+V": "or click, or Ctrl+V",
   "🔁 Refaire les photos": "🔁 Redo the photos", "Terminé. Merci !": "Done. Thank you!",
   "🎉 Aucune photo à faire pour le moment.": "🎉 No photos to do right now.",
@@ -27,7 +33,7 @@ var EN = {
   "Dossier ouvert : sélectionne toutes les images et glisse-les dans Gemini.": "Folder opened: select all the images and drag them into Gemini.",
   "Ce compte n'a pas encore de scène (fond + modèle). Le prompt décrit alors une scène par défaut.": "This account has no scene yet (background + model). The prompt then describes a default scene.",
   "Modèle Gemini : outil « Créer des images » 🍌 avec le modèle « Pro » (Nano Banana Pro).": "Gemini model: the “Create images” 🍌 tool with the “Pro” model (Nano Banana Pro).",
-  "Pour chaque article : ① prends les images, ② copie le prompt FACE dans Gemini avec les images, ③ dépose la photo obtenue, ④ pareil pour le DOS. C'est tout : l'article passe tout seul en « Prête ».": "For each item: ① get the images, ② paste the FRONT prompt in Gemini with the images, ③ drop the resulting photo, ④ same for the BACK. That's all: the item becomes “Ready” by itself.",
+  "Pour chaque article : ① prends les images, ② copie le 1er prompt dans Gemini avec les images, ③ dépose la photo obtenue, ④ pareil pour la 2e photo. C'est tout : l'article passe tout seul en « Prête ».": "For each item: ① get the images, ② paste the 1st prompt in Gemini with the images, ③ drop the resulting photo, ④ same for the 2nd photo. That's all: the item becomes “Ready” by itself.",
   "Astuce : dans Gemini, clic droit sur la photo › Copier l'image, puis passe la souris sur la zone et fais Ctrl+V.": "Tip: in Gemini, right-click the photo › Copy image, then hover the drop zone and press Ctrl+V.",
   "… et": "… and", "autres après celles-ci.": "more after these.", "Afficher la suite": "Show more",
   "Le prompt est en français : Gemini le comprend très bien.": "The prompt is in French: Gemini understands it perfectly.",
@@ -343,7 +349,7 @@ function pageArticle(h) {
         '<label>Titre</label><input id="titre" maxlength="100" value="' + esc(a.titre) + '"' + (envoyee ? " disabled" : "") + ">" +
         '<label>Description</label><textarea id="description" rows="9"' + (envoyee ? " disabled" : "") + ">" + esc(a.description) + "</textarea>" +
         '<div class="grille2"><div><label>Prix (€)</label><input id="prix" type="number" step="0.01" min="1" value="' + esc(a.prix) + '"' + (envoyee ? " disabled" : "") + "></div>" +
-        "<div><label>Taille</label><select id=\"taille\"" + (envoyee ? " disabled" : "") + "><option value=\"\">— à choisir —</option>" + tailles.map(function (t) { return "<option" + (t === a.taille ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" + (a.taille && !a.size_id ? '<p class="erreur">Taille non trouvée dans cette catégorie Vinted : change la catégorie.</p>' : "") + "</div></div>" +
+        "<div><label>Taille</label><select id=\"taille\"" + (envoyee ? " disabled" : "") + "><option value=\"\">— à choisir —</option>" + tailles.map(function (t) { return "<option" + (t === a.taille ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" + (a.taille && !a.size_id && a.taille_requise !== 0 ? '<p class="erreur">Taille non trouvée dans cette catégorie Vinted : change la catégorie.</p>' : "") + "</div></div>" +
         '<label>Catégorie Vinted</label><input id="cat" value="' + esc(a.catalogue || "") + '" placeholder="Tape pour chercher (ex : robe)"' + (envoyee ? " disabled" : "") + '><div id="catres"></div>' +
         ((a.attributs_libelles || []).length ? '<p class="aide">Autres champs Vinted (remplis par l\'IA) : <b>' + esc(a.attributs_libelles.join(" · ")) + "</b></p>" : "") +
         '<label>Couleurs (2 max)</label><div class="cases" id="couleurs">' + Object.keys(COULEURS).map(function (k) { var c = a.color_ids.indexOf(Number(k)) >= 0; return '<label class="' + (c ? "coche" : "") + '"><input type="checkbox" value="' + k + '"' + (c ? " checked" : "") + (envoyee ? " disabled" : "") + "> " + COULEURS[k] + "</label>"; }).join("") + "</div>" +
@@ -403,7 +409,7 @@ function actions(a) {
   if (a.statut === "prete" || a.statut === "echec" || a.statut === "annulee") {
     b += '<button id="essai">🧪 Essai à blanc</button> <button class="principal" id="publier">🚀 Publier sur Vinted</button> ';
   }
-  if (a.statut === "a_photographier") b += '<p class="aide">Il faut d\'abord les 2 photos (face et dos).</p>';
+  if (a.statut === "a_photographier") b += '<p class="aide">Il faut d\'abord les 2 photos.</p>';
   if (a.statut === "en_file") b += '<button class="danger" id="annuler">✋ Annuler la publication</button> ';
   if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger" id="supprimer">🗑️ Supprimer</button>';
   if (a.statut === "echec" && /Doublon/.test(a.erreur)) b += '<div class="sep"></div><button id="forcer">Publier quand même (je suis sûr que ce n\'est pas un doublon)</button>';
@@ -441,6 +447,9 @@ function noterTelecharge(produitId) { try { localStorage.setItem("va_tel_" + pro
 function blocPhotos(a) {
   var envoyee = ["envoi", "en_file", "publiee"].indexOf(a.statut) >= 0;
   var local = ETAT.etat && ETAT.etat.local;
+  var objet = a.style_photo === "objet";   // objet mis en situation seul : pas de scène du compte
+  var vues = a.vues || { face: "Photo de FACE", dos: "Photo de DOS" };
+  if (objet) a = Object.assign({}, a, { scene: "", fond: "", modele: "" });
   var n = 1, vignettes = "";
   if (a.scene) { vignettes += '<figure><img src="' + img(a.scene) + '">' + T("Image") + " " + n + " : " + T("scène") + "</figure>"; n++; }
   else {
@@ -466,12 +475,13 @@ function blocPhotos(a) {
       (envoyee ? (a["photo_" + vue] ? '<img style="width:100%;border-radius:8px" src="' + img(a["photo_" + vue]) + '">' : "") : depot(vue, titre)) + "</div>";
   }
   return '<div class="carte"><h2>' + T("Photos Gemini") + "</h2>" +
-    (!a.scene && !a.fond && !a.modele ? '<p class="erreur">' + T("Ce compte n'a pas encore de scène (fond + modèle). Le prompt décrit alors une scène par défaut.") + (ETAT.role === "admin" ? ' <a href="#comptes">→ Comptes</a>' : "") + "</p>" : "") +
+    (a.famille_libelle ? '<p class="aide">' + T("Type de produit détecté") + " : <b>" + esc(T(a.famille_libelle)) + "</b>" + (objet ? " · " + T("les photos le montrent en situation, sans la scène du compte.") : "") + "</p>" : "") +
+    (!objet && !a.scene && !a.fond && !a.modele ? '<p class="erreur">' + T("Ce compte n'a pas encore de scène (fond + modèle). Le prompt décrit alors une scène par défaut.") + (ETAT.role === "admin" ? ' <a href="#comptes">→ Comptes</a>' : "") + "</p>" : "") +
     '<h3>① ' + T("Images à mettre dans Gemini") + '</h3><div class="images-compte">' + vignettes + "</div>" +
     (envoyee ? "" : '<div class="ligne" style="margin-top:8px">' + boutons + "</div>" +
       (deja ? '<p class="aide ok">' + T("Les photos de cet article sont déjà téléchargées (pour un autre compte) : prends seulement la scène de ce compte.") + "</p>" : "") +
       '<p class="aide">' + T("Dans Gemini : clique sur ＋, choisis les fichiers, sélectionne-les tous (Ctrl+A) puis Ouvrir. L'ordre n'a pas d'importance.") + " " + T("Modèle Gemini : outil « Créer des images » 🍌 avec le modèle « Pro » (Nano Banana Pro).") + "</p>") +
-    '<div class="grille2" style="margin-top:6px">' + etape("②", "face", "Photo de FACE") + etape("③", "dos", "Photo de DOS") + "</div>" +
+    '<div class="grille2" style="margin-top:6px">' + etape("②", "face", vues.face) + etape("③", "dos", vues.dos) + "</div>" +
     (envoyee ? "" : '<p class="aide">' + T("Astuce : dans Gemini, clic droit sur la photo › Copier l'image, puis passe la souris sur la zone et fais Ctrl+V.") + "</p>" +
       ((a.photo_face || a.photo_dos) ? '<div class="ligne"><button data-act="refaire">' + T("🔁 Refaire les photos") + "</button></div>" : "")) +
     "</div>";
@@ -512,7 +522,7 @@ function brancherPhotos(a, recharger, racine) {
 
 // ------------------------------------------------------------ page : photos (employée)
 function pagePhotos() {
-  $("#page").innerHTML = '<h1>' + T("Photos à faire") + '</h1><p class="aide">' + T("Pour chaque article : ① prends les images, ② copie le prompt FACE dans Gemini avec les images, ③ dépose la photo obtenue, ④ pareil pour le DOS. C'est tout : l'article passe tout seul en « Prête ».") + '</p><div id="pl"><p class="vide">…</p></div>';
+  $("#page").innerHTML = '<h1>' + T("Photos à faire") + '</h1><p class="aide">' + T("Pour chaque article : ① prends les images, ② copie le 1er prompt dans Gemini avec les images, ③ dépose la photo obtenue, ④ pareil pour la 2e photo. C'est tout : l'article passe tout seul en « Prête ».") + '</p><div id="pl"><p class="vide">…</p></div>';
   function bloc(a) {
     var fini = a.statut !== "a_photographier";
     return '<div class="bloc" id="b' + a.id + '"><h2>' + (fini ? "✅ " : "") + esc(a.titre) + ' <span class="aide">· ' + esc(a.compte) + "</span></h2>" +

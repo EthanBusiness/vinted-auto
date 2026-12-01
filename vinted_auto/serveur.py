@@ -53,12 +53,17 @@ def json_annonce(a: dict, detail=False) -> dict:
         d.update({
             "description": a["description"], "titre_base": a["titre_base"], "catalog_id": a["catalog_id"],
             "catalogue": a["catalogue"], "size_id": a["size_id"], "status_id": a["status_id"],
+            "taille_requise": a.get("taille_requise", 1),
             "color_ids": json.loads(a["color_ids"] or "[]"), "material_ids": json.loads(a["material_ids"] or "[]"),
             "attributs": json.loads(a.get("attributs") or "{}"), "attributs_libelles": libelles_attributs(a),
             "package_size_id": a["package_size_id"], "prompt_face": a["prompt_face"], "prompt_dos": a["prompt_dos"],
             "essai": a["essai"], "cout_eur": round((a["cout"] or 0) * float(db.reglage("eur_par_usd") or 0.92), 4),
             "fiche": {k: fiche.get(k) for k in ("titre", "couleur", "prix", "prix_texte", "images", "tailles", "attributs", "categorie", "lien")},
             "description_visuelle": analyse.get("description_visuelle", ""),
+            "famille": analyse.get("famille") or "vetement",
+            "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
+            "style_photo": ia.style_photo(analyse.get("famille")),
+            "vues": atelier.VUES[ia.style_photo(analyse.get("famille"))],
             "fond": c.get("fond_fichier", ""), "modele": c.get("modele_fichier", ""),
             "scene": c.get("scene_fichier", ""), "scene_description": c.get("scene_description", ""),
             "images_article": atelier.images_article(fiche),
@@ -337,7 +342,7 @@ def r_annonce_modifier(h, id_):
     champs = {}
     if "catalog_id" in d and d["catalog_id"]:
         cid = int(d["catalog_id"])
-        chemins = dict(scalency.chemins_categories())
+        chemins = dict(scalency.chemins_categories(None))
         champs["catalog_id"] = cid
         champs["catalogue"] = chemins.get(cid, "")
     for k, conv in (("prix", float), ("status_id", int), ("package_size_id", int)):
@@ -501,7 +506,8 @@ def r_brouillon_valider(h, pid):
 
 def r_categories(h):
     q = (h.params.get("q") or "").lower()
-    res = [{"id": i, "chemin": c} for i, c in scalency.chemins_categories() if not q or q in c.lower()]
+    res = [{"id": i, "chemin": c} for i, c in scalency.chemins_categories(None) if not q or q in c.lower()]
+    res.sort(key=lambda x: (not x["chemin"].startswith("Femmes"), x["chemin"]))   # Femmes d'abord, comme avant
     h.json({"categories": res[:80]})
 
 

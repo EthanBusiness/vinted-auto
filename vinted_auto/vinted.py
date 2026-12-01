@@ -17,6 +17,9 @@ MATIERES = [
     "Coton", "Polyester", "Élasthanne", "Viscose", "Nylon", "Lin", "Laine", "Acrylique",
     "Soie", "Satin", "Denim", "Dentelle", "Velours", "Velours côtelé", "Mousseline", "Maille",
     "Cuir synthétique", "Cuir", "Daim", "Polaire", "Sequin", "Tulle", "Cachemire", "Fausse fourrure",
+    # objets (déco, cuisine, électronique, jouets…) : gardées seulement si la catégorie Vinted les propose
+    "Bois", "Bambou", "Rotin", "Métal", "Acier inoxydable", "Aluminium", "Verre", "Céramique", "Porcelaine",
+    "Plastique", "Silicone", "Caoutchouc", "Papier", "Carton", "Pierre", "Marbre", "Résine", "Tissu", "Jute",
 ]
 
 ETATS = {6: "Neuf avec étiquette", 1: "Neuf sans étiquette", 2: "Très bon état", 3: "Bon état", 4: "Satisfaisant"}
