@@ -1,7 +1,7 @@
-{
+﻿{
   "manifest_version": 3,
   "name": "Vinted Auto - lecteur Shein et Temu",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Lit les fiches Shein et Temu dans ton navigateur (avec ton compte et tes prix) et les envoie à ton site Vinted Auto.",
   "permissions": ["scripting", "tabs", "storage"],
   "host_permissions": ["*://*.shein.com/*", "*://*.temu.com/*", "http://localhost/*", "http://127.0.0.1/*"],

@@ -119,8 +119,12 @@ function extraireFicheTemu() {
     if (/login\.html/i.test(location.pathname)) {
       return { pret: false, bloque: true, raison: "Temu demande de te connecter : connecte-toi à ton compte Temu dans Chrome, puis clique sur « Relire »." };
     }
-    if (/captcha|verif|challenge|bgn_verification/i.test(location.pathname + " " + document.title)) {
-      return { pret: false, bloque: true, raison: "Temu demande une vérification (captcha)." };
+    // Vérification de sécurité (puzzle) : Temu la signale dans rawData.store.error (verifyAuthToken) et l'affiche par-dessus la page
+    var erreurTemu = (((window.rawData || {}).store || {}).error) || null;
+    var puzzle = /v[ée]rification de (la )?s[ée]curit[ée]|security verification|compl[ée]ter le puzzle/i.test((document.body && document.body.innerText || "").slice(0, 5000));
+    if ((erreurTemu && (erreurTemu.verifyAuthToken || erreurTemu.errorCode)) || puzzle ||
+        /captcha|verif|challenge|bgn_verification/i.test(location.pathname + " " + document.title)) {
+      return { pret: false, bloque: true, raison: "Temu demande une vérification de sécurité (puzzle) : résous-la dans l'onglet Temu ouvert, puis clique sur « Relire »." };
     }
     var texte = function (el) { return el ? (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim() : ""; };
     var meta = function (n) {
@@ -213,6 +217,14 @@ function extraireFicheTemu() {
     });
     var prixPage = texte(document.querySelector('[data-type="price"], [aria-label*="prix" i], [class*="goodsPrice"], [class*="salePrice"]'));
     if (prixPage) prix.unshift(prixPage);
+    if (!prix.length) {   // dernier recours : premier texte de la page qui ressemble à un prix (« 12,49 € » ou « €12.49 »)
+      var feuilles = document.querySelectorAll("main span, main div, span, div");
+      for (var f = 0; f < feuilles.length && f < 4000 && !prix.length; f++) {
+        if (feuilles[f].children.length) continue;
+        var tp = texte(feuilles[f]);
+        if (/^(€\s?\d{1,4}([.,]\d{1,2})?|\d{1,4}([.,]\d{1,2})?\s?€)$/.test(tp)) prix.push(tp);
+      }
+    }
     if (meta("product:price:amount")) prix.push(meta("product:price:amount") + " €");
     descriptions.push(meta("og:description"), meta("description"));
 
