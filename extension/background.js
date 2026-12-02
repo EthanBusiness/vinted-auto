@@ -93,6 +93,32 @@ async function traiter() {
   }
 }
 
+// L'extension va chercher elle-même les fiches à lire (toutes les 30 s environ), sans dépendre de l'onglet du site :
+// après une mise à jour de l'extension, l'onglet du site déjà ouvert ne peut plus lui parler tant qu'on ne l'a pas rechargé.
+async function chercherALire() {
+  try {
+    var base = await site();
+    var r = await fetch(base + "/api/a-lire", { headers: { "X-Vinted-Auto": "1" } });
+    if (!r.ok) return;
+    var j = await r.json();
+    (j.produits || []).forEach(function (p) {
+      if (p && p.id && p.lien && !dejaVus[p.id]) { dejaVus[p.id] = 1; file.push(p); }
+    });
+    traiter();
+  } catch (e) { /* site fermé : on réessaiera */ }
+}
+
+// Après installation ou mise à jour : on recharge les onglets du site (pour rebrancher le pont) et on regarde tout de suite
+chrome.runtime.onInstalled.addListener(function () {
+  chrome.tabs.query({ url: ["http://localhost/*", "http://127.0.0.1/*"] }, function (tabs) {
+    (tabs || []).forEach(function (t) { chrome.tabs.reload(t.id); });
+  });
+  chercherALire();
+});
+chrome.runtime.onStartup.addListener(chercherALire);
+chrome.alarms.create("a-lire", { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener(function (a) { if (a.name === "a-lire") chercherALire(); });
+
 chrome.runtime.onMessage.addListener(function (msg, sender) {
   if (msg && msg.site) chrome.storage.local.set({ site: msg.site });
   if (msg && msg.type === "lire") {
