@@ -99,7 +99,7 @@ def reponse_claude(corps):
                 "description_visuelle": "Lampe de chevet champignon en verre ambré, pied arrondi, environ 25 cm de haut, câble blanc avec interrupteur.",
                 "type_article": "Lampe de chevet", "couleurs": ["Orange"], "matieres": ["Verre"], "categorie_id": 1934,
                 "mise_en_situation": "Posée sur une table de chevet en bois clair dans une chambre cosy, le soir, lampe allumée, lumière chaude ; un livre et une petite plante à côté.",
-                "second_angle": "Gros plan sur le verre ambré et la lumière diffusée, lampe allumée.",
+                "second_angle": "Gros plan sur le verre ambré et la lumière diffusée, lampe allumée.", "fond_compte": False,
                 "annonces": [{"titre": f"Lampe de chevet champignon en verre ambré {i + 1}", "description": f"Jolie lampe champignon. Très bon état. Version {i + 1}.\n#deco #lampe #chambre"} for i in range(n)],
             }
             return {"id": "msg_test", "type": "message", "role": "assistant", "model": corps.get("model"),
@@ -108,7 +108,7 @@ def reponse_claude(corps):
         res = {
             "description_visuelle": "Robe courte fuchsia vif, col en V croisé, manches bouffantes resserrées aux poignets, taille froncée, jupe évasée.",
             "type_article": "Robe courte", "couleurs": ["Rose"], "matieres": ["Polyester", "Élasthanne"], "categorie_id": 1774,
-            "mise_en_situation": "", "second_angle": "",
+            "mise_en_situation": "", "second_angle": "", "fond_compte": True,
             "annonces": [{"titre": f"Robe courte fuchsia à manches bouffantes {i + 1}", "description": f"Jolie robe fuchsia, col croisé. Très bon état. Version {i + 1}.\n#robe #fuchsia #mode"} for i in range(n)],
         }
         texte = json.dumps(res, ensure_ascii=False)
