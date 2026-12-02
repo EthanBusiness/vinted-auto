@@ -587,12 +587,24 @@ def _pose(liste: list, graine: int) -> str:
     return liste[(graine or 0) % len(liste)]
 
 
+# Style « Pinterest / aesthetic » qui donne envie, mais qui reste une photo de particulière crédible sur Vinted
+# (pas une pub de catalogue : sinon l'acheteur se méfie).
+AESTHETIC = ("STYLE : esthétique « Pinterest / aesthetic » qui donne envie de cliquer : lumière naturelle douce et dorée "
+             "(lumière de fenêtre, fin d'après-midi), tons chauds et doux (beige, crème, bois clair, blanc cassé, touches de "
+             "vert), ambiance cosy, calme et soignée, composition épurée avec de l'espace autour, quelques détails de vie "
+             "choisis (plante, livre, linge froissé, tasse) qui restent discrets. MAIS on est sur Vinted : ça reste une vraie "
+             "photo de particulière qui a du goût, prise chez elle au smartphone, pas une publicité ni un shooting de "
+             "catalogue : pas de décor trop parfait ou trop luxueux, pas de filtre exagéré, pas de flou artificiel excessif. "
+             "Les couleurs de l'article ne sont JAMAIS modifiées par la lumière ou l'ambiance : elles restent fidèles au site. "
+             "Si un décor du compte est fourni, garde ce décor tel quel : le style joue seulement sur la lumière, le cadrage "
+             "et la composition.")
+
 RENDU = ("Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
-         "retouché, pas d'image de synthèse, sans texte, logo ni filigrane ajoutés.")
+         "retouché, pas d'image de synthèse, sans texte, logo ni filigrane ajoutés.\n" + AESTHETIC)
 
 RENDU_OBJET = ("Rendu : vraie photo prise à l'iPhone, lumière réaliste et cohérente avec la scène (jour doux, ou ambiance chaude "
                "du soir si la mise en situation le demande), légère imperfection naturelle, pas de rendu studio ni retouché, pas "
-               "d'image de synthèse, sans texte, logo ni filigrane ajoutés.")
+               "d'image de synthèse, sans texte, logo ni filigrane ajoutés.\n" + AESTHETIC)
 
 FIDELITE = ("PRODUIT ABSOLUMENT IDENTIQUE AU SITE (règle n°1, plus importante que tout le reste) : l'acheteur doit recevoir "
             "exactement l'objet de la photo. Avant de créer l'image, observe attentivement TOUTES les photos produit jointes, puis "
@@ -857,6 +869,7 @@ def _prompts_vetement(analyse: dict, fiche: dict, compte: dict, graine: int = 0)
             RIEN_INVENTE,
             "Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
             "retouché, sans texte, sans logo, sans filigrane ajoutés.",
+            AESTHETIC,
         ])
 
     return prompt("face"), prompt("dos")
