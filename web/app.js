@@ -5,7 +5,7 @@ var ETAT = { role: null, comptes: [], minuteur: null };
 var COULEURS = { 1: "Noir", 2: "Marron", 3: "Gris", 4: "Beige", 5: "Rose", 6: "Violet", 7: "Rouge", 8: "Jaune", 9: "Bleu", 10: "Vert", 11: "Orange", 12: "Blanc", 13: "Argenté", 14: "Doré", 15: "Multicolore", 16: "Kaki", 17: "Turquoise", 20: "Crème", 21: "Abricot", 22: "Corail", 23: "Bordeaux", 25: "Lila", 26: "Bleu clair", 27: "Marine", 28: "Vert foncé", 29: "Moutarde", 30: "Menthe" };
 var ETATS = { 6: "Neuf avec étiquette", 1: "Neuf sans étiquette", 2: "Très bon état", 3: "Bon état", 4: "Satisfaisant" };
 var COLIS = { 1: "Petit", 2: "Moyen", 3: "Grand" };
-var ETAPES = { lecture: "Lecture Shein…", generation: "Rédaction…", a_photographier: "À photographier", prete: "Prête à publier", envoi: "Envoi…", en_file: "En file Scalency", publiee: "Publiée", echec: "Échec", annulee: "Annulée" };
+var ETAPES = { lecture: "Lecture de la fiche…", generation: "Rédaction…", a_photographier: "À photographier", prete: "Prête à publier", envoi: "Envoi…", en_file: "En file Scalency", publiee: "Publiée", echec: "Échec", annulee: "Annulée" };
 
 // ------------------------------------------------------------ langue (français / anglais pour l'employée)
 var LANGUE = (function () { try { return localStorage.getItem("va_langue") || "fr"; } catch (e) { return "fr"; } })();
@@ -20,6 +20,9 @@ var EN = {
   "Photo de FACE": "FRONT photo", "Photo de DOS": "BACK photo", "Photo portée": "Worn photo", "Photo en gros plan": "Close-up photo",
   "Photo en situation": "Lifestyle photo (in context)", "2e photo (détail)": "2nd photo (detail)", "Type de produit détecté": "Detected product type",
   "les photos le montrent en situation, sans la scène du compte.": "the photos show it in a real-life setting, without the account scene.",
+  "photographié dans le décor du compte (champ large), sans la modèle.": "photographed in the account's background (wide shot), without the model.",
+  "Mettre dans le décor du compte": "Use the account background", "Mise en situation sans le décor du compte": "Own setting, without the account background",
+  "(choisi à la main)": "(chosen by hand)", "(détecté automatiquement)": "(detected automatically)", "Prompts mis à jour ✔": "Prompts updated ✔",
   "Vêtement": "Clothing", "Chaussures": "Shoes", "Sac": "Bag", "Bijou ou accessoire de mode": "Jewellery or fashion accessory",
   "Maison et déco": "Home and decor", "Cuisine et arts de la table": "Kitchen and tableware", "Électronique": "Electronics",
   "Jouet ou article enfant": "Toy or kids item", "Beauté et soin": "Beauty and care", "Sport": "Sport",
@@ -82,6 +85,11 @@ function copierVieux(texte) {
 }
 
 function extensionPresente() { return !!document.documentElement.getAttribute("data-extension-vinted"); }
+// L'extension lit Temu depuis sa version 3.1 : une extension plus ancienne doit être rechargée dans Chrome
+function extensionAncienne() {
+  var v = (document.documentElement.getAttribute("data-extension-vinted") || "").split(".").map(Number);
+  return !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < 1));
+}
 function envoyerAExtension(produits) {
   if (produits && produits.length) window.postMessage({ source: "vinted-auto-site", type: "lire", produits: produits }, location.origin);
 }
@@ -160,7 +168,7 @@ function rafraichirEtat() {
       if (!e.cles.SCALENCY_API_KEY) manque.push("clé Scalency");
       if (!e.cles.SUPABASE_URL || !e.cles.SUPABASE_KEY) manque.push("Supabase (photos)");
       if (manque.length) b += '<div class="bandeau">À faire une seule fois : remplir ' + esc(manque.join(", ")) + ' dans <a href="#reglages">Réglages</a>.</div>';
-      if (e.local && !extensionPresente()) b += '<div class="bandeau">L\'extension « lecteur Shein » n\'est pas installée dans ce navigateur : <a href="#extension">l\'installer (2 minutes)</a>.</div>';
+      if (e.local && !extensionPresente()) b += '<div class="bandeau">L\'extension « lecteur Shein et Temu » n\'est pas installée dans ce navigateur : <a href="#extension">l\'installer (2 minutes)</a>.</div>';
     }
     $("#bandeau").innerHTML = b;
     return e;
@@ -190,7 +198,7 @@ function afficherConnexion() {
 var FILTRES = { statut: "", compte: "" };
 function pageArticles() {
   var groupes = [["", "Tout"], ["lecture,generation", "En préparation"], ["a_photographier", "À photographier"], ["prete", "Prêtes"], ["en_file,envoi", "En file"], ["publiee", "Publiées"], ["echec", "Échecs"]];
-  $("#page").innerHTML = '<div class="ligne"><h1 class="etire">Articles</h1><a class="bouton" href="#ajouter">➕ Ajouter des liens Shein</a></div>' +
+  $("#page").innerHTML = '<div class="ligne"><h1 class="etire">Articles</h1><a class="bouton" href="#ajouter">➕ Ajouter des liens Shein ou Temu</a></div>' +
     '<div class="compteurs" id="compteurs"></div>' +
     '<div class="filtres">' + groupes.map(function (g) { return '<button class="puce ' + (FILTRES.statut === g[0] ? "actif" : "") + '" data-s="' + g[0] + '">' + g[1] + "</button>"; }).join("") +
     '<select id="fc" style="width:auto"><option value="">Tous les comptes</option></select></div>' +
@@ -209,7 +217,7 @@ function pageArticles() {
       if (!$("#liste")) return;
       var cpt = (ETAT.etat && ETAT.etat.compteurs) || {};
       $("#compteurs").innerHTML = ["a_photographier", "prete", "en_file", "publiee", "echec"].map(function (s) { return "<div><b>" + (cpt[s] || 0) + "</b>" + ETAPES[s] + "</div>"; }).join("");
-      if (!r.annonces.length) { $("#liste").innerHTML = '<p class="vide">Rien ici pour l\'instant. <a href="#ajouter">Ajoute des liens Shein</a>.</p>'; return; }
+      if (!r.annonces.length) { $("#liste").innerHTML = '<p class="vide">Rien ici pour l\'instant. <a href="#ajouter">Ajoute des liens Shein ou Temu</a>.</p>'; return; }
       $("#liste").innerHTML = r.annonces.map(function (a) {
         var info = a.erreur ? '<div class="erreur">' + esc(a.erreur) + "</div>" : (a.job_info && a.statut === "en_file" ? '<div class="m">' + esc(a.job_info) + "</div>" : "");
         return '<div class="item" data-id="' + a.id + '"><input type="checkbox" class="coche" data-id="' + a.id + '"' + (coches[a.id] ? " checked" : "") + ">" +
@@ -260,17 +268,18 @@ function optionsTailles(choisie) {
 function pageAjouter(h) {
   if (h.q.brouillon) return pageBrouillon(h.q.brouillon);
   var ext = extensionPresente();
-  $("#page").innerHTML = '<h1>Ajouter des articles Shein</h1>' +
+  $("#page").innerHTML = '<h1>Ajouter des articles Shein ou Temu</h1>' +
     (h.q.erreur ? '<div class="carte erreur">' + esc(h.q.erreur) + "</div>" : "") +
-    '<div class="carte"><label>1. Colle tes liens Shein (un par ligne)</label>' +
-    '<textarea id="liens" rows="6" placeholder="https://fr.shein.com/....-p-12345678.html\nhttps://fr.shein.com/....-p-87654321.html"></textarea>' +
+    '<div class="carte"><label>1. Colle tes liens Shein ou Temu (un par ligne)</label>' +
+    '<textarea id="liens" rows="6" placeholder="https://fr.shein.com/....-p-12345678.html\nhttps://www.temu.com/fr/....-g-601099512345678.html"></textarea>' +
     '<label>2. La taille de chaque article</label><div id="tailles"><p class="aide">Colle d\'abord tes liens : une ligne par article apparaît ici.</p></div>' +
-    '<p class="aide">Les mesures de cette taille (fiche Shein) sont ajoutées en français dans la description.</p>' +
+    '<p class="aide">Les mesures de cette taille (fiche Shein) sont ajoutées en français dans la description. Temu ne donne pas toujours les mesures : vérifie-les avant de publier.</p>' +
     '<label>3. Sur quel(s) compte(s) Vinted ?</label><div id="comptes">Chargement…</div>' +
     '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">✨ Lancer</button>' +
-    (ext ? '<span class="aide ok">Extension « lecteur Shein » : OK ✔</span>' : '<span class="erreur">L\'extension n\'est pas installée : <a href="#extension">l\'installer</a> (sinon la lecture Shein ne peut pas marcher).</span>') +
+    (ext && extensionAncienne() ? '<span class="erreur">Ton extension est l\'ancienne version (Shein seulement). Pour lire Temu : ouvre <code>chrome://extensions</code> et clique sur la flèche ↻ de « Vinted Auto ».</span>' :
+     ext ? '<span class="aide ok">Extension « lecteur Shein et Temu » : OK ✔</span>' : '<span class="erreur">L\'extension n\'est pas installée : <a href="#extension">l\'installer</a> (sinon la lecture des fiches ne peut pas marcher).</span>') +
     '</div><p id="res"></p></div>' +
-    '<div class="carte"><h2>Autre façon, depuis Shein</h2><p class="aide">Quand tu es sur une fiche Shein, clique sur l\'icône de l\'extension Vinted Auto (en haut à droite de Chrome) : la fiche arrive ici avec ton prix et la taille que tu as choisie.</p></div>';
+    '<div class="carte"><h2>Autre façon, depuis Shein ou Temu</h2><p class="aide">Quand tu es sur une fiche Shein ou Temu, clique sur l\'icône de l\'extension Vinted Auto (en haut à droite de Chrome) : la fiche arrive ici avec ton prix et la taille que tu as choisie.</p></div>';
   chargerComptes().then(function (cs) { $("#comptes").innerHTML = casesComptes(cs); brancherCases(); });
   var choix = {};   // lien -> taille choisie
   function liens() {
@@ -284,7 +293,7 @@ function pageAjouter(h) {
     if (!ls.length) { $("#tailles").innerHTML = '<p class="aide">Colle d\'abord tes liens : une ligne par article apparaît ici.</p>'; return; }
     $("#tailles").innerHTML = (ls.length > 1 ? '<div class="ligne" style="margin-bottom:6px"><span class="aide">La même taille pour tous :</span><select id="tous" style="width:auto">' + optionsTailles("") + "</select></div>" : "") +
       '<div class="liste">' + ls.map(function (l, i) {
-        var id = (/-p-(\d+)/.exec(l.lien) || [])[1] || l.lien.slice(-30);
+        var id = (/-p-(\d+)/.exec(l.lien) || /-g-(\d+)\.html/.exec(l.lien) || [])[1] || l.lien.slice(-30);
         var t = choix[l.lien] != null ? choix[l.lien] : (TAILLES.indexOf(l.taille) >= 0 ? l.taille : "");
         return '<div class="ligne lt"><span class="badge">' + (i + 1) + '</span><span class="etire aide" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%">Article ' + esc(id) + '</span><select class="st" data-lien="' + esc(l.lien) + '" style="width:auto">' + optionsTailles(t) + "</select></div>";
       }).join("") + "</div>";
@@ -297,14 +306,14 @@ function pageAjouter(h) {
     var tailles = $$(".st").map(function (sel) { return sel.value; });
     api("POST", "/api/importer", { liens: $("#liens").value, comptes: comptesCoches(), tailles: tailles }).then(function (r) {
       envoyerAExtension(r.produits);
-      toast(r.produits.length + " article(s) en préparation : Chrome ouvre les fiches Shein en arrière-plan.", 6000);
+      toast(r.produits.length + " article(s) en préparation : Chrome ouvre les fiches en arrière-plan.", 6000);
       FILTRES.statut = ""; location.hash = "#articles";
     }).catch(function (e) { $("#res").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; b.disabled = false; });
   };
 }
 
 function pageBrouillon(id) {
-  $("#page").innerHTML = '<h1>Nouvel article depuis Shein</h1><div id="b" class="carte">Chargement…</div>';
+  $("#page").innerHTML = '<h1>Nouvel article</h1><div id="b" class="carte">Chargement…</div>';
   Promise.all([api("GET", "/api/brouillons/" + id), chargerComptes()]).then(function (res) {
     var d = res[0], f = d.fiche;
     var tailles = (f.tailles || []).map(function (t) { return t.taille; });
@@ -339,8 +348,8 @@ function pageArticle(h) {
     var tailles = (f.tailles || []).map(function (t) { return t.taille; });
     var liensPhotos = (f.images || []).join("\n");
     var html = '<div class="ligne"><h1 class="etire">' + esc(a.titre) + "</h1>" + badge(a.statut) + "</div>" +
-      '<p class="aide">Compte : <b>' + esc(a.compte) + "</b>" + (a.lien ? ' · <a href="' + esc(a.lien) + '" target="_blank" rel="noopener">Fiche Shein</a>' : "") + (f.prix ? " · prix Shein : " + esc(f.prix_texte || euros(f.prix)) : "") + (a.cout_eur ? " · coût IA : " + eurosPrecis(a.cout_eur) : "") + "</p>" +
-      (a.erreur ? '<div class="carte erreur">' + esc(a.erreur) + (a.statut === "echec" && a.lecture_erreur ? ' <button id="relire">🔄 Relire la fiche Shein</button>' : "") + "</div>" : "") +
+      '<p class="aide">Compte : <b>' + esc(a.compte) + "</b>" + (a.lien ? ' · <a href="' + esc(a.lien) + '" target="_blank" rel="noopener">Fiche produit</a>' : "") + (f.prix ? " · prix d'achat : " + esc(f.prix_texte || euros(f.prix)) : "") + (a.cout_eur ? " · coût IA : " + eurosPrecis(a.cout_eur) : "") + "</p>" +
+      (a.erreur ? '<div class="carte erreur">' + esc(a.erreur) + (a.statut === "echec" && a.lecture_erreur ? ' <button id="relire">🔄 Relire la fiche</button>' : "") + "</div>" : "") +
       (a.job_info && (a.statut === "en_file" || a.statut === "publiee") ? '<div class="carte">Scalency : ' + esc(a.job_info) + (a.vinted_id ? " · annonce Vinted n°" + esc(a.vinted_id) : "") + "</div>" : "") +
       (enCours ? '<div class="carte">⏳ ' + esc(ETAPES[a.statut]) + ' Cette page se met à jour toute seule.' + (a.statut === "lecture" && !extensionPresente() ? ' <span class="erreur">L\'extension n\'est pas installée : <a href="#extension">l\'installer</a>.</span>' : "") + "</div>" : "");
     if (!enCours && f.titre) {
@@ -356,7 +365,7 @@ function pageArticle(h) {
         '<div class="grille2"><div><label>État</label><select id="etat"' + (envoyee ? " disabled" : "") + ">" + Object.keys(ETATS).map(function (k) { return '<option value="' + k + '"' + (Number(k) === a.status_id ? " selected" : "") + ">" + ETATS[k] + "</option>"; }).join("") + "</select></div>" +
         '<div><label>Colis</label><select id="colis"' + (envoyee ? " disabled" : "") + ">" + Object.keys(COLIS).map(function (k) { return '<option value="' + k + '"' + (Number(k) === a.package_size_id ? " selected" : "") + ">" + COLIS[k] + "</option>"; }).join("") + "</select></div></div>" +
         (envoyee ? "" : '<div class="ligne" style="margin-top:14px"><button class="principal" id="enreg">💾 Enregistrer</button><button id="regen">✍️ Réécrire avec l\'IA</button></div>') + "</div>" +
-        '<div class="carte"><div class="ligne"><h2 class="etire">Liens des photos Shein</h2><button id="copierLiens">📋 Copier les liens</button></div><div class="photos-shein">' +
+        '<div class="carte"><div class="ligne"><h2 class="etire">Liens des photos de l\'article</h2><button id="copierLiens">📋 Copier les liens</button></div><div class="photos-shein">' +
         (f.images || []).map(function (u, i) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener" title="Ouvrir en grand"><span class="num">' + (i + 1) + '</span><img src="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer"></a>'; }).join("") + "</div>" +
         '<p class="aide">Clique sur une photo pour l\'ouvrir en grand (clic droit › Enregistrer l\'image).</p></div>' +
         "</div><div>" + blocPhotos(a) +
@@ -447,9 +456,15 @@ function noterTelecharge(produitId) { try { localStorage.setItem("va_tel_" + pro
 function blocPhotos(a) {
   var envoyee = ["envoi", "en_file", "publiee"].indexOf(a.statut) >= 0;
   var local = ETAT.etat && ETAT.etat.local;
-  var objet = a.style_photo === "objet";   // objet mis en situation seul : pas de scène du compte
+  var estObjet = a.style_photo === "objet";
+  var objet = estObjet && !a.fond_compte;   // objet en cadrage serré, mis en situation seul : pas de scène du compte
   var vues = a.vues || { face: "Photo de FACE", dos: "Photo de DOS" };
   if (objet) a = Object.assign({}, a, { scene: "", fond: "", modele: "" });
+  else if (estObjet) a = Object.assign({}, a, { modele: "" });   // objet dans le décor du compte : jamais la photo de la modèle
+  var choixFond = estObjet && !envoyee
+    ? ' <button class="petit" data-fond-compte="' + (a.fond_compte ? "0" : "1") + '">' + T(a.fond_compte ? "Mise en situation sans le décor du compte" : "Mettre dans le décor du compte") + "</button>" +
+      ' <span class="aide">' + T(a.fond_compte_manuel ? "(choisi à la main)" : "(détecté automatiquement)") + "</span>"
+    : "";
   var n = 1, vignettes = "";
   if (a.scene) { vignettes += '<figure><img src="' + img(a.scene) + '">' + T("Image") + " " + n + " : " + T("scène") + "</figure>"; n++; }
   else {
@@ -475,7 +490,8 @@ function blocPhotos(a) {
       (envoyee ? (a["photo_" + vue] ? '<img style="width:100%;border-radius:8px" src="' + img(a["photo_" + vue]) + '">' : "") : depot(vue, titre)) + "</div>";
   }
   return '<div class="carte"><h2>' + T("Photos Gemini") + "</h2>" +
-    (a.famille_libelle ? '<p class="aide">' + T("Type de produit détecté") + " : <b>" + esc(T(a.famille_libelle)) + "</b>" + (objet ? " · " + T("les photos le montrent en situation, sans la scène du compte.") : "") + "</p>" : "") +
+    (a.famille_libelle ? '<p class="aide">' + T("Type de produit détecté") + " : <b>" + esc(T(a.famille_libelle)) + "</b>" + (objet ? " · " + T("les photos le montrent en situation, sans la scène du compte.") : "") +
+      (estObjet && !objet ? " · " + T("photographié dans le décor du compte (champ large), sans la modèle.") : "") + choixFond + "</p>" : "") +
     (!objet && !a.scene && !a.fond && !a.modele ? '<p class="erreur">' + T("Ce compte n'a pas encore de scène (fond + modèle). Le prompt décrit alors une scène par défaut.") + (ETAT.role === "admin" ? ' <a href="#comptes">→ Comptes</a>' : "") + "</p>" : "") +
     '<h3>① ' + T("Images à mettre dans Gemini") + '</h3><div class="images-compte">' + vignettes + "</div>" +
     (envoyee ? "" : '<div class="ligne" style="margin-top:8px">' + boutons + "</div>" +
@@ -503,6 +519,12 @@ function brancherPhotos(a, recharger, racine) {
     b.onclick = function (e) {
       e.preventDefault(); e.stopPropagation(); b.disabled = true;
       api("POST", "/api/produits/" + a.produit_id + "/retirer-image", { url: b.dataset.retirer }).then(function () { toast(T("Image retirée ✔")); recharger(); }).catch(function (er) { toast(er.message, 6000); b.disabled = false; });
+    };
+  });
+  $$("[data-fond-compte]", r).forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      api("POST", "/api/produits/" + a.produit_id + "/fond-compte", { actif: b.dataset.fondCompte === "1" }).then(function () { toast(T("Prompts mis à jour ✔")); recharger(); }).catch(function (er) { toast(er.message, 6000); b.disabled = false; });
     };
   });
   $$(".img-zip", r).forEach(function (l) { l.addEventListener("click", function () { if (l.dataset.quoi !== "scene") noterTelecharge(a.produit_id); }); });
@@ -644,7 +666,7 @@ function pageReglages() {
       cle("SUPABASE_KEY", "Même endroit : Project Settings › API Keys › la clé <b>secret</b> (ou « service_role »). Elle sert à héberger les photos.", "supabase") +
       '<button class="principal" id="sauver">💾 Enregistrer les clés</button> <span id="rt" class="aide"></span></div>' +
       '<div class="carte"><h2>💶 Prix et annonces</h2><div class="grille3">' +
-      '<div><label>Prix Vinted = prix Shein ×</label><input data-r="prix_coef" value="' + esc(g.prix_coef) + '"></div>' +
+      '<div><label>Prix Vinted = prix d\'achat (Shein, Temu) ×</label><input data-r="prix_coef" value="' + esc(g.prix_coef) + '"></div>' +
       '<div><label>+ (en €)</label><input data-r="prix_ajout" value="' + esc(g.prix_ajout) + '"></div>' +
       '<div><label>Prix minimum (€)</label><input data-r="prix_min" value="' + esc(g.prix_min) + '"></div></div>' +
       '<p class="aide">Le prix est ensuite arrondi en ,90 « psychologique » à 2 € près : 39,90 plutôt que 40,90. Tu peux toujours changer le prix d\'une annonce.</p>' +
@@ -666,9 +688,9 @@ function pageReglages() {
       '<p class="aide">Si le site est déjà ouvert, l\'icône rouvre simplement la page dans le navigateur. Tu peux aussi ajouter la page aux favoris de Chrome (étoile ☆ dans la barre d\'adresse) : <code>http://localhost:8000</code>.</p>' +
       (d.profils_chrome && d.profils_chrome.length ? '<label>Ouvrir le site dans ce profil Chrome</label><select id="profilChrome"><option value="">Navigateur par défaut de Windows</option>' +
         d.profils_chrome.map(function (p) { return '<option value="' + esc(p.dossier) + '"' + (p.dossier === g.chrome_profil ? " selected" : "") + ">" + esc(p.nom + (p.email ? " (" + p.email + ")" : "")) + "</option>"; }).join("") +
-        '</select><p class="aide">Choisis ton profil : le site s\'y ouvrira à chaque fois (icône, démarrage). Pense à installer l\'extension « lecteur Shein » dans ce profil.</p>' : "") +
+        '</select><p class="aide">Choisis ton profil : le site s\'y ouvrira à chaque fois (icône, démarrage). Pense à installer l\'extension « lecteur Shein et Temu » dans ce profil.</p>' : "") +
       '<div id="demarrage"></div></div>' +
-      '<div class="carte"><h2>🧩 Extension Chrome</h2><p><a href="#extension">Installer ou vérifier l\'extension « lecteur Shein »</a></p></div>' +
+      '<div class="carte"><h2>🧩 Extension Chrome</h2><p><a href="#extension">Installer ou vérifier l\'extension « lecteur Shein et Temu »</a></p></div>' +
       '<div class="carte"><h2>⬆️ Mise à jour</h2><p id="mv" class="aide">Version installée : ' + esc(ETAT.etat.version) + "</p><button id=\"maj\">⬆️ Mettre à jour maintenant</button></div>";
     function enregistrerCles(btn) {
       var cles = {}; $$("[data-cle]").forEach(function (i) { if (i.value.trim()) cles[i.dataset.cle] = i.value.trim(); });
@@ -759,9 +781,9 @@ function blocAcces(a) {
 function pageExtension() {
   var ok = extensionPresente();
   var dossier = (ETAT.etat && ETAT.etat.extension_dossier) || "";
-  $("#page").innerHTML = '<h1>Extension « lecteur Shein »</h1>' +
+  $("#page").innerHTML = '<h1>Extension « lecteur Shein et Temu »</h1>' +
     (ok ? '<div class="carte ok">✔ L\'extension est installée dans ce navigateur. Tu n\'as plus rien à faire.</div>' : "") +
-    '<div class="carte"><p>Shein bloque les robots. Cette petite extension lit les fiches <b>dans ton propre Chrome</b>, connecté à <b>ton compte Shein</b> (donc avec tes prix). Elle ne lit jamais ton mot de passe. À installer <b>une seule fois</b> (2 minutes) :</p>' +
+    '<div class="carte"><p>Shein et Temu bloquent les robots. Cette petite extension lit les fiches <b>dans ton propre Chrome</b>, connecté à <b>tes comptes Shein et Temu</b> (donc avec tes prix). Pour Temu, reste connecté à ton compte Temu dans Chrome. Elle ne lit jamais ton mot de passe. À installer <b>une seule fois</b> (2 minutes) :</p>' +
     '<ol class="etapes">' +
     '<li>Clique ici : <button id="ouvrir">📂 Ouvrir le dossier de l\'extension</button> <span class="aide">(il s\'ouvre dans l\'Explorateur Windows)</span><br><span class="aide">Son emplacement : <code>' + esc(dossier) + '</code> <button id="cpd">📋 Copier</button></span></li>' +
     '<li>Dans Chrome, ouvre un nouvel onglet, tape <code>chrome://extensions</code> dans la barre d\'adresse puis Entrée. <button id="cpu">📋 Copier l\'adresse</button></li>' +
