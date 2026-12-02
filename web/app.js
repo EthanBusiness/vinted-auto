@@ -21,6 +21,7 @@ var EN = {
   "Photo en situation": "Lifestyle photo (in context)", "2e photo (détail)": "2nd photo (detail)", "Type de produit détecté": "Detected product type",
   "les photos le montrent en situation, sans la scène du compte.": "the photos show it in a real-life setting, without the account scene.",
   "photographié dans le décor du compte (champ large), sans la modèle.": "photographed in the account's background (wide shot), without the model.",
+  "porté par": "worn by",
   "Mettre dans le décor du compte": "Use the account background", "Mise en situation sans le décor du compte": "Own setting, without the account background",
   "(choisi à la main)": "(chosen by hand)", "(détecté automatiquement)": "(detected automatically)", "Prompts mis à jour ✔": "Prompts updated ✔",
   "Vêtement": "Clothing", "Chaussures": "Shoes", "Sac": "Bag", "Bijou ou accessoire de mode": "Jewellery or fashion accessory",
@@ -456,7 +457,7 @@ function noterTelecharge(produitId) { try { localStorage.setItem("va_tel_" + pro
 function blocPhotos(a) {
   var envoyee = ["envoi", "en_file", "publiee"].indexOf(a.statut) >= 0;
   var local = ETAT.etat && ETAT.etat.local;
-  var estObjet = a.style_photo === "objet";
+  var estObjet = a.style_photo === "objet" || a.style_photo === "autre";   // pas porté par la femme du compte
   var objet = estObjet && !a.fond_compte;   // objet en cadrage serré, mis en situation seul : pas de scène du compte
   var vues = a.vues || { face: "Photo de FACE", dos: "Photo de DOS" };
   if (objet) a = Object.assign({}, a, { scene: "", fond: "", modele: "" });
@@ -490,7 +491,8 @@ function blocPhotos(a) {
       (envoyee ? (a["photo_" + vue] ? '<img style="width:100%;border-radius:8px" src="' + img(a["photo_" + vue]) + '">' : "") : depot(vue, titre)) + "</div>";
   }
   return '<div class="carte"><h2>' + T("Photos Gemini") + "</h2>" +
-    (a.famille_libelle ? '<p class="aide">' + T("Type de produit détecté") + " : <b>" + esc(T(a.famille_libelle)) + "</b>" + (objet ? " · " + T("les photos le montrent en situation, sans la scène du compte.") : "") +
+    (a.famille_libelle ? '<p class="aide">' + T("Type de produit détecté") + " : <b>" + esc(T(a.famille_libelle)) + "</b>" +
+      (a.style_photo === "autre" && a.porteur ? " · " + T("porté par") + " " + esc(a.porteur) : "") + (objet ? " · " + T("les photos le montrent en situation, sans la scène du compte.") : "") +
       (estObjet && !objet ? " · " + T("photographié dans le décor du compte (champ large), sans la modèle.") : "") + choixFond + "</p>" : "") +
     (!objet && !a.scene && !a.fond && !a.modele ? '<p class="erreur">' + T("Ce compte n'a pas encore de scène (fond + modèle). Le prompt décrit alors une scène par défaut.") + (ETAT.role === "admin" ? ' <a href="#comptes">→ Comptes</a>' : "") + "</p>" : "") +
     '<h3>① ' + T("Images à mettre dans Gemini") + '</h3><div class="images-compte">' + vignettes + "</div>" +
