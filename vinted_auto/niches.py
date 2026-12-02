@@ -528,6 +528,7 @@ def tes_ventes():
         for k in (r["sku"], r["goods_id"]):
             if k:
                 par_sku["SHEIN-" + k] = r["catalog_id"]
+                par_sku["TEMU-" + k] = r["catalog_id"]
     for o in commandes:
         if str(o.get("order_date") or "")[:10] < limite:
             continue

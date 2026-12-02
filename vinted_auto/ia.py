@@ -109,7 +109,7 @@ def detecter(fiche: dict):
         "type de produit", max_tokens=200,
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
         messages=[{"role": "user", "content":
-                   "TYPE_PRODUIT. Dis quel genre de produit est cette fiche Shein.\n"
+                   "TYPE_PRODUIT. Dis quel genre de produit est cette fiche produit (Shein ou Temu).\n"
                    "famille : " + " ; ".join(f"{k} = {v[0]}" for k, v in FAMILLES.items()) + ".\n"
                    "Un vêtement porté (robe, pull, pantalon, maillot, pyjama, lingerie…) = vetement. Un sac = sac. "
                    "Bijoux, montres, lunettes, chapeaux, ceintures, écharpes, accessoires cheveux = bijou_accessoire.\n"
@@ -128,8 +128,8 @@ def detecter(fiche: dict):
     return famille, univers
 
 
-SYSTEME_ANALYSE = """Tu aides une revendeuse Vinted (France). Elle achète des articles sur Shein (surtout des vêtements femme, mais aussi de la déco, de l'électronique, des jouets, des accessoires…) et les revend sur Vinted.
-On te donne la fiche Shein d'un article et son TYPE (famille). Tu réponds en JSON, en français.
+SYSTEME_ANALYSE = """Tu aides une revendeuse Vinted (France). Elle achète des articles sur Shein ou Temu (surtout des vêtements femme, mais aussi de la déco, de l'électronique, des jouets, des accessoires…) et les revend sur Vinted.
+On te donne la fiche Shein ou Temu d'un article et son TYPE (famille). Tu réponds en JSON, en français.
 
 1. description_visuelle : 2 à 4 phrases qui décrivent l'article VISUELLEMENT, avec une précision maximale, pour qu'une IA d'image le reproduise à l'identique. Ne parle ni de la marque ni du prix.
    - Vêtement : type d'article, couleur exacte (nuance), longueur, coupe, col/encolure, manches, motif (taille, couleurs, disposition), matière et texture apparentes, fermetures, boutons, ceinture, détails (froncés, volants, fentes, dentelle, transparence…).
@@ -143,13 +143,16 @@ On te donne la fiche Shein d'un article et son TYPE (famille). Tu réponds en JS
    - Chaussures, sac, bijou, accessoire : comment la femme le porte (aux pieds, à l'épaule, au poignet, au cou…), avec quelle tenue sobre qui le met en valeur, et le cadrage serré sur l'accessoire.
 7. second_angle : seulement si la famille n'est PAS « vetement » (sinon chaîne vide). Une phrase : ce que doit montrer la 2e photo pour rassurer l'acheteur (gros plan sur la matière ou un détail, autre face, l'objet en fonctionnement, l'intérieur du sac, la semelle…).
 8. annonces : exactement le nombre d'annonces demandé. Chaque annonce est rédigée DIFFÉREMMENT des autres (autres mots, autre ordre), car elles vont sur des comptes différents :
-   - titre : 40 à 70 caractères, sans marque, sans « Shein », sans emoji, sans majuscules partout.
+   - titre : 40 à 70 caractères, sans marque, sans « Shein » ni « Temu », sans emoji, sans majuscules partout.
      Vêtement : style « Robe midi noire à manches bouffantes » : type + couleur + 1 ou 2 détails clés, SANS la taille (elle est ajoutée automatiquement).
      Objet : style « Lampe de chevet champignon en verre ambré » : type + matière/couleur + détail ou usage clé, avec les mots que les acheteurs tapent dans la recherche Vinted.
    - description : 3 à 5 phrases courtes et naturelles, comme une vraie particulière, adaptées au type :
      Vêtement : ce que c'est, la coupe, la matière/le toucher, avec quoi le porter, l'état « très bon état ». N'écris PAS la taille ni les mesures (ajoutées automatiquement).
      Objet : ce que c'est, à quoi il sert / où il rend bien, ses points forts concrets (dimensions si connues, matière, fonctionnement : piles, USB, nombre de pièces, contenance…), l'état « très bon état ».
-     Termine toujours par une ligne de 4 à 6 hashtags adaptés (#robe #mode … ou #deco #lampe …). Jamais « Shein », jamais de prix.
+     Termine toujours par une ligne de 4 à 6 hashtags adaptés (#robe #mode … ou #deco #lampe …). Jamais « Shein » ni « Temu », jamais de prix.
+9. fond_compte : true ou false. Chaque compte Vinted a un FOND SIGNATURE (le décor de sa scène : chambre, salon, terrasse…) qui donne au compte son identité : on le reconnaît d'une annonce à l'autre. Décide si CET article doit être photographié dans ce décor :
+   - true : vêtement ou article porté (toujours true) ; objet qui se photographie en CHAMP LARGE, où le décor occupe une grande partie de la photo et compte pour l'identité du compte : meuble, miroir sur pied, tapis, rideaux, linge de lit, grand panier ou rangement, plante haute, déco murale, grand luminaire sur pied.
+   - false : objet qui se photographie en CADRAGE SERRÉ, où le fond se voit à peine, ou qui a besoin d'un décor précis lié à son usage que le fond du compte n'offre pas : lampe de chevet, bougie, vase, mug, vaisselle, ustensile de cuisine, écouteurs, coque, chargeur, jouet, produit de beauté, papeterie, objet de collection, accessoire pour animal.
 
 Liste des couleurs Vinted : {couleurs}
 
@@ -171,6 +174,7 @@ def _schema_analyse():
             "categorie_id": {"type": "integer"},
             "mise_en_situation": {"type": "string"},
             "second_angle": {"type": "string"},
+            "fond_compte": {"type": "boolean"},
             "annonces": {
                 "type": "array",
                 "items": {
@@ -182,7 +186,7 @@ def _schema_analyse():
             },
         },
         "required": ["description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
-                     "mise_en_situation", "second_angle", "annonces"],
+                     "mise_en_situation", "second_angle", "fond_compte", "annonces"],
         "additionalProperties": False,
     }
 
@@ -212,7 +216,7 @@ def analyser(fiche: dict, nb_annonces: int, categories: list, famille: str = "ve
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": _schema_analyse()}},
         messages=[{"role": "user", "content":
                    f"Nombre d'annonces à rédiger : {nb_annonces}\n"
-                   f"Type de produit (famille) : {famille} ({FAMILLES.get(famille, FAMILLES['autre'])[0]})\n\nFiche Shein :\n"
+                   f"Type de produit (famille) : {famille} ({FAMILLES.get(famille, FAMILLES['autre'])[0]})\n\nFiche produit :\n"
                    + json.dumps(resume_fiche(fiche), ensure_ascii=False, indent=1)}],
     )
     try:
@@ -231,8 +235,9 @@ def prompt_scene(idee: str):
     """Fond + modèle générés ENSEMBLE : une seule image de référence par compte."""
     demande = ("Écris un prompt pour générer LA PHOTO DE RÉFÉRENCE d'un compte Vinted : UNE femme dans SON décor, en une seule "
                "image. Elle servira de base à toutes les photos du compte (on remplacera seulement sa tenue par chaque article). "
-               "Exigences : femme européenne d'une vingtaine d'années, naturelle (pas une pose de mannequin pro), debout de face, "
-               "bras détendus le long du corps ; tenue neutre et ajustée (t-shirt blanc uni et jean clair) ; cadrage vertical 3:4 "
+               "Exigences : femme européenne d'une vingtaine d'années, naturelle (pas une pose de mannequin pro, pas figée), debout "
+               "de face, posture détendue et spontanée (poids du corps sur une jambe, épaules relâchées, bras souples), comme "
+               "photographiée par une amie ; tenue neutre et ajustée (t-shirt blanc uni et jean clair) ; cadrage vertical 3:4 "
                "pris au smartphone à hauteur de poitrine, visage coupé juste sous le menton, du menton jusqu'aux mollets ; décor "
                "réaliste visible autour d'elle, légèrement flou ; lumière naturelle. Décris précisément peau, silhouette, longueur "
                "et couleur des cheveux visibles sur les épaules, bijoux éventuels, et le décor, pour qu'on les reconnaisse d'une "
@@ -266,12 +271,12 @@ def trier_photos(images: list):
         contenu.append({"type": "text", "text": f"Photo {i} :"})
         contenu.append({"type": "image", "source": {"type": "base64", "media_type": typ, "data": base64.b64encode(octets).decode()}})
     contenu.append({"type": "text", "text": (
-        "TRI_PHOTOS. Voici les photos d'une fiche produit Shein. Donne les numéros des photos qui montrent l'article lui-même "
+        "TRI_PHOTOS. Voici les photos d'une fiche produit (Shein ou Temu). Donne les numéros des photos qui montrent l'article lui-même "
         "(vêtement porté ou posé à plat, objet seul ou en situation, vue d'ensemble ou détail de la matière). Exclus tout tableau ou guide des tailles, "
         "toute image composée surtout de texte ou de chiffres, les schémas de mesures et de dimensions, les nuanciers de couleurs.")})
     schema = {"type": "object", "additionalProperties": False, "required": ["photos_article"],
               "properties": {"photos_article": {"type": "array", "items": {"type": "integer"}}}}
-    texte, usd = _appel("tri des photos Shein", max_tokens=300,
+    texte, usd = _appel("tri des photos de l'article", max_tokens=300,
                         output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
                         messages=[{"role": "user", "content": contenu}])
     try:

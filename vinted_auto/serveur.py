@@ -63,6 +63,8 @@ def json_annonce(a: dict, detail=False) -> dict:
             "famille": analyse.get("famille") or "vetement",
             "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
             "style_photo": ia.style_photo(analyse.get("famille")),
+            "fond_compte": atelier.utilise_fond_compte(analyse),
+            "fond_compte_manuel": bool(analyse.get("fond_compte_manuel")),
             "vues": atelier.VUES[ia.style_photo(analyse.get("famille"))],
             "fond": c.get("fond_fichier", ""), "modele": c.get("modele_fichier", ""),
             "scene": c.get("scene_fichier", ""), "scene_description": c.get("scene_description", ""),
@@ -404,6 +406,23 @@ def r_retirer_image(h, pid):
     h.json({"ok": True})
 
 
+def r_fond_compte(h, pid):
+    """Objet : choisir à la main entre le décor du compte (champ large) et une mise en situation propre (cadrage serré)."""
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (int(pid),))
+    if not p:
+        raise Refus("Article introuvable.", 404)
+    analyse = json.loads(p["analyse"] or "{}")
+    if ia.style_photo(analyse.get("famille")) != "objet":
+        raise Refus("Les articles portés se photographient toujours dans le décor du compte.")
+    analyse["fond_compte"] = bool(h.corps_json().get("actif"))
+    analyse["fond_compte_manuel"] = True
+    db.maj("produits", int(pid), analyse=analyse)
+    for a in db.q("SELECT id FROM annonces WHERE produit_id = ? AND titre_base != '' "
+                  "AND statut NOT IN ('envoi', 'en_file', 'publiee')", (int(pid),)):
+        atelier.refaire_prompts(a["id"])
+    h.json({"ok": True})
+
+
 def r_valider_photos(h, id_):
     atelier.valider_photos(int(id_))
     h.json(json_annonce(_annonce(id_), detail=True))
@@ -420,7 +439,7 @@ def r_regenerer(h, id_):
         raise Refus("Annonce déjà envoyée.")
     p = db.q1("SELECT statut FROM produits WHERE id = ?", (a["produit_id"],))
     if p["statut"] != "lu":
-        raise Refus("La fiche Shein n'a pas encore été lue.")
+        raise Refus("La fiche produit n'a pas encore été lue.")
     db.maj("annonces", a["id"], statut="generation", erreur="")
     atelier.lancer(atelier.generer, a["produit_id"], [a["id"]])
     h.json({"ok": True})
@@ -459,7 +478,7 @@ def r_suivi(h):
     h.json({"ok": True, "suivies": n})
 
 
-# ---- import Shein
+# ---- import Shein / Temu
 
 def r_importer(h):
     d = h.corps_json()
@@ -759,6 +778,7 @@ ROUTES = [
     ("POST", rf"/api/shein/{N}", r_fiche, ADMIN),
     ("POST", rf"/api/produits/{N}/relire", r_relire, ADMIN),
     ("POST", rf"/api/produits/{N}/retirer-image", r_retirer_image, TOUS),
+    ("POST", rf"/api/produits/{N}/fond-compte", r_fond_compte, TOUS),
     ("POST", r"/api/shein/brouillon", r_brouillon, ADMIN),
     ("GET", rf"/api/brouillons/{N}", r_brouillon_lire, ADMIN),
     ("POST", rf"/api/brouillons/{N}/valider", r_brouillon_valider, ADMIN),

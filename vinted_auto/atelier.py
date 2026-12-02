@@ -1,4 +1,4 @@
-"""Le circuit complet : lien Shein -> fiche -> annonce + prompts -> photos -> publication Scalency."""
+"""Le circuit complet : lien Shein ou Temu -> fiche -> annonce + prompts -> photos -> publication Scalency."""
 import json
 import re
 import threading
@@ -11,7 +11,7 @@ from .vinted import (choisir_taille, couleurs_ids, lire_prix, matieres_ids, prix
 
 # Étapes d'une annonce (affichées dans le site)
 ETAPES = {
-    "lecture": "Lecture Shein…",
+    "lecture": "Lecture de la fiche…",
     "generation": "Rédaction…",
     "a_photographier": "À photographier",
     "prete": "Prête à publier",
@@ -52,12 +52,33 @@ def analyser_lignes(texte: str):
     return res
 
 
+def boutique(lien: str) -> str:
+    """'shein', 'temu' ou '' d'après l'adresse du lien."""
+    hote = (re.match(r"(?i)https?://([^/?#:]+)", lien or "") or [None, ""])[1].lower()
+    if re.search(r"(^|\.)shein\.[a-z.]+$", hote):
+        return "shein"
+    if hote in ("temu.com", "temu.to") or hote.endswith(".temu.com"):   # temu.to = lien court partagé depuis l'appli
+        return "temu"
+    return ""
+
+
 def goods_id_de(lien: str) -> str:
-    m = re.search(r"-p-(\d{4,})", lien) or re.search(r"goods_id=(\d{4,})", lien)
+    if boutique(lien) == "temu":
+        m = re.search(r"-g-(\d{6,})\.html", lien) or re.search(r"goods_id=(\d{6,})", lien)
+    else:
+        m = re.search(r"-p-(\d{4,})", lien) or re.search(r"goods_id=(\d{4,})", lien)
     return m.group(1) if m else ""
 
 
 def lien_propre(lien: str) -> str:
+    if boutique(lien) == "temu":
+        # Les liens Temu partagés traînent des dizaines de paramètres de suivi : seul le chemin compte,
+        # sauf pour les liens courts sans « -g-…html » où l'identifiant est dans goods_id=…
+        gid = goods_id_de(lien)
+        propre = lien.split("#")[0].split("?")[0]
+        if gid and gid not in propre:
+            propre += "?goods_id=" + gid
+        return propre
     return lien.split("#")[0].split("?")[0] if "shein." in lien else lien
 
 
@@ -65,11 +86,11 @@ def importer(texte, comptes: list, tailles=None):
     """texte = « lien [taille] » par ligne ; tailles = liste optionnelle (une par lien, choisie dans le site)."""
     lignes = analyser_lignes(texte)
     if not lignes:
-        raise ValueError("Aucun lien trouvé. Colle un lien Shein par ligne.")
+        raise ValueError("Aucun lien trouvé. Colle un lien Shein ou Temu par ligne.")
     if not comptes:
         raise ValueError("Coche au moins un compte Vinted.")
-    if not all("shein." in l for l, _ in lignes):
-        raise ValueError("Seuls les liens Shein sont acceptés (un par ligne).")
+    if not all(boutique(l) for l, _ in lignes):
+        raise ValueError("Seuls les liens Shein et Temu sont acceptés (un par ligne).")
     tailles = list(tailles or [])
     ids = []
     now = time.time()
@@ -111,7 +132,7 @@ def nettoyer_fiche(d: dict) -> dict:
         "description": s(d.get("description"), 3000),
     }
     if not fiche["titre"] or not fiche["images"]:
-        raise ValueError("La fiche Shein est incomplète (pas de nom ou pas de photo). Ouvre bien une page produit.")
+        raise ValueError("La fiche produit est incomplète (pas de nom ou pas de photo). Ouvre bien une page produit Shein ou Temu.")
     return fiche
 
 
@@ -122,7 +143,7 @@ def recevoir_fiche(produit_id: int, donnees: dict):
     if donnees.get("erreur"):
         db.maj("produits", produit_id, statut="erreur", erreur=str(donnees["erreur"])[:300])
         db.ex("UPDATE annonces SET statut = 'echec', erreur = ?, maj = ? WHERE produit_id = ? AND statut = 'lecture'",
-              ("Lecture Shein : " + str(donnees["erreur"])[:250], time.time(), produit_id))
+              ("Lecture de la fiche : " + str(donnees["erreur"])[:250], time.time(), produit_id))
         return
     fiche = nettoyer_fiche(donnees)
     db.maj("produits", produit_id, statut="lu", erreur="", donnees=fiche,
@@ -201,6 +222,12 @@ def generer(produit_id: int, annonce_ids=None):
         analyse = {k: res.get(k) for k in ("description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
                                             "mise_en_situation", "second_angle")}
         analyse["famille"] = famille
+        ancienne = json.loads(p["analyse"] or "{}")
+        if ancienne.get("fond_compte_manuel"):      # choix fait à la main : on le garde si l'article est refait
+            analyse["fond_compte"], analyse["fond_compte_manuel"] = bool(ancienne.get("fond_compte")), True
+        else:
+            analyse["fond_compte"] = bool(res.get("fond_compte")) if isinstance(res.get("fond_compte"), bool) \
+                else ia.style_photo(famille) != "objet"
         cat_ok = {i: c for i, c in cats}
         cat_id = res.get("categorie_id") if res.get("categorie_id") in cat_ok else None
         analyse["catalogue"] = cat_ok.get(cat_id, "")
@@ -371,7 +398,7 @@ def refaire_prompts(annonce_id: int):
     c = db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],)) or {}
     analyse = json.loads(p["analyse"] or "{}")
     fiche = json.loads(p["donnees"] or "{}")
-    face, dos = construire_prompts(analyse, fiche, c)
+    face, dos = construire_prompts(analyse, fiche, c, annonce_id)
     db.maj("annonces", annonce_id, prompt_face=face, prompt_dos=dos)
 
 
@@ -465,15 +492,62 @@ SITUATIONS_DEFAUT = {
 }
 
 
-def construire_prompts(analyse: dict, fiche: dict, compte: dict):
+def utilise_fond_compte(analyse: dict) -> bool:
+    """Vrai si les photos de l'article se font dans le décor signature du compte.
+    Vêtement et accessoire portés : toujours (c'est la femme de la scène qui les porte).
+    Objet : décidé par l'IA (champ large où le décor compte -> oui ; cadrage serré, fond peu visible -> non),
+    modifiable à la main dans la fiche de l'article."""
+    if ia.style_photo(analyse.get("famille")) != "objet":
+        return True
+    return bool(analyse.get("fond_compte"))
+
+
+def construire_prompts(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
     """Deux prompts Gemini. Vêtement : face / dos portés par la femme de la scène (comme avant).
-    Chaussures, sac, bijou : portés par la même femme + gros plan. Objet : mise en situation + détail."""
+    Chaussures, sac, bijou : portés par la même femme + gros plan. Objet : mise en situation + détail,
+    dans le décor du compte si utilise_fond_compte(). « graine » fait varier la pose d'une annonce à l'autre."""
     style = ia.style_photo(analyse.get("famille"))
     if style == "objet":
-        return _prompts_objet(analyse, fiche)
+        return _prompts_objet(analyse, fiche, compte if utilise_fond_compte(analyse) else {})
     if style == "accessoire":
-        return _prompts_accessoire(analyse, fiche, compte)
-    return _prompts_vetement(analyse, fiche, compte)
+        return _prompts_accessoire(analyse, fiche, compte, graine)
+    return _prompts_vetement(analyse, fiche, compte, graine)
+
+
+# Poses naturelles (une par annonce, tirée d'après son numéro) : la femme a l'air photographiée par une amie,
+# pas figée comme un mannequin ou une image d'IA. Le visage reste hors champ et l'article toujours entièrement visible.
+POSES_FACE = [
+    "le poids du corps sur une jambe, la hanche légèrement déportée, l'autre genou un peu fléchi ; une main posée sur "
+    "la hanche (ou glissée dans une poche), l'autre bras relâché",
+    "saisie en plein pas, comme si elle avançait tranquillement vers l'objectif : un pied devant l'autre, les bras qui "
+    "accompagnent le mouvement, le tissu qui bouge un peu",
+    "les épaules légèrement tournées de trois quarts, une main qui effleure le bas de l'article ou ajuste une manche, "
+    "l'autre bras détendu",
+    "un bras levé qui remet une mèche de cheveux derrière l'épaule (sans cacher l'article), l'autre main détendue le "
+    "long de la cuisse, une jambe légèrement croisée devant l'autre",
+    "appuyée nonchalamment d'une épaule contre un élément du décor (mur, meuble, rambarde…), une jambe pliée, les mains relâchées devant "
+    "elle, à hauteur des hanches, sans cacher l'article",
+    "les mains glissées dans les poches si l'article en a (sinon qui tiennent légèrement son bas), les épaules basses et "
+    "relâchées, le poids sur une jambe",
+]
+POSES_DOS = [
+    "de trois quarts dos, le poids sur une jambe, une main posée sur la nuque ou dans les cheveux, coude écarté pour ne "
+    "rien cacher",
+    "de dos en train de marcher, comme si elle s'éloignait tranquillement, un pied décollé du sol, les bras naturels",
+    "de dos, légèrement tournée, une main sur la hanche et l'autre bras relâché, la tête un peu inclinée sur le côté "
+    "(visage hors champ)",
+    "de dos, les épaules détendues, une main qui ramène les cheveux sur le devant de l'épaule pour dégager le dos de "
+    "l'article",
+]
+NATUREL = ("POSE NATURELLE ET VENDEUSE : posture détendue et spontanée, légèrement asymétrique, comme une vraie fille "
+           "photographiée par une amie pour vendre ses vêtements. Interdit : pose de mannequin figée, symétrie parfaite, "
+           "bras raides collés au corps, épaules crispées, mains de face « en éventail », rendu lisse de photo générée par "
+           "IA. Mains et doigts anatomiquement corrects (cinq doigts, posés de façon naturelle). Les plis et le tombé du "
+           "tissu suivent la pose de façon réaliste. La pose ne doit jamais déformer l'article ni en cacher une partie.")
+
+
+def _pose(liste: list, graine: int) -> str:
+    return liste[(graine or 0) % len(liste)]
 
 
 RENDU = ("Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
@@ -493,29 +567,56 @@ def _nom_produit(analyse, fiche):
     return f"{analyse.get('type_article') or 'produit'}" + (f" {couleur}" if couleur else "")
 
 
-def _prompts_objet(analyse: dict, fiche: dict):
+def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None):
+    """compte rempli = l'objet est photographié dans le décor signature du compte (champ large) ;
+    compte vide = mise en situation propre à l'objet (cadrage serré, le fond se voit peu)."""
+    compte = compte or {}
     produit = analyse.get("description_visuelle") or fiche.get("titre", "")
     nom = _nom_produit(analyse, fiche)
     situation = (analyse.get("mise_en_situation") or "").strip() or \
         "Décor : " + SITUATIONS_DEFAUT.get(analyse.get("famille"), "dans une pièce lumineuse et soignée, posé sur un meuble en bois clair, avec un ou deux objets discrets autour") + "."
     angle = (analyse.get("second_angle") or "").strip() or \
         "un gros plan sur la matière et les finitions, ou le produit vu sous un autre angle"
-    entete = [
-        f"Les images jointes sont les photos produit de l'article à mettre en valeur ({nom}). Elles peuvent être dans "
-        "n'importe quel ordre. S'il y a un tableau des tailles, un schéma de dimensions ou une image avec du texte, ignore-la.",
-        f"Le produit : {produit}",
-    ]
+    decor_compte = ""
+    if compte.get("scene_fichier"):
+        vu = compte.get("scene_description") or SCENE_DEFAUT
+        decor_compte = f"la SCÈNE du compte (on y voit {vu})"
+    elif compte.get("fond_fichier"):
+        decor_compte = "la photo d'un DÉCOR sans personne (le décor du compte)"
+    if decor_compte:
+        entete = [
+            "Les images jointes peuvent être dans n'importe quel ordre :",
+            f"- UNE photo est {decor_compte}. Elle donne UNIQUEMENT le DÉCOR et la LUMIÈRE : c'est le fond signature du "
+            "compte, on doit le reconnaître au premier coup d'œil (mêmes murs, mêmes meubles, mêmes couleurs, même lumière).",
+            f"- TOUTES LES AUTRES photos montrent le PRODUIT à mettre en valeur ({nom}).",
+            "- S'il y a un tableau des tailles, un schéma de dimensions ou une image avec du texte, ignore-la.",
+            f"Le produit : {produit}",
+        ]
+        place = ("DÉCOR : reprends exactement le décor de la scène du compte, SANS la femme (personne sur la photo). Place le "
+                 "produit à l'endroit le plus logique de ce décor, à sa taille réelle (au sol, sur un meuble, contre le mur…). "
+                 "Idée de mise en situation, à adapter à ce décor sans le changer : " + situation)
+        cadrage_face = ("Cadrage : photo verticale 3:4 prise au smartphone, en CHAMP LARGE : le produit occupe environ la "
+                        "moitié de l'image et le décor du compte se voit bien autour de lui, net ou à peine flou.")
+    else:
+        entete = [
+            f"Les images jointes sont les photos produit de l'article à mettre en valeur ({nom}). Elles peuvent être dans "
+            "n'importe quel ordre. S'il y a un tableau des tailles, un schéma de dimensions ou une image avec du texte, ignore-la.",
+            f"Le produit : {produit}",
+        ]
+        place = "MISE EN SITUATION : " + situation
+        cadrage_face = "Cadrage : photo verticale 3:4 prise au smartphone, légèrement en plongée ou à hauteur du produit, à environ 50 cm à 1 m."
     face = "\n".join([
         "Crée UNE photo réaliste pour une annonce Vinted : le produit MIS EN VALEUR dans une mise en situation réaliste, "
         "comme photographié chez une particulière qui a du goût.",
         *entete,
-        "MISE EN SITUATION : " + situation,
+        place,
         "Le produit est la star de la photo : net, bien éclairé, au centre ou au premier plan, il occupe environ la moitié de "
-        "l'image. Le décor autour est cohérent avec son usage, harmonieux avec ses couleurs, légèrement flou (faible profondeur "
-        "de champ). Les accessoires restent discrets : ils donnent l'échelle et l'envie, sans cacher le produit ni lui voler la "
+        "l'image. Le décor autour est cohérent avec son usage, harmonieux avec ses couleurs" +
+        ("" if decor_compte else ", légèrement flou (faible profondeur de champ)") + ". Les accessoires restent discrets : "
+        "ils donnent l'échelle et l'envie, sans cacher le produit ni lui voler la "
         "vedette. Le produit garde sa taille réelle par rapport aux meubles et aux objets autour. S'il éclaire ou affiche "
         "quelque chose (lampe, guirlande, veilleuse, écran), montre-le allumé.",
-        "Cadrage : photo verticale 3:4 prise au smartphone, légèrement en plongée ou à hauteur du produit, à environ 50 cm à 1 m.",
+        cadrage_face,
         FIDELITE,
         RENDU_OBJET,
     ])
@@ -523,7 +624,7 @@ def _prompts_objet(analyse: dict, fiche: dict):
         "Crée UNE 2e photo réaliste pour la même annonce Vinted, qui rassure l'acheteur sur la qualité du produit.",
         *entete,
         "Même décor, même lumière et même ambiance que la photo de mise en situation (si tu l'as déjà créée dans cette "
-        "conversation, garde exactement le même décor). " + "MISE EN SITUATION : " + situation,
+        "conversation, garde exactement le même décor). " + place,
         "CE QUE MONTRE CETTE PHOTO : " + angle + ".",
         "Cadrage : photo verticale 3:4 au smartphone, plus serrée que la première : le produit (ou son détail) remplit presque "
         "toute l'image, parfaitement net, le décor juste deviné en arrière-plan flou.",
@@ -533,7 +634,7 @@ def _prompts_objet(analyse: dict, fiche: dict):
     return face, dos
 
 
-def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict):
+def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
     produit = analyse.get("description_visuelle") or fiche.get("titre", "")
     nom = _nom_produit(analyse, fiche)
     famille = analyse.get("famille")
@@ -558,6 +659,9 @@ def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict):
         "Crée UNE photo réaliste pour une annonce Vinted : une femme qui porte le produit, qui est la star de la photo.",
         *entete, femme,
         "COMMENT ELLE LE PORTE : " + porte,
+        "Son attitude : geste naturel et vivant, comme saisi sur le vif (une main qui ajuste l'anse ou le bracelet, un pas "
+        "en avant, le poids sur une jambe), jamais figée ni raide ; mains et doigts anatomiquement corrects ; pas de rendu "
+        "lisse d'image générée par IA.",
         "Le visage est coupé ou hors champ ; le produit est net, au centre, bien éclairé, et occupe une grande partie de "
         "l'image. Photo verticale 3:4 prise au smartphone, décor légèrement flou.",
         f"Le produit : {produit}",
@@ -577,7 +681,7 @@ def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict):
     return face, dos
 
 
-def _prompts_vetement(analyse: dict, fiche: dict, compte: dict):
+def _prompts_vetement(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
     """Deux prompts Gemini (face / dos). Gemini mélange l'ordre des images : on désigne chaque image
     par ce qu'on y voit, jamais par son numéro."""
     article = analyse.get("description_visuelle") or fiche.get("titre", "")
@@ -589,8 +693,8 @@ def _prompts_vetement(analyse: dict, fiche: dict, compte: dict):
         pieces = (f"- UNE photo est la SCÈNE du compte : on y voit {vu}. C'est elle qui donne la femme, le décor et la lumière.\n"
                   f"- TOUTES LES AUTRES photos montrent l'ARTICLE à faire porter ({nom_article}).")
         consignes.append("Garde exactement la scène : même décor, même lumière, même femme (même peau, même silhouette, mêmes "
-                         "cheveux, mêmes bijoux). Remplace UNIQUEMENT sa tenue par l'article : la tenue qu'elle porte sur la "
-                         "photo de la scène disparaît entièrement.")
+                         "cheveux, mêmes bijoux). Remplace sa tenue par l'article (la tenue qu'elle porte sur la photo de la "
+                         "scène disparaît entièrement) et donne-lui la pose décrite plus bas, au lieu de celle de la scène.")
     else:
         morceaux = []
         if compte.get("fond_fichier"):
@@ -606,12 +710,13 @@ def _prompts_vetement(analyse: dict, fiche: dict, compte: dict):
 
     def prompt(vue):
         if vue == "face":
-            pose = ("Vue de FACE : elle est debout, droite et naturelle, bras détendus le long du corps, mains visibles qui ne "
-                    "cachent pas l'article.")
+            pose = ("Vue de FACE, pose : " + _pose(POSES_FACE, graine) + ". Les mains restent visibles et ne cachent pas "
+                    "l'article.\n" + NATUREL)
         else:
             pose = ("Vue de DOS : elle tourne le dos à l'objectif, même cadrage serré (de la nuque jusqu'en bas de l'article), "
-                    "cheveux ramenés devant l'épaule s'ils cachent le dos de l'article. Sers-toi de la photo de dos de l'article "
-                    "si elle est jointe ; sinon, déduis le dos logiquement sans inventer de détail.")
+                    "pose : " + _pose(POSES_DOS, graine) + ". Cheveux ramenés devant l'épaule s'ils cachent le dos de "
+                    "l'article. Sers-toi de la photo de dos de l'article si elle est jointe ; sinon, déduis le dos logiquement "
+                    "sans inventer de détail.\n" + NATUREL)
         return "\n".join([
             "Crée UNE photo réaliste pour une annonce Vinted : une femme qui porte l'article.",
             "Les images jointes peuvent être dans n'importe quel ordre :",
@@ -694,7 +799,8 @@ def corps_scalency(a: dict, p: dict, urls: list) -> dict:
 
 
 def sku_de(p: dict) -> str:
-    return "SHEIN-" + (p.get("sku") or p.get("goods_id") or f"P{p['id']}")
+    prefixe = "TEMU-" if boutique(p.get("lien") or "") == "temu" else "SHEIN-"
+    return prefixe + (p.get("sku") or p.get("goods_id") or f"P{p['id']}")
 
 
 def verifier(a: dict) -> list:

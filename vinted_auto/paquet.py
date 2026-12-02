@@ -25,14 +25,14 @@ def _image_shein(url: str) -> bytes:
     vraie = re.sub(r"^https://[^/]+", REMPLACE, url) if REMPLACE else url
     req = urllib.request.Request(vraie, headers={
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-        "Referer": "https://fr.shein.com/", "Accept": "image/avif,image/webp,image/*,*/*;q=0.8"})
+        "Referer": "https://www.temu.com/" if re.search(r"kwcdn\.|temu\.", url) else "https://fr.shein.com/", "Accept": "image/avif,image/webp,image/*,*/*;q=0.8"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             contenu = r.read(15 * 1024 * 1024)
     except Exception as e:  # noqa
-        raise RuntimeError(f"Impossible de télécharger une photo Shein ({e}). Ouvre l'article et enregistre les photos à la main.")
+        raise RuntimeError(f"Impossible de télécharger une photo de l'article ({e}). Ouvre l'article et enregistre les photos à la main.")
     if len(contenu) < 500:
-        raise RuntimeError("Photo Shein vide : réessaie dans un instant.")
+        raise RuntimeError("Photo de l'article vide : réessaie dans un instant.")
     fichier.write_bytes(contenu)
     return contenu
 
@@ -53,11 +53,16 @@ def contenu(annonce_id: int, quoi: str = "tout"):
     fichiers = []
     n = 1
     from . import ia
-    objet = ia.style_photo(json.loads(p["analyse"] or "{}").get("famille")) == "objet"
-    if objet:
-        if quoi == "scene":
-            raise ValueError("Pour un objet, pas besoin de la scène du compte : prends seulement les photos de l'article.")
-        c = {}   # l'objet est mis en situation seul : pas de femme ni de décor du compte
+    from .atelier import utilise_fond_compte
+    analyse = json.loads(p["analyse"] or "{}")
+    if ia.style_photo(analyse.get("famille")) == "objet":
+        if not utilise_fond_compte(analyse):
+            if quoi == "scene":
+                raise ValueError("Pour cet objet, pas besoin de la scène du compte : prends seulement les photos de l'article.")
+            c = {}   # cadrage serré : l'objet est mis en situation seul, sans femme ni décor du compte
+        else:
+            # champ large : seulement le décor du compte (la scène, ou à défaut le fond), jamais la photo de la modèle
+            c = {k: c.get(k) for k in ("id", "login", "scene_fichier", "fond_fichier")}
     if c.get("scene_fichier") and (IMAGES / c["scene_fichier"]).is_file():
         ext = c["scene_fichier"].rsplit(".", 1)[-1]
         fichiers.append((f"{n} - scene {_court(c.get('login') or c['id'], 25)}.{ext}", (IMAGES / c["scene_fichier"]).read_bytes()))
