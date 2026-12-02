@@ -205,7 +205,7 @@ def generer(produit_id: int, annonce_ids=None):
                 cats = scalency.chemins_categories(univers)
             except scalency.ErreurScalency:
                 cats = []
-            res, usd = ia.analyser(fiche, len(annonces), cats, famille)
+            res, usd = ia.analyser(fiche, len(annonces), cats, famille, photos_pour_ia(fiche))
         except (ia.ErreurIA, Exception) as e:
             if not isinstance(e, ia.ErreurIA):
                 log_erreur("analyse", e)
@@ -425,6 +425,22 @@ def images_article(fiche: dict) -> list:
     return [u for u in images_candidates(fiche) if u not in exclues][:NB_IMAGES_ARTICLE]
 
 
+def photos_pour_ia(fiche: dict, n: int = 3) -> list:
+    """Les premières photos du produit [(octets, type)] pour que Claude décrive ce qu'il voit. Jamais bloquant."""
+    from . import paquet
+    res = []
+    for u in images_candidates(fiche)[:n]:
+        try:
+            octets = paquet._image_shein(u)
+        except RuntimeError:
+            continue
+        typ = "image/png" if octets[:4] == b"\x89PNG" else "image/webp" if octets[8:12] == b"WEBP" else \
+            "image/gif" if octets[:3] == b"GIF" else "image/jpeg"
+        if len(octets) < 4 * 1024 * 1024:
+            res.append((octets, typ))
+    return res
+
+
 def trier_photos(produit_id: int):
     """L'IA regarde les photos Shein et écarte tableaux des tailles et images de texte (une seule fois par article)."""
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
@@ -557,14 +573,21 @@ RENDU_OBJET = ("Rendu : vraie photo prise à l'iPhone, lumière réaliste et coh
                "du soir si la mise en situation le demande), légère imperfection naturelle, pas de rendu studio ni retouché, pas "
                "d'image de synthèse, sans texte ajouté, sans logo, sans filigrane.")
 
-FIDELITE = ("TRÈS IMPORTANT : reproduis le produit EXACTEMENT comme sur ses photos : même forme, mêmes proportions, même couleur "
-            "(même nuance), mêmes matières et finitions, mêmes motifs et inscriptions, mêmes détails (boutons, câble, anses, "
-            "fermoir, pierres…). N'ajoute et ne retire rien au produit. Il doit être entièrement visible et jamais caché.")
+FIDELITE = ("PRODUIT ABSOLUMENT IDENTIQUE AU SITE (règle n°1, plus importante que tout le reste) : l'acheteur doit recevoir "
+            "exactement l'objet de la photo. Avant de créer l'image, observe attentivement TOUTES les photos produit jointes, puis "
+            "reproduis le produit comme une copie conforme : même forme et même design, mêmes proportions (rapport largeur / "
+            "hauteur / profondeur), même couleur exacte (même nuance), mêmes matières et finitions, mêmes motifs et inscriptions. "
+            "Compte les éléments sur les photos et garde exactement le même nombre : niveaux, étagères, tiroirs, compartiments, "
+            "pieds, montants, boutons, anses, ampoules… Ne réinterprète pas, ne simplifie pas, n'« améliore » pas, ne change pas "
+            "le style, n'invente aucun élément et n'en retire aucun. Si la description écrite ci-dessus ne correspond pas aux "
+            "photos, ce sont TOUJOURS les photos qui ont raison. Seuls le décor, la lumière et l'angle de vue changent ; les "
+            "objets du décor ne sont jamais posés dans ou sur le produit au point de cacher sa structure. Le produit est "
+            "entièrement visible, jamais coupé ni caché.")
 
 
 def _nom_produit(analyse, fiche):
-    couleur = fiche.get("couleur")
-    return f"{analyse.get('type_article') or 'produit'}" + (f" {couleur}" if couleur else "")
+    # Pas la couleur du site : pour les objets elle est souvent fausse (« Multicolore » pour une étagère blanche)
+    return f"{analyse.get('type_article') or 'produit'}"
 
 
 def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None):
@@ -726,9 +749,13 @@ def _prompts_vetement(analyse: dict, fiche: dict, compte: dict, graine: int = 0)
             CADRAGE,
             pose,
             f"L'article : {article}" + (f" Couleur : {couleur}." if couleur else ""),
-            "TRÈS IMPORTANT : reproduis l'article EXACTEMENT comme sur ses photos produit : même couleur (même nuance), même "
-            "coupe, même longueur, même motif, même matière, mêmes détails (boutons, coutures, volants, col, manches, ceinture). "
-            "N'ajoute et ne retire rien. L'article doit être entièrement visible, ni caché par les cheveux, ni par un sac ou une veste.",
+            "ARTICLE ABSOLUMENT IDENTIQUE AU SITE (règle n°1, plus importante que tout le reste) : observe attentivement TOUTES "
+            "les photos produit jointes et reproduis l'article comme une copie conforme : même couleur exacte (même nuance), "
+            "même coupe, même longueur, même motif (taille, couleurs et disposition des motifs), même matière et même "
+            "transparence, mêmes détails en même nombre (boutons, coutures, volants, col, manches, poches, ceinture, "
+            "lacets). Ne réinterprète pas, n'« améliore » pas, n'invente rien et ne retire rien. Si la description écrite ne "
+            "correspond pas aux photos, ce sont TOUJOURS les photos qui ont raison. L'article doit être entièrement visible, "
+            "ni caché par les cheveux, ni par un sac ou une veste.",
             "Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
             "retouché, sans texte, sans logo, sans filigrane.",
         ])

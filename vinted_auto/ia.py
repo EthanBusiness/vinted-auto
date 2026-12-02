@@ -203,21 +203,33 @@ def resume_fiche(d: dict) -> dict:
     }
 
 
-def analyser(fiche: dict, nb_annonces: int, categories: list, famille: str = "vetement"):
+def analyser(fiche: dict, nb_annonces: int, categories: list, famille: str = "vetement", photos=None):
+    """photos = [(octets, type)] : les vraies photos du produit, pour que la description visuelle colle à ce qu'on voit
+    (le texte des fiches Shein/Temu se trompe souvent de couleur, de nombre de niveaux, de matière…)."""
+    import base64
     systeme = SYSTEME_ANALYSE.format(
         couleurs=", ".join(COULEURS),
         matieres=", ".join(MATIERES),
         categories="\n".join(f"{i} : {c}" for i, c in categories) or "(liste indisponible : mets 0)",
     )
+    contenu = [{"type": "text", "text":
+                f"Nombre d'annonces à rédiger : {nb_annonces}\n"
+                f"Type de produit (famille) : {famille} ({FAMILLES.get(famille, FAMILLES['autre'])[0]})\n\nFiche produit :\n"
+                + json.dumps(resume_fiche(fiche), ensure_ascii=False, indent=1)}]
+    if photos:
+        contenu.append({"type": "text", "text":
+                        "Voici les photos du produit. La description_visuelle doit décrire CE QUE TU VOIS sur ces photos "
+                        "(couleur exacte, forme, nombre de niveaux / compartiments / pieds / boutons, matières, détails) ; "
+                        "si le texte de la fiche contredit les photos, ce sont les photos qui ont raison. Ignore les "
+                        "tableaux des tailles et les images de texte."})
+        for octets, typ in photos:
+            contenu.append({"type": "image", "source": {"type": "base64", "media_type": typ, "data": base64.b64encode(octets).decode()}})
     texte, usd = _appel(
         "analyse d'un article",
         max_tokens=6000,
         system=[{"type": "text", "text": systeme, "cache_control": {"type": "ephemeral"}}],
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": _schema_analyse()}},
-        messages=[{"role": "user", "content":
-                   f"Nombre d'annonces à rédiger : {nb_annonces}\n"
-                   f"Type de produit (famille) : {famille} ({FAMILLES.get(famille, FAMILLES['autre'])[0]})\n\nFiche produit :\n"
-                   + json.dumps(resume_fiche(fiche), ensure_ascii=False, indent=1)}],
+        messages=[{"role": "user", "content": contenu}],
     )
     try:
         res = json.loads(texte)
