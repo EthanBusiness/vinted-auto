@@ -1,4 +1,4 @@
-// Lit les fiches Shein une par une dans des onglets en arrière-plan, puis les envoie au site.
+// Lit les fiches Shein et Temu une par une dans des onglets en arrière-plan, puis les envoie au site.
 importScripts("extraction.js");
 
 var file = [];
@@ -37,11 +37,16 @@ function attendreChargement(tabId, maxMs) {
   });
 }
 
+function estTemu(url) { return /(^|\.)temu\.com$/i.test((/^https?:\/\/([^/]+)/i.exec(url || "") || [])[1] || ""); }
+function estBoutique(url) { return /shein\./i.test(url || "") || estTemu(url); }
+
 async function lireOnglet(tabId) {
-  var dernier = { pret: false, raison: "Page Shein non chargée." };
+  var dernier = { pret: false, raison: "Page non chargée." };
   for (var i = 0; i < 20; i++) {
     try {
-      var res = await chrome.scripting.executeScript({ target: { tabId: tabId }, world: "MAIN", func: extraireFicheShein });
+      var t = await chrome.tabs.get(tabId);
+      var lecteur = estTemu(t.url) ? extraireFicheTemu : extraireFicheShein;
+      var res = await chrome.scripting.executeScript({ target: { tabId: tabId }, world: "MAIN", func: lecteur });
       dernier = (res && res[0] && res[0].result) || dernier;
       if (dernier.pret) return dernier;
     } catch (e) {
@@ -69,7 +74,9 @@ async function traiter() {
         } else if (fiche.bloque) {
           // On laisse l'onglet ouvert : il suffit de résoudre la vérification puis de cliquer sur l'icône de l'extension.
           await chrome.tabs.update(tab.id, { active: true });
-          await envoyer("/api/shein/" + p.id, { erreur: "Shein demande une vérification : résous-la dans l'onglet Shein ouvert, puis clique sur « Relire »." });
+          var boutique = estTemu(p.lien) ? "Temu" : "Shein";
+          await envoyer("/api/shein/" + p.id, { erreur: (fiche.raison && /connecte/i.test(fiche.raison)) ? fiche.raison
+            : boutique + " demande une vérification : résous-la dans l'onglet " + boutique + " ouvert, puis clique sur « Relire »." });
         } else {
           await chrome.tabs.remove(tab.id);
           await envoyer("/api/shein/" + p.id, { erreur: fiche.raison || "Lecture impossible." });
@@ -96,10 +103,10 @@ chrome.runtime.onMessage.addListener(function (msg, sender) {
   }
 });
 
-// Clic sur l'icône de l'extension depuis une fiche Shein : on l'envoie au site.
+// Clic sur l'icône de l'extension depuis une fiche Shein ou Temu : on l'envoie au site.
 chrome.action.onClicked.addListener(async function (tab) {
   var base = await site();
-  if (!tab.url || !/shein\./i.test(tab.url)) {
+  if (!tab.url || !estBoutique(tab.url)) {
     chrome.tabs.create({ url: base + "/#ajouter" });
     return;
   }
