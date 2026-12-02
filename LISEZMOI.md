@@ -1,6 +1,6 @@
 # Vinted Auto
 
-Tu colles un lien Shein (et tu choisis la taille), le site te donne : la description Vinted avec les mesures en français, le prix en ,90, les images à mettre dans Gemini (d'un coup, dans l'ordre) et les 2 prompts Gemini (face et dos) à partir de la scène du compte (fond + modèle en une seule image). Ton employée dépose les photos, puis tu publies sur tes comptes Vinted via Scalency.
+Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la description Vinted avec les mesures en français, le prix en ,90, les images à mettre dans Gemini (d'un coup, dans l'ordre) et les 2 prompts Gemini (face et dos) à partir de la scène du compte (fond + modèle en une seule image). Ton employée dépose les photos, puis tu publies sur tes comptes Vinted via Scalency.
 
 ## Installer (une seule fois)
 
@@ -14,13 +14,13 @@ Tu colles un lien Shein (et tu choisis la taille), le site te donne : la descrip
    - Le plus pratique : clic droit sur l'icône du Bureau › **Épingler à la barre des tâches** (Windows 11 : « Afficher plus d'options » d'abord).
    - Dans **Réglages**, tu peux cocher « Lancer Vinted Auto tout seul quand j'allume le PC ».
 4. Dans le site, page **Réglages** : colle tes clés (Claude, Scalency, Supabase) et clique sur **Tester** pour chacune.
-5. Installe l'extension Chrome « lecteur Shein » : le site te guide (page **Extension**, 2 minutes).
+5. Installe l'extension Chrome « lecteur Shein et Temu » : le site te guide (page **Extension**, 2 minutes).
 6. Page **Comptes** : ajoute la scène de chaque compte (la femme dans son décor, en une seule image), ou génère un prompt pour la créer dans Gemini.
 
 ## Utiliser
 
-- **Ajouter** : colle tes liens Shein (un par ligne), choisis la taille de chaque article, coche les comptes, clique **Lancer**.
-- **Photos** (bouton English pour l'employée) : « Ouvrir les images » (ou ZIP), copie le prompt FACE dans Gemini (outil « Créer des images », modèle « Pro »), dépose ou colle (Ctrl+V) la photo, pareil pour le DOS. L'article passe tout seul en « Prête ».
+- **Ajouter** : colle tes liens Shein ou Temu (un par ligne), choisis la taille de chaque article, coche les comptes, clique **Lancer**.
+- **Photos** (bouton English pour l'employée) : « Ouvrir les images » (ou ZIP), copie le prompt FACE dans Gemini (outil « Créer des images », modèle « Pro »), dépose ou colle (Ctrl+V) la photo, pareil pour le DOS. L'article passe tout seul en « Prête ». Les poses de la modèle changent d'une annonce à l'autre (naturelles, jamais figées). Pour un objet, le site décide tout seul s'il est photographié dans le décor du compte (champ large : meuble, tapis, miroir…) ou dans sa propre mise en situation (cadrage serré : lampe, mug…) ; un bouton permet de changer ce choix.
 - **Articles** : vérifie, corrige si besoin, puis **Publier la sélection** (Scalency étale les publications).
 
 ## Niches : ce qui se vend le mieux sur Vinted
