@@ -62,10 +62,11 @@ def json_annonce(a: dict, detail=False) -> dict:
             "description_visuelle": analyse.get("description_visuelle", ""),
             "famille": analyse.get("famille") or "vetement",
             "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
-            "style_photo": ia.style_photo(analyse.get("famille")),
+            "style_photo": atelier.style_de(analyse),
+            "porteur": analyse.get("porteur") or "",
             "fond_compte": atelier.utilise_fond_compte(analyse),
             "fond_compte_manuel": bool(analyse.get("fond_compte_manuel")),
-            "vues": atelier.VUES[ia.style_photo(analyse.get("famille"))],
+            "vues": atelier.VUES[atelier.style_de(analyse)],
             "fond": c.get("fond_fichier", ""), "modele": c.get("modele_fichier", ""),
             "scene": c.get("scene_fichier", ""), "scene_description": c.get("scene_description", ""),
             "images_article": atelier.images_article(fiche),
@@ -412,8 +413,8 @@ def r_fond_compte(h, pid):
     if not p:
         raise Refus("Article introuvable.", 404)
     analyse = json.loads(p["analyse"] or "{}")
-    if ia.style_photo(analyse.get("famille")) != "objet":
-        raise Refus("Les articles portés se photographient toujours dans le décor du compte.")
+    if atelier.style_de(analyse) not in ("objet", "autre"):
+        raise Refus("Les articles portés par la femme du compte se photographient toujours dans son décor.")
     analyse["fond_compte"] = bool(h.corps_json().get("actif"))
     analyse["fond_compte_manuel"] = True
     db.maj("produits", int(pid), analyse=analyse)

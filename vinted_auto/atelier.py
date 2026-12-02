@@ -220,14 +220,14 @@ def generer(produit_id: int, annonce_ids=None):
             if not isinstance(e, ia.ErreurIA):
                 log_erreur("tri des photos", e)
         analyse = {k: res.get(k) for k in ("description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
-                                            "mise_en_situation", "second_angle")}
+                                            "mise_en_situation", "second_angle", "presentation", "porteur")}
         analyse["famille"] = famille
         ancienne = json.loads(p["analyse"] or "{}")
         if ancienne.get("fond_compte_manuel"):      # choix fait à la main : on le garde si l'article est refait
             analyse["fond_compte"], analyse["fond_compte_manuel"] = bool(ancienne.get("fond_compte")), True
         else:
             analyse["fond_compte"] = bool(res.get("fond_compte")) if isinstance(res.get("fond_compte"), bool) \
-                else ia.style_photo(famille) != "objet"
+                else style_de(analyse) not in ("objet", "autre")
         cat_ok = {i: c for i, c in cats}
         cat_id = res.get("categorie_id") if res.get("categorie_id") in cat_ok else None
         analyse["catalogue"] = cat_ok.get(cat_id, "")
@@ -493,6 +493,7 @@ VUES = {
     "porte": {"face": "Photo de FACE", "dos": "Photo de DOS"},
     "accessoire": {"face": "Photo portée", "dos": "Photo en gros plan"},
     "objet": {"face": "Photo en situation", "dos": "2e photo (détail)"},
+    "autre": {"face": "Photo portée", "dos": "2e photo (détail)"},
 }
 
 # Mise en situation par défaut, si l'IA n'en a pas proposé
@@ -508,21 +509,41 @@ SITUATIONS_DEFAUT = {
 }
 
 
+def style_de(analyse: dict) -> str:
+    """Comment l'article est photographié, d'après ce que l'IA a compris du produit (générateur universel) :
+    « porte » (vêtement porté par la femme du compte), « accessoire » (chaussures, sac, bijou… portés par elle),
+    « autre » (porté par quelqu'un d'autre : homme, enfant, bébé, animal) ou « objet » (mis en valeur seul).
+    Les anciennes analyses (sans « presentation ») gardent le choix d'après la famille."""
+    analyse = analyse or {}
+    base = ia.style_photo(analyse.get("famille"))
+    pres = analyse.get("presentation")
+    if pres == "autre_personne":
+        return "autre"
+    if pres == "objet_seul":
+        return "objet"
+    if pres == "femme_du_compte":
+        return base if base in ("porte", "accessoire") else "accessoire"
+    return base
+
+
 def utilise_fond_compte(analyse: dict) -> bool:
     """Vrai si les photos de l'article se font dans le décor signature du compte.
-    Vêtement et accessoire portés : toujours (c'est la femme de la scène qui les porte).
-    Objet : décidé par l'IA (champ large où le décor compte -> oui ; cadrage serré, fond peu visible -> non),
+    Porté par la femme du compte : toujours (c'est la femme de la scène qui le porte).
+    Objet ou autre porteur : décidé par l'IA (champ large où le décor compte -> oui ; cadrage serré -> non),
     modifiable à la main dans la fiche de l'article."""
-    if ia.style_photo(analyse.get("famille")) != "objet":
+    if style_de(analyse) in ("porte", "accessoire"):
         return True
     return bool(analyse.get("fond_compte"))
 
 
 def construire_prompts(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
     """Deux prompts Gemini. Vêtement : face / dos portés par la femme de la scène (comme avant).
-    Chaussures, sac, bijou : portés par la même femme + gros plan. Objet : mise en situation + détail,
-    dans le décor du compte si utilise_fond_compte(). « graine » fait varier la pose d'une annonce à l'autre."""
-    style = ia.style_photo(analyse.get("famille"))
+    Chaussures, sac, bijou : portés par la même femme + gros plan. Autre porteur (homme, enfant, bébé, animal) :
+    porté par lui. Objet : mise en situation + détail. Décor du compte si utilise_fond_compte().
+    « graine » fait varier la pose d'une annonce à l'autre."""
+    style = style_de(analyse)
+    if style == "autre":
+        return _prompts_autre(analyse, fiche, compte if utilise_fond_compte(analyse) else {}, graine)
     if style == "objet":
         return _prompts_objet(analyse, fiche, compte if utilise_fond_compte(analyse) else {})
     if style == "accessoire":
@@ -653,6 +674,71 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None):
         "toute l'image, parfaitement net, le décor juste deviné en arrière-plan flou.",
         FIDELITE,
         RENDU_OBJET,
+    ])
+    return face, dos
+
+
+ATTITUDES_AUTRE = [
+    "saisi sur le vif en plein mouvement, comme sur une photo de famille réussie",
+    "détendu, le poids sur une jambe, une main qui ajuste naturellement l'article",
+    "de trois quarts, occupé à une activité normale pour lui, sans regarder l'objectif",
+    "assis ou accroupi de façon naturelle, l'article bien visible",
+]
+
+
+def _prompts_autre(analyse: dict, fiche: dict, compte: dict = None, graine: int = 0):
+    """Article porté par quelqu'un d'autre que la femme du compte (homme, enfant, bébé, animal).
+    compte rempli = dans le décor signature du compte (sans la femme) ; vide = mise en situation propre."""
+    compte = compte or {}
+    produit = analyse.get("description_visuelle") or fiche.get("titre", "")
+    nom = _nom_produit(analyse, fiche)
+    porteur = (analyse.get("porteur") or "").strip() or "la personne à qui l'article est destiné"
+    situation = (analyse.get("mise_en_situation") or "").strip()
+    angle = (analyse.get("second_angle") or "").strip() or "un gros plan sur la matière, les finitions et les détails"
+    decor_compte = ""
+    if compte.get("scene_fichier"):
+        decor_compte = f"la SCÈNE du compte (on y voit {compte.get('scene_description') or SCENE_DEFAUT})"
+    elif compte.get("fond_fichier"):
+        decor_compte = "la photo d'un DÉCOR sans personne (le décor du compte)"
+    if decor_compte:
+        entete = [
+            "Les images jointes peuvent être dans n'importe quel ordre :",
+            f"- UNE photo est {decor_compte}. Elle donne UNIQUEMENT le DÉCOR et la LUMIÈRE : c'est le fond signature du "
+            "compte, on doit le reconnaître au premier coup d'œil.",
+            f"- TOUTES LES AUTRES photos montrent le PRODUIT ({nom}).",
+            "- S'il y a un tableau des tailles, un schéma ou une image avec du texte, ignore-la.",
+        ]
+        decor = ("DÉCOR : reprends exactement le décor de la scène du compte, SANS la femme qui y figure (elle n'apparaît "
+                 "pas). " + ("Idée de mise en situation, à adapter à ce décor sans le changer : " + situation if situation else ""))
+    else:
+        entete = [
+            f"Les images jointes sont les photos produit de l'article ({nom}), dans n'importe quel ordre. S'il y a un "
+            "tableau des tailles, un schéma ou une image avec du texte, ignore-la.",
+        ]
+        decor = "MISE EN SITUATION : " + (situation or "un décor simple, lumineux et cohérent avec l'article, légèrement flou.")
+    attitude = _pose(ATTITUDES_AUTRE, graine)
+    face = "\n".join([
+        f"Crée UNE photo réaliste pour une annonce Vinted : {porteur} porte (ou utilise) le produit, qui est la star de la photo.",
+        *entete,
+        f"Le produit : {produit}",
+        decor,
+        f"QUI LE PORTE : {porteur}, {attitude}. Attitude naturelle et vivante, jamais figée ni raide, pas de pose de "
+        "mannequin ; pour une personne, mains et doigts anatomiquement corrects ; pour un animal, posture réaliste et "
+        "détendue. Le produit est porté à la bonne taille, il tombe de façon réaliste et n'est jamais caché.",
+        "Le produit est net, bien éclairé et occupe une grande partie de l'image. Photo verticale 3:4 prise au smartphone.",
+        FIDELITE,
+        RENDU,
+    ])
+    dos = "\n".join([
+        "Crée UNE 2e photo réaliste pour la même annonce Vinted, qui rassure l'acheteur sur la qualité du produit.",
+        *entete,
+        f"Le produit : {produit}",
+        "Même décor et même lumière que la première photo (si tu l'as déjà créée dans cette conversation, garde exactement "
+        f"le même décor et le même porteur : {porteur}). " + decor,
+        "CE QUE MONTRE CETTE PHOTO : " + angle + ".",
+        "Photo verticale 3:4 au smartphone, plus serrée : le produit remplit presque toute l'image, parfaitement net.",
+        FIDELITE,
+        RENDU,
     ])
     return face, dos
 

@@ -106,7 +106,7 @@ def detecter(fiche: dict):
               "properties": {"famille": {"type": "string", "enum": list(FAMILLES)},
                              "univers": {"type": "integer", "enum": list(UNIVERS)}}}
     texte, usd = _appel(
-        "type de produit", max_tokens=200,
+        "type de produit", max_tokens=1500,
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
         messages=[{"role": "user", "content":
                    "TYPE_PRODUIT. Dis quel genre de produit est cette fiche produit (Shein ou Temu).\n"
@@ -128,8 +128,12 @@ def detecter(fiche: dict):
     return famille, univers
 
 
-SYSTEME_ANALYSE = """Tu aides une revendeuse Vinted (France). Elle achète des articles sur Shein ou Temu (surtout des vêtements femme, mais aussi de la déco, de l'électronique, des jouets, des accessoires…) et les revend sur Vinted.
-On te donne la fiche Shein ou Temu d'un article et son TYPE (famille). Tu réponds en JSON, en français.
+SYSTEME_ANALYSE = """Tu aides une revendeuse Vinted (France). Elle achète sur Shein ou Temu ABSOLUMENT TOUT TYPE DE PRODUIT (vêtements femme, homme, enfant, bébé, chaussures, sacs, bijoux, déco, meubles, cuisine, électronique, jouets, beauté, sport, animaux, auto, jardin, bricolage…) et les revend sur Vinted. Tu es un générateur d'annonces UNIVERSEL.
+On te donne la fiche Shein ou Temu d'un article, son TYPE (famille) et souvent ses photos. Avant de répondre, réfléchis comme une vendeuse experte :
+  a) QU'EST-CE QUE C'EST exactement (regarde les photos) et À QUOI ÇA SERT ?
+  b) QUI L'ACHÈTE (une femme pour elle, un parent pour son enfant, un homme, un propriétaire de chien, un gamer…) et qu'est-ce qui lui donne envie ?
+  c) COMMENT LE MONTRER pour qu'il se vende : porté par qui, posé où, dans quelle ambiance, quel détail prouve sa qualité.
+Puis réponds en JSON, en français.
 
 1. description_visuelle : 2 à 4 phrases qui décrivent l'article VISUELLEMENT, avec une précision maximale, pour qu'une IA d'image le reproduise à l'identique. Ne parle ni de la marque ni du prix.
    - Vêtement : type d'article, couleur exacte (nuance), longueur, coupe, col/encolure, manches, motif (taille, couleurs, disposition), matière et texture apparentes, fermetures, boutons, ceinture, détails (froncés, volants, fentes, dentelle, transparence…).
@@ -138,10 +142,11 @@ On te donne la fiche Shein ou Temu d'un article et son TYPE (famille). Tu répon
 3. couleurs : 1 ou 2 couleurs, prises uniquement dans la liste des couleurs Vinted.
 4. matieres : 0 à 3 matières tirées de la composition ou de la fiche, prises uniquement dans la liste des matières.
 5. categorie_id : le numéro de la catégorie Vinted la plus précise, pris uniquement dans la liste des catégories.
-6. mise_en_situation : seulement si la famille n'est PAS « vetement » (sinon chaîne vide). 2 ou 3 phrases qui décrivent LA scène réaliste qui met le mieux cet article en valeur, comme la photo d'une vraie particulière chez elle, choisie selon l'usage de l'objet et le public qui l'achète :
+6. mise_en_situation : chaîne vide seulement si presentation = « femme_du_compte » ET famille = « vetement » (le cadrage est alors automatique) ; sinon 2 ou 3 phrases qui décrivent LA scène réaliste qui met le mieux cet article en valeur, comme la photo d'une vraie particulière chez elle, choisie selon l'usage de l'objet et le public qui l'achète :
    - Objet : le lieu (pièce, extérieur), le support exact où il est posé (table de chevet, plan de travail, bureau, étagère, lit…), l'ambiance et la lumière qui le subliment (ex : une lampe ALLUMÉE le soir dans un salon cosy, lumière chaude ; un mug fumant sur un plan de travail en bois le matin ; des écouteurs à côté d'un téléphone sur un bureau clair), et 2 ou 3 accessoires discrets qui donnent l'échelle et l'envie sans voler la vedette.
+   - Porté par une autre personne (homme, enfant, bébé, animal) : qui exactement, comment il le porte ou l'utilise, son attitude naturelle, le lieu, et le cadrage qui montre bien l'article.
    - Chaussures, sac, bijou, accessoire : comment la femme le porte (aux pieds, à l'épaule, au poignet, au cou…), avec quelle tenue sobre qui le met en valeur, et le cadrage serré sur l'accessoire.
-7. second_angle : seulement si la famille n'est PAS « vetement » (sinon chaîne vide). Une phrase : ce que doit montrer la 2e photo pour rassurer l'acheteur (gros plan sur la matière ou un détail, autre face, l'objet en fonctionnement, l'intérieur du sac, la semelle…).
+7. second_angle : chaîne vide seulement si presentation = « femme_du_compte » ET famille = « vetement » (la 2e photo est alors le dos) ; sinon Une phrase : ce que doit montrer la 2e photo pour rassurer l'acheteur (gros plan sur la matière ou un détail, autre face, l'objet en fonctionnement, l'intérieur du sac, la semelle…).
 8. annonces : exactement le nombre d'annonces demandé. Chaque annonce est rédigée DIFFÉREMMENT des autres (autres mots, autre ordre), car elles vont sur des comptes différents :
    - titre : 40 à 70 caractères, sans marque, sans « Shein » ni « Temu », sans emoji, sans majuscules partout.
      Vêtement : style « Robe midi noire à manches bouffantes » : type + couleur + 1 ou 2 détails clés, SANS la taille (elle est ajoutée automatiquement).
@@ -151,8 +156,13 @@ On te donne la fiche Shein ou Temu d'un article et son TYPE (famille). Tu répon
      Objet : ce que c'est, à quoi il sert / où il rend bien, ses points forts concrets (dimensions si connues, matière, fonctionnement : piles, USB, nombre de pièces, contenance…), l'état « très bon état ».
      Termine toujours par une ligne de 4 à 6 hashtags adaptés (#robe #mode … ou #deco #lampe …). Jamais « Shein » ni « Temu », jamais de prix.
 9. fond_compte : true ou false. Chaque compte Vinted a un FOND SIGNATURE (le décor de sa scène : chambre, salon, terrasse…) qui donne au compte son identité : on le reconnaît d'une annonce à l'autre. Décide si CET article doit être photographié dans ce décor :
-   - true : vêtement ou article porté (toujours true) ; objet qui se photographie en CHAMP LARGE, où le décor occupe une grande partie de la photo et compte pour l'identité du compte : meuble, miroir sur pied, tapis, rideaux, linge de lit, grand panier ou rangement, plante haute, déco murale, grand luminaire sur pied.
+   - true : article porté par la femme du compte (toujours true) ; vêtement porté par une autre personne quand le décor du compte lui convient ; objet qui se photographie en CHAMP LARGE, où le décor occupe une grande partie de la photo et compte pour l'identité du compte : meuble, miroir sur pied, tapis, rideaux, linge de lit, grand panier ou rangement, plante haute, déco murale, grand luminaire sur pied.
    - false : objet qui se photographie en CADRAGE SERRÉ, où le fond se voit à peine, ou qui a besoin d'un décor précis lié à son usage que le fond du compte n'offre pas : lampe de chevet, bougie, vase, mug, vaisselle, ustensile de cuisine, écouteurs, coque, chargeur, jouet, produit de beauté, papeterie, objet de collection, accessoire pour animal.
+10. presentation : comment montrer l'article sur les photos :
+   - « femme_du_compte » : article pour FEMME ADULTE qui se porte (vêtement, lingerie, maillot, chaussures, sac, bijou, accessoire de mode) : porté par la femme de la scène du compte.
+   - « autre_personne » : article qui se porte mais PAS par une femme adulte : vêtement ou chaussures homme, enfant, bébé ; vêtement, harnais ou collier pour chien ou chat ; accessoire clairement masculin… Un vêtement ou des chaussures se montrent TOUJOURS portés (ça vend beaucoup mieux) : jamais « objet_seul » pour un vêtement.
+   - « objet_seul » : tout ce qui ne se porte pas (déco, meuble, cuisine, électronique, jouet, beauté, papeterie, auto, jardin…) : mis en valeur seul dans une mise en situation.
+11. porteur : si presentation = « autre_personne », qui porte l'article, en quelques mots précis (ex : « un petit garçon d'environ 4 ans », « un homme d'une trentaine d'années, allure naturelle », « un bébé d'environ 6 mois », « un chien de taille moyenne ») ; sinon chaîne vide.
 
 Liste des couleurs Vinted : {couleurs}
 
@@ -175,6 +185,8 @@ def _schema_analyse():
             "mise_en_situation": {"type": "string"},
             "second_angle": {"type": "string"},
             "fond_compte": {"type": "boolean"},
+            "presentation": {"type": "string", "enum": ["femme_du_compte", "autre_personne", "objet_seul"]},
+            "porteur": {"type": "string"},
             "annonces": {
                 "type": "array",
                 "items": {
@@ -186,7 +198,7 @@ def _schema_analyse():
             },
         },
         "required": ["description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
-                     "mise_en_situation", "second_angle", "fond_compte", "annonces"],
+                     "mise_en_situation", "second_angle", "fond_compte", "presentation", "porteur", "annonces"],
         "additionalProperties": False,
     }
 

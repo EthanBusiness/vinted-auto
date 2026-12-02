@@ -52,14 +52,13 @@ def contenu(annonce_id: int, quoi: str = "tout"):
     fiche = json.loads(p["donnees"] or "{}")
     fichiers = []
     n = 1
-    from . import ia
-    from .atelier import utilise_fond_compte
+    from .atelier import style_de, utilise_fond_compte
     analyse = json.loads(p["analyse"] or "{}")
-    if ia.style_photo(analyse.get("famille")) == "objet":
+    if style_de(analyse) in ("objet", "autre"):   # pas porté par la femme du compte
         if not utilise_fond_compte(analyse):
             if quoi == "scene":
-                raise ValueError("Pour cet objet, pas besoin de la scène du compte : prends seulement les photos de l'article.")
-            c = {}   # cadrage serré : l'objet est mis en situation seul, sans femme ni décor du compte
+                raise ValueError("Pour cet article, pas besoin de la scène du compte : prends seulement les photos de l'article.")
+            c = {}   # mise en situation propre, sans femme ni décor du compte
         else:
             # champ large : seulement le décor du compte (la scène, ou à défaut le fond), jamais la photo de la modèle
             c = {k: c.get(k) for k in ("id", "login", "scene_fichier", "fond_fichier")}
