@@ -588,11 +588,11 @@ def _pose(liste: list, graine: int) -> str:
 
 
 RENDU = ("Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
-         "retouché, pas d'image de synthèse, sans texte ajouté, sans logo, sans filigrane.")
+         "retouché, pas d'image de synthèse, sans texte, logo ni filigrane ajoutés.")
 
 RENDU_OBJET = ("Rendu : vraie photo prise à l'iPhone, lumière réaliste et cohérente avec la scène (jour doux, ou ambiance chaude "
                "du soir si la mise en situation le demande), légère imperfection naturelle, pas de rendu studio ni retouché, pas "
-               "d'image de synthèse, sans texte ajouté, sans logo, sans filigrane.")
+               "d'image de synthèse, sans texte, logo ni filigrane ajoutés.")
 
 FIDELITE = ("PRODUIT ABSOLUMENT IDENTIQUE AU SITE (règle n°1, plus importante que tout le reste) : l'acheteur doit recevoir "
             "exactement l'objet de la photo. Avant de créer l'image, observe attentivement TOUTES les photos produit jointes, puis "
@@ -604,6 +604,18 @@ FIDELITE = ("PRODUIT ABSOLUMENT IDENTIQUE AU SITE (règle n°1, plus importante 
             "photos, ce sont TOUJOURS les photos qui ont raison. Seuls le décor, la lumière et l'angle de vue changent ; les "
             "objets du décor ne sont jamais posés dans ou sur le produit au point de cacher sa structure. Le produit est "
             "entièrement visible, jamais coupé ni caché.")
+
+# Rien d'inventé sur l'article ni sur son emballage : l'acheteur doit recevoir exactement ce qu'il voit.
+RIEN_INVENTE = ("RIEN D'INVENTÉ (aussi important que la règle n°1) : n'ajoute sur l'article AUCUN détail absent des photos "
+                "du site : pas de logo, de marque, d'étiquette, d'inscription, de texte, de motif, de broderie, d'imprimé, de "
+                "bouton, de poche, de fermeture, de bijou, de chaîne, de nœud, de lanière ou d'accessoire en plus ; pas d'autre "
+                "couleur ou variante. Les logos et inscriptions qui existent vraiment sur l'article restent identiques. "
+                "PACKAGING : ne montre AUCUNE boîte, aucun emballage, sachet, carton, étiquette de prix, notice ou étui, sauf "
+                "s'il apparaît sur les photos du site, et alors exactement tel quel. Les autres objets ou vêtements visibles "
+                "(décor, tenue de la personne) restent simples, neutres et clairement à part : on ne doit jamais croire qu'ils "
+                "sont vendus avec l'article. Si une partie de l'article n'est pas visible sur les photos, garde-la simple et "
+                "logique, sans y ajouter de détail.")
+FIDELITE = FIDELITE + "\n" + RIEN_INVENTE
 
 
 def _nom_produit(analyse, fiche):
@@ -842,8 +854,9 @@ def _prompts_vetement(analyse: dict, fiche: dict, compte: dict, graine: int = 0)
             "lacets). Ne réinterprète pas, n'« améliore » pas, n'invente rien et ne retire rien. Si la description écrite ne "
             "correspond pas aux photos, ce sont TOUJOURS les photos qui ont raison. L'article doit être entièrement visible, "
             "ni caché par les cheveux, ni par un sac ou une veste.",
+            RIEN_INVENTE,
             "Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
-            "retouché, sans texte, sans logo, sans filigrane.",
+            "retouché, sans texte, sans logo, sans filigrane ajoutés.",
         ])
 
     return prompt("face"), prompt("dos")
