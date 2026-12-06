@@ -490,9 +490,9 @@ function blocPhotos(a) {
       '<details><summary class="aide">' + T("Voir le prompt") + "</summary>" + (LANGUE === "en" ? '<p class="aide">' + T("Le prompt est en français : Gemini le comprend très bien.") + "</p>" : "") + '<div class="prompt">' + esc(a["prompt_" + vue]) + "</div></details>" +
       (envoyee ? (a["photo_" + vue] ? '<img style="width:100%;border-radius:8px" src="' + img(a["photo_" + vue]) + '">' : "") : depot(vue, titre)) + "</div>";
   }
-  var cleGemini = ETAT.etat && ETAT.etat.cles && ETAT.etat.cles.GEMINI_API_KEY;
+  var cleGemini = ETAT.etat && ETAT.etat.cles && (ETAT.etat.cles.GEMINI_API_KEY || ETAT.etat.cles.OPENAI_API_KEY);
   var auto = a.photos_auto_en_cours
-    ? '<p class="ok" id="auto-encours-' + a.id + '">' + T("🤖 Gemini crée les photos tout seul (1 à 3 minutes)… La page se met à jour toute seule.") + "</p>"
+    ? '<p class="ok" id="auto-encours-' + a.id + '">' + T("🤖 Les photos se créent toutes seules (1 à 3 minutes)… La page se met à jour toute seule.") + "</p>"
     : (!envoyee && cleGemini && !(a.photo_face && a.photo_dos)
       ? '<div class="ligne"><button class="principal" data-auto="1">' + T("🤖 Créer les photos automatiquement") + '</button> <span class="aide">' + T("ou fais-les à la main ci-dessous") + "</span></div>"
       : "");
@@ -547,7 +547,7 @@ function brancherPhotos(a, recharger, racine) {
   $$("[data-auto]", r).forEach(function (b) {
     b.onclick = function () {
       b.disabled = true;
-      api("POST", "/api/annonces/" + a.id + "/photos-auto").then(function () { toast(T("C'est parti : Gemini crée les photos.")); recharger(); })
+      api("POST", "/api/annonces/" + a.id + "/photos-auto").then(function () { toast(T("C'est parti : les photos sont en cours de création.")); recharger(); })
         .catch(function (e) { toast(e.message, 8000); b.disabled = false; });
     };
   });
@@ -680,7 +680,8 @@ function pageReglages() {
       '<div class="carte"><h2>🔑 Tes clés</h2><p class="aide">Elles restent uniquement sur ce PC (fichier .env dans <code>' + esc(ETAT.etat.donnees) + "</code>), jamais sur GitHub.</p>" +
       cle("ANTHROPIC_API_KEY", 'Sur <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> › API Keys › Create Key. Commence par <code>sk-ant-</code>.', "anthropic") +
       cle("GEMINI_API_KEY", 'Pour que les photos se fassent toutes seules. Sur <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> › Create API key, puis active la facturation (les photos sont payantes, environ 0,13 $ chacune en Pro). Commence en général par <code>AIza</code>.', "gemini") +
-      cle("SCALENCY_API_KEY","Dans Scalency › Paramètres › Clé API. Commence par <code>scal_live_</code>.", "scalency") +
+      cle("OPENAI_API_KEY", 'Si tu préfères que ce soit ChatGPT qui fasse les photos. Sur <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a> › Create new secret key, puis ajoute du crédit dans Billing (environ 0,20 $ la photo). Commence par <code>sk-</code>. Ce n\'est pas ton abonnement ChatGPT : c\'est un compte API séparé.', "openai") +
+      cle("SCALENCY_API_KEY", "Dans Scalency › Paramètres › Clé API. Commence par <code>scal_live_</code>.", "scalency") +
       cle("SUPABASE_URL", 'Sur <a href="https://supabase.com/dashboard" target="_blank">supabase.com</a> : ouvre ton projet › Project Settings › Data API › « Project URL » (ex : https://abcd.supabase.co).', "") +
       cle("SUPABASE_KEY", "Même endroit : Project Settings › API Keys › la clé <b>secret</b> (ou « service_role »). Elle sert à héberger les photos.", "supabase") +
       '<button class="principal" id="sauver">💾 Enregistrer les clés</button> <span id="rt" class="aide"></span></div>' +
@@ -693,7 +694,13 @@ function pageReglages() {
       '<div><label>Taille de colis par défaut</label><select data-r="colis_id">' + Object.keys(COLIS).map(function (k) { return '<option value="' + k + '"' + (k === String(g.colis_id) ? " selected" : "") + ">" + COLIS[k] + "</option>"; }).join("") + "</select></div>" +
       '<div><label>Minutes entre 2 publications d\'un même compte</label><input data-r="espacement_min" value="' + esc(g.espacement_min) + '"></div></div>' +
       '<label><input type="checkbox" data-r="publier_auto" style="width:auto"' + (g.publier_auto === "1" ? " checked" : "") + "> Publier automatiquement dès que les photos sont validées</label>" +
-      '<label><input type="checkbox" data-r="photos_auto" style="width:auto"' + (g.photos_auto !== "0" ? " checked" : "") + "> 🤖 Créer les photos automatiquement avec Gemini (il faut la clé Gemini)</label>" +
+      '<label><input type="checkbox" data-r="photos_auto" style="width:auto"' + (g.photos_auto !== "0" ? " checked" : "") + "> 🤖 Créer les photos automatiquement (il faut la clé du moteur choisi)</label>" +
+      '<div><label>Qui fait les photos ?</label><select data-r="photos_moteur">' +
+      [["gemini", "Gemini (Google)"], ["openai", "ChatGPT (OpenAI)"]]
+        .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.photos_moteur || "gemini") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
+      '<div><label>Modèle ChatGPT pour les photos</label><select data-r="openai_modele">' +
+      [["gpt-image-2", "GPT Image 2 : très fidèle aux photos du produit (≈ 0,20 $ la photo)"], ["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst : le plus récent, précis en retouche (prix proche)"]]
+        .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.openai_modele || "gpt-image-2") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
       '<div><label>Modèle Gemini pour les photos</label><select data-r="gemini_modele">' +
       [["gemini-3-pro-image", "Nano Banana Pro : meilleure fidélité au produit (≈ 0,13 $ la photo)"], ["gemini-nano-banana-2.1", "Nano Banana 2.1 : bonne qualité, moins cher (≈ 0,05 $ la photo)"]]
         .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.gemini_modele || "gemini-3-pro-image") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
