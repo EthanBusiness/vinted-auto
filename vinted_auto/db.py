@@ -78,6 +78,8 @@ REGLAGES_DEFAUT = {
     "publier_auto": "0",         # publier dès que les photos sont validées
     "photos_auto": "1",          # créer les photos avec l'API Gemini (si la clé Gemini est remplie)
     "gemini_modele": "gemini-3-pro-image",
+    "photos_moteur": "gemini",   # « gemini » (Google) ou « openai » (ChatGPT)
+    "openai_modele": "gpt-image-2",
     "eur_par_usd": "0.92",
 }
 

@@ -914,17 +914,27 @@ SUITE_DOS = ("\nLA DERNIÈRE IMAGE JOINTE est la 1re photo de cette annonce, dé
              "quelle : crée la 2e photo demandée ci-dessus.")
 
 
+def moteur_photos():
+    """-> (module, modèle) du moteur choisi dans Réglages : Gemini (Google) ou ChatGPT (OpenAI)."""
+    from . import chatgpt, gemini
+    if db.reglage("photos_moteur") == "openai":
+        return chatgpt, db.reglage("openai_modele") or chatgpt.MODELE_DEFAUT
+    return gemini, db.reglage("gemini_modele") or gemini.MODELE_DEFAUT
+
+
 def photos_auto_actives() -> bool:
-    from . import gemini
-    return bool(gemini.cle()) and db.reglage("photos_auto") == "1"
+    mod, _ = moteur_photos()
+    return bool(mod.cle()) and db.reglage("photos_auto") == "1"
 
 
 def creer_photos_auto(annonce_id: int):
     """Crée les photos manquantes de l'annonce avec l'API Gemini (mêmes prompts et mêmes images qu'à la main).
     Les 2 photos là -> l'annonce passe « prête » (et part toute seule si « Publier automatiquement » est coché).
     En cas de souci, rien n'est perdu : les photos peuvent toujours être faites à la main dans Gemini."""
-    from . import gemini, paquet
+    from . import chatgpt, gemini, paquet
     PHOTOS_EN_COURS.add(annonce_id)
+    moteur, modele = moteur_photos()
+    nom_moteur = "ChatGPT" if moteur is chatgpt else "Gemini"
     try:
         with _verrou_photos:
             a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
@@ -934,28 +944,27 @@ def creer_photos_auto(annonce_id: int):
                 return
             _, fichiers = paquet.contenu(annonce_id, "tout")
             images = [(o, gemini.type_image(o)) for _, o in fichiers]
-            modele = db.reglage("gemini_modele") or gemini.MODELE_DEFAUT
             cout = 0.0
             if a["photo_face"] and (IMAGES / a["photo_face"]).is_file():
                 face = (IMAGES / a["photo_face"]).read_bytes()
             else:
-                face = gemini.generer_image(a["prompt_face"], images, modele)
-                cout += gemini.prix(modele)
+                face = moteur.generer_image(a["prompt_face"], images, modele)
+                cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "face", face, _ext(face))
             if not a["photo_dos"]:
-                dos = gemini.generer_image(a["prompt_dos"] + SUITE_DOS, images + [(face, gemini.type_image(face))], modele)
-                cout += gemini.prix(modele)
+                dos = moteur.generer_image(a["prompt_dos"] + SUITE_DOS, images + [(face, gemini.type_image(face))], modele)
+                cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "dos", dos, _ext(dos))
-            db.ajouter_cout(cout, f"photos Gemini annonce {annonce_id}")
+            db.ajouter_cout(cout, f"photos {nom_moteur} annonce {annonce_id}")
             a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
             champs = {"cout": round((a["cout"] or 0) + cout, 6)}
             if (a["erreur"] or "").startswith("Photos auto"):
                 champs["erreur"] = ""
             db.maj("annonces", annonce_id, **champs)
     except Exception as e:  # noqa : jamais bloquant, on retombe sur les photos à la main
-        if not isinstance(e, (gemini.ErreurGemini, RuntimeError, ValueError)):
+        if not isinstance(e, (gemini.ErreurGemini, chatgpt.ErreurChatGPT, RuntimeError, ValueError)):
             log_erreur(f"photos auto {annonce_id}", e)
-        db.maj("annonces", annonce_id, erreur=f"Photos auto : {e} Tu peux les faire à la main dans Gemini."[:400])
+        db.maj("annonces", annonce_id, erreur=f"Photos auto ({nom_moteur}) : {e} Tu peux les faire à la main."[:400])
     finally:
         PHOTOS_EN_COURS.discard(annonce_id)
 

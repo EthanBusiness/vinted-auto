@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, config, db, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency
+from . import atelier, chatgpt, config, db, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency
 from .config import CODE, DONNEES, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -433,8 +433,10 @@ def r_valider_photos(h, id_):
 
 def r_photos_auto(h, id_):
     a = _annonce(id_)
-    if not gemini.cle():
-        raise Refus("Ajoute d'abord ta clé Gemini dans Réglages.")
+    mod, _ = atelier.moteur_photos()
+    if not mod.cle():
+        raise Refus("Ajoute d'abord la clé " + ("OpenAI" if mod is chatgpt else "Gemini") + " dans Réglages "
+                    "(ou choisis l'autre moteur de photos).")
     if a["statut"] in ("envoi", "en_file", "publiee"):
         raise Refus("Cette annonce est déjà envoyée.")
     if not a["prompt_face"]:
@@ -715,6 +717,12 @@ def r_tester(h):
         except gemini.ErreurGemini as e:
             raise Refus(str(e))
         msg = f"Gemini OK : le modèle « {nom} » est disponible. Chaque photo est facturée par Google (facturation à activer sur AI Studio)."
+    elif quoi == "openai":
+        try:
+            nom = chatgpt.tester(db.reglage("openai_modele"))
+        except chatgpt.ErreurChatGPT as e:
+            raise Refus(str(e))
+        msg = f"OpenAI OK : le modèle « {nom} » est disponible. Chaque photo est payée avec ton crédit OpenAI."
     elif quoi == "supabase":
         photos.preparer()
         msg = "Supabase OK : le dossier « vinted-photos » est prêt."

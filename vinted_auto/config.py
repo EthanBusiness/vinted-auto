@@ -9,7 +9,7 @@ import os
 import threading
 from pathlib import Path
 
-VERSION = "3.12.0"
+VERSION = "3.13.0"
 DEPOT_GITHUB = "EthanBusiness/vinted-auto"
 
 CODE = Path(__file__).resolve().parent.parent
@@ -31,13 +31,14 @@ IMAGES = DONNEES / "images"
 CLES = {
     "ANTHROPIC_API_KEY": "Clé Claude (Anthropic)",
     "GEMINI_API_KEY": "Clé Gemini (photos automatiques)",
+    "OPENAI_API_KEY": "Clé OpenAI / ChatGPT (photos automatiques)",
     "SCALENCY_API_KEY": "Clé API Scalency",
     "SUPABASE_URL": "Adresse Supabase",
     "SUPABASE_KEY": "Clé secrète Supabase",
     "ADMIN_PASSWORD": "Ton mot de passe (accès à distance)",
     "EMPLOYEE_PASSWORD": "Mot de passe de ton employée",
 }
-SECRETES = {"ANTHROPIC_API_KEY", "GEMINI_API_KEY","SCALENCY_API_KEY", "SUPABASE_KEY", "ADMIN_PASSWORD", "EMPLOYEE_PASSWORD"}
+SECRETES = {"ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "SCALENCY_API_KEY", "SUPABASE_KEY", "ADMIN_PASSWORD", "EMPLOYEE_PASSWORD"}
 
 _verrou = threading.Lock()
 
