@@ -260,6 +260,9 @@ def generer(produit_id: int, annonce_ids=None):
             refaire_prompts(a["id"])
             statut = "prete" if (a.get("photo_face") and a.get("photo_dos")) else "a_photographier"
             db.maj("annonces", a["id"], statut=statut)
+            if statut == "a_photographier" and photos_auto_actives():
+                PHOTOS_EN_COURS.add(a["id"])      # affiché tout de suite « photos en cours » dans le site
+                lancer(creer_photos_auto, a["id"])
 
 
 def autres_attributs(details: dict) -> list:
@@ -901,6 +904,64 @@ def valider_photos(annonce_id: int):
         db.maj("annonces", annonce_id, statut="prete", erreur="")
     if db.reglage("publier_auto") == "1":
         lancer(publier_plusieurs, [annonce_id], False)
+
+
+_verrou_photos = threading.Lock()   # une photo Gemini à la fois (évite les refus « trop de demandes »)
+PHOTOS_EN_COURS = set()             # annonces dont les photos automatiques sont en train d'être créées
+
+SUITE_DOS = ("\nLA DERNIÈRE IMAGE JOINTE est la 1re photo de cette annonce, déjà créée : garde exactement le même décor, la "
+             "même lumière et la même personne (ou le même porteur), avec le même article identique. Ne la recopie pas telle "
+             "quelle : crée la 2e photo demandée ci-dessus.")
+
+
+def photos_auto_actives() -> bool:
+    from . import gemini
+    return bool(gemini.cle()) and db.reglage("photos_auto") == "1"
+
+
+def creer_photos_auto(annonce_id: int):
+    """Crée les photos manquantes de l'annonce avec l'API Gemini (mêmes prompts et mêmes images qu'à la main).
+    Les 2 photos là -> l'annonce passe « prête » (et part toute seule si « Publier automatiquement » est coché).
+    En cas de souci, rien n'est perdu : les photos peuvent toujours être faites à la main dans Gemini."""
+    from . import gemini, paquet
+    PHOTOS_EN_COURS.add(annonce_id)
+    try:
+        with _verrou_photos:
+            a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
+            if not a or a["statut"] not in ("a_photographier", "echec", "prete") or not a["prompt_face"]:
+                return
+            if a["photo_face"] and a["photo_dos"]:
+                return
+            _, fichiers = paquet.contenu(annonce_id, "tout")
+            images = [(o, gemini.type_image(o)) for _, o in fichiers]
+            modele = db.reglage("gemini_modele") or gemini.MODELE_DEFAUT
+            cout = 0.0
+            if a["photo_face"] and (IMAGES / a["photo_face"]).is_file():
+                face = (IMAGES / a["photo_face"]).read_bytes()
+            else:
+                face = gemini.generer_image(a["prompt_face"], images, modele)
+                cout += gemini.prix(modele)
+                enregistrer_photo(annonce_id, "face", face, _ext(face))
+            if not a["photo_dos"]:
+                dos = gemini.generer_image(a["prompt_dos"] + SUITE_DOS, images + [(face, gemini.type_image(face))], modele)
+                cout += gemini.prix(modele)
+                enregistrer_photo(annonce_id, "dos", dos, _ext(dos))
+            db.ajouter_cout(cout, f"photos Gemini annonce {annonce_id}")
+            a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
+            champs = {"cout": round((a["cout"] or 0) + cout, 6)}
+            if (a["erreur"] or "").startswith("Photos auto"):
+                champs["erreur"] = ""
+            db.maj("annonces", annonce_id, **champs)
+    except Exception as e:  # noqa : jamais bloquant, on retombe sur les photos à la main
+        if not isinstance(e, (gemini.ErreurGemini, RuntimeError, ValueError)):
+            log_erreur(f"photos auto {annonce_id}", e)
+        db.maj("annonces", annonce_id, erreur=f"Photos auto : {e} Tu peux les faire à la main dans Gemini."[:400])
+    finally:
+        PHOTOS_EN_COURS.discard(annonce_id)
+
+
+def _ext(octets: bytes) -> str:
+    return "png" if octets[:4] == b"\x89PNG" else "webp" if octets[8:12] == b"WEBP" else "jpg"
 
 
 def refaire_photos(annonce_id: int):

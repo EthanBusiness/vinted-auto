@@ -76,6 +76,8 @@ REGLAGES_DEFAUT = {
     "espacement_min": "20",
     "chrome_profil": "",         # dossier du profil Chrome où ouvrir le site (vide = navigateur par défaut)      # minutes entre 2 publications d'un même compte
     "publier_auto": "0",         # publier dès que les photos sont validées
+    "photos_auto": "1",          # créer les photos avec l'API Gemini (si la clé Gemini est remplie)
+    "gemini_modele": "gemini-3-pro-image",
     "eur_par_usd": "0.92",
 }
 

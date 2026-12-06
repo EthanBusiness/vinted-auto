@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, config, db, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency
+from . import atelier, config, db, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency
 from .config import CODE, DONNEES, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -64,6 +64,7 @@ def json_annonce(a: dict, detail=False) -> dict:
             "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
             "style_photo": atelier.style_de(analyse),
             "porteur": analyse.get("porteur") or "",
+            "photos_auto_en_cours": a["id"] in atelier.PHOTOS_EN_COURS,
             "fond_compte": atelier.utilise_fond_compte(analyse),
             "fond_compte_manuel": bool(analyse.get("fond_compte_manuel")),
             "vues": atelier.VUES[atelier.style_de(analyse)],
@@ -308,6 +309,7 @@ def r_etat(h):
         "compteurs": compteurs,
         "extension_dossier": str(EXTENSION_DOSSIER), "donnees": str(DONNEES),
         "publier_auto": db.reglage("publier_auto") == "1",
+        "photos_auto": atelier.photos_auto_actives(),
     })
 
 
@@ -426,6 +428,20 @@ def r_fond_compte(h, pid):
 
 def r_valider_photos(h, id_):
     atelier.valider_photos(int(id_))
+    h.json(json_annonce(_annonce(id_), detail=True))
+
+
+def r_photos_auto(h, id_):
+    a = _annonce(id_)
+    if not gemini.cle():
+        raise Refus("Ajoute d'abord ta clé Gemini dans Réglages.")
+    if a["statut"] in ("envoi", "en_file", "publiee"):
+        raise Refus("Cette annonce est déjà envoyée.")
+    if not a["prompt_face"]:
+        raise Refus("L'annonce n'est pas encore rédigée.")
+    if a["id"] not in atelier.PHOTOS_EN_COURS:
+        atelier.PHOTOS_EN_COURS.add(a["id"])
+        atelier.lancer(atelier.creer_photos_auto, a["id"])
     h.json(json_annonce(_annonce(id_), detail=True))
 
 
@@ -693,6 +709,12 @@ def r_tester(h):
         n = synchroniser_comptes()
         relies = db.q1("SELECT COUNT(*) AS n FROM comptes WHERE relie = 1")["n"]
         msg = f"Scalency OK ({(m.get('account') or {}).get('name', '')}) : {n} comptes trouvés, dont {relies} reliés à Scalency Plugin."
+    elif quoi == "gemini":
+        try:
+            nom = gemini.tester(db.reglage("gemini_modele"))
+        except gemini.ErreurGemini as e:
+            raise Refus(str(e))
+        msg = f"Gemini OK : le modèle « {nom} » est disponible. Chaque photo est facturée par Google (facturation à activer sur AI Studio)."
     elif quoi == "supabase":
         photos.preparer()
         msg = "Supabase OK : le dossier « vinted-photos » est prêt."
@@ -765,6 +787,7 @@ ROUTES = [
     ("POST", rf"/api/annonces/{N}", r_annonce_modifier, ADMIN),
     ("POST", rf"/api/annonces/{N}/photo/(face|dos)", r_photo, TOUS),
     ("POST", rf"/api/annonces/{N}/valider-photos", r_valider_photos, TOUS),
+    ("POST", rf"/api/annonces/{N}/photos-auto", r_photos_auto, TOUS),
     ("GET", rf"/api/annonces/{N}/images.zip", r_images_zip, TOUS),
     ("POST", rf"/api/annonces/{N}/images/ouvrir", r_images_ouvrir, TOUS),
     ("POST", rf"/api/annonces/{N}/refaire", r_refaire, TOUS),
