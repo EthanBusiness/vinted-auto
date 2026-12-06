@@ -490,7 +490,14 @@ function blocPhotos(a) {
       '<details><summary class="aide">' + T("Voir le prompt") + "</summary>" + (LANGUE === "en" ? '<p class="aide">' + T("Le prompt est en français : Gemini le comprend très bien.") + "</p>" : "") + '<div class="prompt">' + esc(a["prompt_" + vue]) + "</div></details>" +
       (envoyee ? (a["photo_" + vue] ? '<img style="width:100%;border-radius:8px" src="' + img(a["photo_" + vue]) + '">' : "") : depot(vue, titre)) + "</div>";
   }
-  return '<div class="carte"><h2>' + T("Photos Gemini") + "</h2>" +
+  var cleGemini = ETAT.etat && ETAT.etat.cles && ETAT.etat.cles.GEMINI_API_KEY;
+  var auto = a.photos_auto_en_cours
+    ? '<p class="ok" id="auto-encours-' + a.id + '">' + T("🤖 Gemini crée les photos tout seul (1 à 3 minutes)… La page se met à jour toute seule.") + "</p>"
+    : (!envoyee && cleGemini && !(a.photo_face && a.photo_dos)
+      ? '<div class="ligne"><button class="principal" data-auto="1">' + T("🤖 Créer les photos automatiquement") + '</button> <span class="aide">' + T("ou fais-les à la main ci-dessous") + "</span></div>"
+      : "");
+  if (!a.photos_auto_en_cours && (a.erreur || "").indexOf("Photos auto") === 0) auto += '<p class="erreur">' + esc(a.erreur) + "</p>";
+  return '<div class="carte"><h2>' + T("Photos Gemini") + "</h2>" + auto +
     (a.famille_libelle ? '<p class="aide">' + T("Type de produit détecté") + " : <b>" + esc(T(a.famille_libelle)) + "</b>" +
       (a.style_photo === "autre" && a.porteur ? " · " + T("porté par") + " " + esc(a.porteur) : "") + (objet ? " · " + T("les photos le montrent en situation, sans la scène du compte.") : "") +
       (estObjet && !objet ? " · " + T("photographié dans le décor du compte (champ large), sans la modèle.") : "") + choixFond + "</p>" : "") +
@@ -537,6 +544,15 @@ function brancherPhotos(a, recharger, racine) {
       api("POST", "/api/annonces/" + a.id + "/photo/" + z.dataset.vue, undefined, fichier).then(function () { toast(T("Photo enregistrée ✔")); recharger(); }).catch(function (e) { toast(e.message, 6000); recharger(); });
     });
   });
+  $$("[data-auto]", r).forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      api("POST", "/api/annonces/" + a.id + "/photos-auto").then(function () { toast(T("C'est parti : Gemini crée les photos.")); recharger(); })
+        .catch(function (e) { toast(e.message, 8000); b.disabled = false; });
+    };
+  });
+  var enCours = document.getElementById("auto-encours-" + a.id);
+  if (enCours) setTimeout(function () { if (document.body.contains(enCours)) recharger(); }, 15000);
   $$("[data-act]", r).forEach(function (b) {
     b.onclick = function () {
       api("POST", "/api/annonces/" + a.id + "/refaire").then(function () { toast(T("Photos effacées : tu peux les refaire.")); recharger(); }).catch(function (e) { toast(e.message, 6000); });
@@ -663,7 +679,8 @@ function pageReglages() {
     $("#r").innerHTML =
       '<div class="carte"><h2>🔑 Tes clés</h2><p class="aide">Elles restent uniquement sur ce PC (fichier .env dans <code>' + esc(ETAT.etat.donnees) + "</code>), jamais sur GitHub.</p>" +
       cle("ANTHROPIC_API_KEY", 'Sur <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> › API Keys › Create Key. Commence par <code>sk-ant-</code>.', "anthropic") +
-      cle("SCALENCY_API_KEY", "Dans Scalency › Paramètres › Clé API. Commence par <code>scal_live_</code>.", "scalency") +
+      cle("GEMINI_API_KEY", 'Pour que les photos se fassent toutes seules. Sur <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> › Create API key, puis active la facturation (les photos sont payantes, environ 0,13 $ chacune en Pro). Commence en général par <code>AIza</code>.', "gemini") +
+      cle("SCALENCY_API_KEY","Dans Scalency › Paramètres › Clé API. Commence par <code>scal_live_</code>.", "scalency") +
       cle("SUPABASE_URL", 'Sur <a href="https://supabase.com/dashboard" target="_blank">supabase.com</a> : ouvre ton projet › Project Settings › Data API › « Project URL » (ex : https://abcd.supabase.co).', "") +
       cle("SUPABASE_KEY", "Même endroit : Project Settings › API Keys › la clé <b>secret</b> (ou « service_role »). Elle sert à héberger les photos.", "supabase") +
       '<button class="principal" id="sauver">💾 Enregistrer les clés</button> <span id="rt" class="aide"></span></div>' +
@@ -676,6 +693,10 @@ function pageReglages() {
       '<div><label>Taille de colis par défaut</label><select data-r="colis_id">' + Object.keys(COLIS).map(function (k) { return '<option value="' + k + '"' + (k === String(g.colis_id) ? " selected" : "") + ">" + COLIS[k] + "</option>"; }).join("") + "</select></div>" +
       '<div><label>Minutes entre 2 publications d\'un même compte</label><input data-r="espacement_min" value="' + esc(g.espacement_min) + '"></div></div>' +
       '<label><input type="checkbox" data-r="publier_auto" style="width:auto"' + (g.publier_auto === "1" ? " checked" : "") + "> Publier automatiquement dès que les photos sont validées</label>" +
+      '<label><input type="checkbox" data-r="photos_auto" style="width:auto"' + (g.photos_auto !== "0" ? " checked" : "") + "> 🤖 Créer les photos automatiquement avec Gemini (il faut la clé Gemini)</label>" +
+      '<div><label>Modèle Gemini pour les photos</label><select data-r="gemini_modele">' +
+      [["gemini-3-pro-image", "Nano Banana Pro : meilleure fidélité au produit (≈ 0,13 $ la photo)"], ["gemini-nano-banana-2.1", "Nano Banana 2.1 : bonne qualité, moins cher (≈ 0,05 $ la photo)"]]
+        .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.gemini_modele || "gemini-3-pro-image") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
       '<button class="principal" id="sauverR">💾 Enregistrer</button></div>' +
       '<div class="carte" id="carteAcces"><h2>👩‍💻 Accès de ton employée</h2><p class="aide">Elle ouvre le site depuis son ordinateur, avec un mot de passe, et ne voit que la page <b>Photos</b>. Ce PC doit rester allumé avec Vinted Auto lancé.</p>' +
       "<h3>1. Choisis son mot de passe</h3>" +
