@@ -369,7 +369,7 @@ function pageArticle(h) {
     var tailles = (f.tailles || []).map(function (t) { return t.taille; });
     var liensPhotos = (f.images || []).join("\n");
     var html = '<div class="ligne"><h1 class="etire">' + esc(a.titre) + "</h1>" + badge(a.statut) + "</div>" +
-      '<p class="aide">Compte : <b>' + esc(a.compte) + "</b>" + (a.lien ? ' · <a href="' + esc(a.lien) + '" target="_blank" rel="noopener">Fiche produit</a>' : "") + (f.prix ? " · prix d'achat : " + esc(f.prix_texte || euros(f.prix)) : "") + (a.cout_eur ? " · coût IA : " + eurosPrecis(a.cout_eur) : "") + "</p>" +
+      '<p class="aide">Compte : <b>' + esc(a.compte) + "</b>" + (a.lien ? ' · <a href="' + esc(a.lien) + '" target="_blank" rel="noopener">Fiche produit</a>' : "") + (a.variante && a.prix_achat ? " · prix d'achat : " + esc(euros(a.prix_achat)) + " (" + esc(a.variante) + ")" : (f.prix ? " · prix d'achat : " + esc(f.prix_texte || euros(f.prix)) : "")) + (a.cout_eur ? " · coût IA : " + eurosPrecis(a.cout_eur) : "") + "</p>" +
       (a.erreur ? '<div class="carte erreur">' + esc(a.erreur) + (a.statut === "echec" && a.lecture_erreur ? ' <button id="relire">🔄 Relire la fiche</button>' : "") + "</div>" : "") +
       (a.job_info && (a.statut === "en_file" || a.statut === "publiee") ? '<div class="carte">Scalency : ' + esc(a.job_info) + (a.vinted_id ? " · annonce Vinted n°" + esc(a.vinted_id) : "") + "</div>" : "") +
       (enCours ? '<div class="carte">⏳ ' + esc(ETAPES[a.statut]) + ' Cette page se met à jour toute seule.' + (a.statut === "lecture" && !extensionPresente() ? ' <span class="erreur">L\'extension n\'est pas installée : <a href="#extension">l\'installer</a>.</span>' : "") + "</div>" : "");
@@ -378,6 +378,9 @@ function pageArticle(h) {
         '<div class="carte"><div class="ligne"><h2 class="etire">Description Vinted</h2><button id="copierTout">📋 Copier titre + description</button></div>' +
         '<label>Titre</label><input id="titre" maxlength="100" value="' + esc(a.titre) + '"' + (envoyee ? " disabled" : "") + ">" +
         '<label>Description</label><textarea id="description" rows="9"' + (envoyee ? " disabled" : "") + ">" + esc(a.description) + "</textarea>" +
+        ((f.variantes || []).length > 1 ? '<label>Variante achetée (taille / couleur / modèle)</label><select id="variante"' + (envoyee ? " disabled" : "") + '><option value="">— à choisir —</option>' +
+          f.variantes.map(function (v) { return '<option value="' + esc(v.nom) + '"' + (v.nom === a.variante ? " selected" : "") + ">" + esc(v.nom) + (v.prix ? " — " + esc(euros(v.prix)) : "") + (v.stock === 0 ? " (épuisé)" : "") + "</option>"; }).join("") + "</select>" +
+          (a.variante_a_choisir && !envoyee ? '<p class="erreur">⚠️ ' + esc(a.variante_a_choisir) + "</p>" : '<p class="aide">Le prix de vente est calculé sur le prix de cette variante' + (a.prix_achat ? " (" + esc(euros(a.prix_achat)) + ")" : "") + ".</p>") : "") +
         '<div class="grille2"><div><label>Prix (€)</label><input id="prix" type="number" step="0.01" min="1" value="' + esc(a.prix) + '"' + (envoyee ? " disabled" : "") + "></div>" +
         "<div><label>Taille</label><select id=\"taille\"" + (envoyee ? " disabled" : "") + "><option value=\"\">— à choisir —</option>" + tailles.map(function (t) { return "<option" + (t === a.taille ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" + (a.taille && !a.size_id && a.taille_requise !== 0 ? '<p class="erreur">Taille non trouvée dans cette catégorie Vinted : change la catégorie.</p>' : "") + "</div></div>" +
         '<label>Catégorie Vinted</label><input id="cat" value="' + esc(a.catalogue || "") + '" placeholder="Tape pour chercher (ex : robe)"' + (envoyee ? " disabled" : "") + '><div id="catres"></div>' +
@@ -409,6 +412,10 @@ function pageArticle(h) {
         $("#catres").innerHTML = '<div class="liste" style="max-height:220px;overflow:auto;margin-top:6px">' + r.categories.map(function (c) { return '<button class="choixcat" data-id="' + c.id + '" style="justify-content:flex-start">' + esc(c.chemin) + "</button>"; }).join("") + "</div>";
         $$(".choixcat").forEach(function (b) { b.onclick = function () { catChoisie = Number(b.dataset.id); $("#cat").value = b.textContent; $("#catres").innerHTML = ""; }; });
       }).catch(function (e) { $("#catres").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
+    };
+    if ($("#variante")) $("#variante").onchange = function () {
+      var nom = this.value; if (!nom) return;
+      api("POST", "/api/annonces/" + id + "/variante", { nom: nom }).then(function () { toast("Variante enregistrée ✔ (prix et texte mis à jour)"); charger(); }).catch(function (e) { toast(e.message, 6000); });
     };
     var titre0 = a.titre, desc0 = a.description, taille0 = a.taille;
     $("#enreg").onclick = function () {
