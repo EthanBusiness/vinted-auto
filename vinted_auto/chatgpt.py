@@ -3,6 +3,7 @@ Même rôle que gemini.py : mêmes prompts, mêmes images jointes. Aucune dépen
 import base64
 import json
 import os
+import threading
 import urllib.error
 import urllib.request
 
@@ -10,17 +11,33 @@ from . import config
 
 API = os.environ.get("VINTED_AUTO_OPENAI_URL", "https://api.openai.com/v1")
 
+# Décembre 2026 : gpt-image-2 est « Deprecated » ; OpenAI conseille GPT-Image-2.6 (Sunburst ou Flare).
 MODELES = {
-    "gpt-image-2": "GPT Image 2 : très fidèle aux photos du produit",
-    "gpt-image-2.6-sunburst": "GPT Image 2.6 Sunburst : le plus récent, précis en retouche",
+    "gpt-image-2.6-sunburst": "GPT Image 2.6 Sunburst : le plus récent, conseillé pour la retouche précise (recommandé)",
+    "gpt-image-2.6-flare": "GPT Image 2.6 Flare : le plus récent, plus rapide",
+    "gpt-image-2.5-sunburst": "GPT Image 2.5 Sunburst : version précédente",
 }
-MODELE_DEFAUT = "gpt-image-2"
-# Qualité choisie dans Réglages. Prix OpenAI d'une photo portrait (1024x1536) avec GPT Image 2 :
-# basse 0,005 $, moyenne 0,041 $, haute 0,165 $ ; + quelques centimes pour les photos du produit envoyées.
+MODELE_DEFAUT = "gpt-image-2.6-sunburst"
 QUALITES = ("low", "medium", "high")
 QUALITE_DEFAUT = "medium"
-# Coût estimé d'une photo en dollars (photo créée + images jointes), pour le compteur de dépenses du site
+# OpenAI ne publie pas de prix « par photo » pour ces modèles, seulement un prix par jeton :
+# image créée 30 $ / million, images envoyées 8 $ / million, texte envoyé 5 $ / million.
+# Le vrai coût de chaque photo est calculé avec les jetons renvoyés par OpenAI (« usage »).
+TARIF = {"sortie": 30e-6, "image_entree": 8e-6, "texte_entree": 5e-6}
+# Estimation seulement si OpenAI ne renvoie pas l'usage
 PRIX = {"low": 0.03, "medium": 0.07, "high": 0.20}
+_local = threading.local()
+
+
+def cout_reel(usage: dict):
+    """Coût en dollars d'une photo d'après les jetons renvoyés par OpenAI, ou None si inconnu."""
+    if not isinstance(usage, dict) or not usage.get("output_tokens"):
+        return None
+    entree = usage.get("input_tokens") or 0
+    det = usage.get("input_tokens_details") or {}
+    img_in = det.get("image_tokens", entree)
+    txt_in = det.get("text_tokens", max(entree - img_in, 0))
+    return round(usage["output_tokens"] * TARIF["sortie"] + img_in * TARIF["image_entree"] + txt_in * TARIF["texte_entree"], 5)
 
 
 class ErreurChatGPT(Exception):
@@ -31,6 +48,30 @@ def cle() -> str:
     return config.get("OPENAI_API_KEY")
 
 
+def modele_valide(modele: str = "") -> str:
+    """Les anciens choix (gpt-image-2, abandonné par OpenAI) passent au modèle conseillé."""
+    return modele if modele in MODELES else MODELE_DEFAUT
+
+
+def _noter_cout(modele: str, qual: str, usd: float):
+    """Garde le vrai prix de la dernière photo pour chaque modèle et qualité (affiché dans Réglages)."""
+    from . import db
+    try:
+        d = json.loads(db.reglage("openai_couts") or "{}")
+    except ValueError:
+        d = {}
+    d[f"{modele}|{qual}"] = usd
+    db.set_reglage("openai_couts", json.dumps(d))
+
+
+def couts_mesures() -> dict:
+    from . import db
+    try:
+        return json.loads(db.reglage("openai_couts") or "{}")
+    except ValueError:
+        return {}
+
+
 def qualite() -> str:
     from . import db
     q = db.reglage("openai_qualite")
@@ -38,7 +79,9 @@ def qualite() -> str:
 
 
 def prix(modele: str = "") -> float:
-    return PRIX[qualite()]
+    """Coût de la dernière photo créée dans ce fil (réel si OpenAI l'a donné), sinon une estimation."""
+    reel = getattr(_local, "cout", None)
+    return reel if reel is not None else PRIX[qualite()]
 
 
 def _requete(url: str, corps=None, timeout=300) -> dict:
@@ -74,7 +117,7 @@ def tester(modele: str = "") -> str:
     """Vérifie la clé et le modèle sans créer de photo (gratuit)."""
     if not cle():
         raise ErreurChatGPT("Pas de clé OpenAI : colle-la puis enregistre.")
-    modele = modele or MODELE_DEFAUT
+    modele = modele_valide(modele)
     info = _requete(f"{API}/models/{modele}", timeout=30)
     return info.get("id") or modele
 
@@ -83,8 +126,9 @@ def generer_image(prompt: str, images: list, modele: str = "") -> bytes:
     """prompt + images [(octets, type)] -> octets de la photo créée (portrait, haute qualité)."""
     if not cle():
         raise ErreurChatGPT("Pas de clé OpenAI : ajoute-la dans Réglages.")
+    _local.cout = None
     corps = {
-        "model": modele or MODELE_DEFAUT,
+        "model": modele_valide(modele),
         "prompt": prompt[:32000],
         "images": [{"image_url": f"data:{t};base64,{base64.b64encode(o).decode()}"} for o, t in images[:16]],
         "size": "1024x1536",
@@ -95,5 +139,8 @@ def generer_image(prompt: str, images: list, modele: str = "") -> bytes:
     rep = _requete(f"{API}/images/edits", corps)
     for d in rep.get("data") or []:
         if d.get("b64_json"):
+            _local.cout = cout_reel(rep.get("usage"))
+            if _local.cout is not None:
+                _noter_cout(corps["model"], corps["quality"], _local.cout)
             return base64.b64decode(d["b64_json"])
     raise ErreurChatGPT("OpenAI n'a pas renvoyé de photo (contenu refusé). Fais la photo à la main.")

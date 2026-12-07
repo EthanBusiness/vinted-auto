@@ -79,7 +79,7 @@ REGLAGES_DEFAUT = {
     "photos_auto": "1",          # créer les photos avec l'API Gemini (si la clé Gemini est remplie)
     "gemini_modele": "gemini-3-pro-image",
     "photos_moteur": "gemini",   # « gemini » (Google) ou « openai » (ChatGPT)
-    "openai_modele": "gpt-image-2",
+    "openai_modele": "gpt-image-2.6-sunburst",
     "openai_qualite": "medium",  # low / medium / high (prix par photo très différent)
     "eur_par_usd": "0.92",
 }
