@@ -699,12 +699,20 @@ function pageReglages() {
       [["gemini", "Gemini (Google)"], ["openai", "ChatGPT (OpenAI)"]]
         .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.photos_moteur || "gemini") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
       '<div><label>Modèle ChatGPT pour les photos</label><select data-r="openai_modele">' +
-      [["gpt-image-2", "GPT Image 2 : très fidèle aux photos du produit"], ["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst : le plus récent, précis en retouche"]]
-        .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.openai_modele || "gpt-image-2") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
+      [["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst : le plus récent, conseillé par OpenAI (recommandé)"], ["gpt-image-2.6-flare", "GPT Image 2.6 Flare : le plus récent, plus rapide"], ["gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst : version précédente"]]
+        .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.openai_modele || "gpt-image-2.6-sunburst") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
       '<div><label>Qualité des photos ChatGPT</label><select data-r="openai_qualite">' +
-      [["low", "Basse : ≈ 0,01 $ la photo (brouillon, détails moins nets)"], ["medium", "Moyenne : ≈ 0,05 $ la photo (bon compromis)"], ["high", "Haute : ≈ 0,17 $ la photo (la plus fidèle et la plus nette)"]]
-        .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.openai_qualite || "medium") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select>" +
-      '<p class="aide">Prix OpenAI pour une photo verticale, plus quelques centimes pour les photos du produit envoyées. Une annonce = 2 photos.</p></div>' +
+      (function () {
+        var mesures = {}; try { mesures = JSON.parse(g.openai_couts || "{}"); } catch (e) { /* rien */ }
+        var mod = g.openai_modele || "gpt-image-2.6-sunburst";
+        function prixDe(q, estim) {
+          var v = mesures[mod + "|" + q];
+          return v != null ? "prix réel mesuré : " + v.toFixed(3).replace(".", ",") + " $ la photo" : "≈ " + estim + " $ la photo (estimation)";
+        }
+        return [["low", "Basse", "0,01", "brouillon, détails moins nets"], ["medium", "Moyenne", "0,05", "bon compromis"], ["high", "Haute", "0,17", "la plus fidèle et la plus nette"]]
+          .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.openai_qualite || "medium") ? " selected" : "") + ">" + m[1] + " : " + prixDe(m[0], m[2]) + " (" + m[3] + ")</option>"; }).join("");
+      })() + "</select>" +
+      '<p class="aide">OpenAI ne donne pas de prix fixe par photo pour ces modèles : le logiciel calcule le vrai prix de chaque photo (photos du produit envoyées comprises) et l\'affiche ici après la 1re photo. Une annonce = 2 photos.</p></div>' +
       '<div><label>Modèle Gemini pour les photos</label><select data-r="gemini_modele">' +
       [["gemini-3-pro-image", "Nano Banana Pro : meilleure fidélité au produit (≈ 0,13 $ la photo)"], ["gemini-nano-banana-2.1", "Nano Banana 2.1 : bonne qualité, moins cher (≈ 0,05 $ la photo)"]]
         .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.gemini_modele || "gemini-3-pro-image") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
