@@ -680,7 +680,7 @@ function pageReglages() {
       '<div class="carte"><h2>🔑 Tes clés</h2><p class="aide">Elles restent uniquement sur ce PC (fichier .env dans <code>' + esc(ETAT.etat.donnees) + "</code>), jamais sur GitHub.</p>" +
       cle("ANTHROPIC_API_KEY", 'Sur <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> › API Keys › Create Key. Commence par <code>sk-ant-</code>.', "anthropic") +
       cle("GEMINI_API_KEY", 'Pour que les photos se fassent toutes seules. Sur <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> › Create API key, puis active la facturation (les photos sont payantes, environ 0,13 $ chacune en Pro). Commence en général par <code>AIza</code>.', "gemini") +
-      cle("OPENAI_API_KEY", 'Si tu préfères que ce soit ChatGPT qui fasse les photos. Sur <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a> › Create new secret key, puis ajoute du crédit dans Billing (environ 0,20 $ la photo). Commence par <code>sk-</code>. Ce n\'est pas ton abonnement ChatGPT : c\'est un compte API séparé.', "openai") +
+      cle("OPENAI_API_KEY", 'Si tu préfères que ce soit ChatGPT qui fasse les photos. Sur <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a> › Create new secret key, puis ajoute du crédit dans Billing (de 0,01 à 0,17 $ la photo selon la qualité choisie plus bas). Commence par <code>sk-</code>. Ce n\'est pas ton abonnement ChatGPT : c\'est un compte API séparé.', "openai") +
       cle("SCALENCY_API_KEY", "Dans Scalency › Paramètres › Clé API. Commence par <code>scal_live_</code>.", "scalency") +
       cle("SUPABASE_URL", 'Sur <a href="https://supabase.com/dashboard" target="_blank">supabase.com</a> : ouvre ton projet › Project Settings › Data API › « Project URL » (ex : https://abcd.supabase.co).', "") +
       cle("SUPABASE_KEY", "Même endroit : Project Settings › API Keys › la clé <b>secret</b> (ou « service_role »). Elle sert à héberger les photos.", "supabase") +
@@ -699,8 +699,12 @@ function pageReglages() {
       [["gemini", "Gemini (Google)"], ["openai", "ChatGPT (OpenAI)"]]
         .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.photos_moteur || "gemini") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
       '<div><label>Modèle ChatGPT pour les photos</label><select data-r="openai_modele">' +
-      [["gpt-image-2", "GPT Image 2 : très fidèle aux photos du produit (≈ 0,20 $ la photo)"], ["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst : le plus récent, précis en retouche (prix proche)"]]
+      [["gpt-image-2", "GPT Image 2 : très fidèle aux photos du produit"], ["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst : le plus récent, précis en retouche"]]
         .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.openai_modele || "gpt-image-2") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
+      '<div><label>Qualité des photos ChatGPT</label><select data-r="openai_qualite">' +
+      [["low", "Basse : ≈ 0,01 $ la photo (brouillon, détails moins nets)"], ["medium", "Moyenne : ≈ 0,05 $ la photo (bon compromis)"], ["high", "Haute : ≈ 0,17 $ la photo (la plus fidèle et la plus nette)"]]
+        .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.openai_qualite || "medium") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select>" +
+      '<p class="aide">Prix OpenAI pour une photo verticale, plus quelques centimes pour les photos du produit envoyées. Une annonce = 2 photos.</p></div>' +
       '<div><label>Modèle Gemini pour les photos</label><select data-r="gemini_modele">' +
       [["gemini-3-pro-image", "Nano Banana Pro : meilleure fidélité au produit (≈ 0,13 $ la photo)"], ["gemini-nano-banana-2.1", "Nano Banana 2.1 : bonne qualité, moins cher (≈ 0,05 $ la photo)"]]
         .map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (g.gemini_modele || "gemini-3-pro-image") ? " selected" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></div>" +
