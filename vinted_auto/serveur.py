@@ -482,14 +482,40 @@ def r_annuler(h, id_):
     h.json(json_annonce(_annonce(id_), detail=True))
 
 
+def _supprimer_annonce(a):
+    db.ex("DELETE FROM annonces WHERE id = ?", (a["id"],))
+    if not db.q1("SELECT id FROM annonces WHERE produit_id = ?", (a["produit_id"],)):
+        db.ex("DELETE FROM produits WHERE id = ?", (a["produit_id"],))
+
+
 def r_supprimer(h, id_):
     a = _annonce(id_)
     if a["statut"] in ("envoi", "en_file"):
         raise Refus("Annule d'abord la publication en cours.")
-    db.ex("DELETE FROM annonces WHERE id = ?", (a["id"],))
-    if not db.q1("SELECT id FROM annonces WHERE produit_id = ?", (a["produit_id"],)):
-        db.ex("DELETE FROM produits WHERE id = ?", (a["produit_id"],))
+    _supprimer_annonce(a)
     h.json({"ok": True})
+
+
+def r_supprimer_plusieurs(h):
+    """Supprime de la liste les annonces cochées (rien n'est supprimé sur Vinted).
+    Celles en cours d'envoi ou en file Scalency sont gardées : il faut d'abord annuler la publication."""
+    ids = [int(i) for i in (h.corps_json().get("ids") or []) if str(i).isdigit()]
+    if not ids:
+        raise Refus("Coche d'abord les articles à supprimer.")
+    faits, gardes = 0, 0
+    for i in ids:
+        a = db.q1("SELECT * FROM annonces WHERE id = ?", (i,))
+        if not a:
+            continue
+        if a["statut"] in ("envoi", "en_file"):
+            gardes += 1
+            continue
+        _supprimer_annonce(a)
+        faits += 1
+    msg = f"{faits} article(s) supprimé(s) de la liste."
+    if gardes:
+        msg += f" {gardes} gardé(s) car en cours de publication : annule-les d'abord."
+    h.json({"ok": True, "supprimes": faits, "gardes": gardes, "message": msg})
 
 
 def r_suivi(h):
@@ -803,6 +829,7 @@ ROUTES = [
     ("POST", rf"/api/annonces/{N}/essai", r_essai, ADMIN),
     ("POST", rf"/api/annonces/{N}/annuler", r_annuler, ADMIN),
     ("POST", rf"/api/annonces/{N}/supprimer", r_supprimer, ADMIN),
+    ("POST", r"/api/annonces/supprimer", r_supprimer_plusieurs, ADMIN),
     ("POST", r"/api/publier", r_publier, ADMIN),
     ("POST", r"/api/suivi", r_suivi, ADMIN),
     ("POST", r"/api/importer", r_importer, ADMIN),
