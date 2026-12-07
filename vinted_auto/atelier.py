@@ -76,9 +76,13 @@ def lien_propre(lien: str) -> str:
         # sauf pour les liens courts sans « -g-…html » où l'identifiant est dans goods_id=…
         gid = goods_id_de(lien)
         propre = lien.split("#")[0].split("?")[0]
+        params = []
         if gid and gid not in propre:
-            propre += "?goods_id=" + gid
-        return propre
+            params.append("goods_id=" + gid)
+        sku = re.search(r"[?&]sku_id=(\d+)", lien)     # la déclinaison choisie (taille / couleur) : on la garde
+        if sku:
+            params.append("sku_id=" + sku.group(1))
+        return propre + ("?" + "&".join(params) if params else "")
     return lien.split("#")[0].split("?")[0] if "shein." in lien else lien
 
 
@@ -131,9 +135,76 @@ def nettoyer_fiche(d: dict) -> dict:
         "nb_photos_couleur": d.get("nb_photos_couleur") if isinstance(d.get("nb_photos_couleur"), int) else None,
         "description": s(d.get("description"), 3000),
     }
+    variantes, vus = [], set()
+    for v in (d.get("variantes") or [])[:60]:
+        if isinstance(v, dict) and str(v.get("nom") or "").strip() and str(v.get("nom")).strip() not in vus:
+            nom = s(v.get("nom"), 60).strip()
+            vus.add(nom)
+            stock = str(v.get("stock") if v.get("stock") is not None else "").strip()
+            variantes.append({"nom": nom, "prix": lire_prix(v.get("prix")),
+                              "stock": int(stock) if stock.isdigit() else None, "id": s(v.get("id"), 40)})
+    fiche["variantes"] = variantes
+    choisie = s(d.get("variante_choisie"), 60).strip()
+    fiche["variante_choisie"] = choisie if choisie in vus else ""
     if not fiche["titre"] or not fiche["images"]:
         raise ValueError("La fiche produit est incomplète (pas de nom ou pas de photo). Ouvre bien une page produit Shein ou Temu.")
     return fiche
+
+
+# ---------------------------------------------------------------- Variantes (taille / couleur / modèle et leur prix)
+
+def _norm(t) -> str:
+    return re.sub(r"\s+", " ", str(t or "")).strip().casefold()
+
+
+def variante_de(fiche: dict, demande: str = ""):
+    """La variante achetée : celle choisie (lien, site ou extension), sinon celle qui correspond à la taille demandée."""
+    vs = fiche.get("variantes") or []
+    if not vs:
+        return None
+    for nom in (fiche.get("variante_choisie"), demande, fiche.get("taille_choisie")):
+        n = _norm(nom)
+        if not n:
+            continue
+        exact = [v for v in vs if _norm(v["nom"]) == n]
+        if exact:
+            return exact[0]
+        # « L » demandé et variantes « Argent L », « Or L » : on ne choisit que si elles ont toutes le même prix
+        mots = [v for v in vs if n in _norm(v["nom"]).replace("/", " ").split()]
+        if mots and len({v["prix"] for v in mots}) == 1:
+            return mots[0]
+    return vs[0] if len(vs) == 1 else None
+
+
+def taille_de_variante(fiche: dict, demande: str) -> str:
+    """Chez Shein la variante est souvent la taille elle-même (« Argent L ») : on la met comme taille."""
+    v = variante_de(fiche, demande)
+    if v:
+        tailles = {_norm(t.get("taille")): t.get("taille") for t in fiche.get("tailles") or []}
+        if _norm(v["nom"]) in tailles:
+            return tailles[_norm(v["nom"])]
+    return demande
+
+
+def prix_achat(fiche: dict, demande: str = "") -> float:
+    v = variante_de(fiche, demande)
+    return v["prix"] if v and v.get("prix") else float(fiche.get("prix") or 0)
+
+
+def variante_a_choisir(fiche: dict, demande: str = "") -> str:
+    """Message si le produit a plusieurs prix selon la variante et qu'on ne sait pas laquelle tu as prise."""
+    vs = fiche.get("variantes") or []
+    prix = sorted({v["prix"] for v in vs if v.get("prix")})
+    if len(prix) < 2 or variante_de(fiche, demande):
+        return ""
+    f = lambda x: f"{x:.2f}".replace(".", ",")
+    return (f"Choisis la variante achetée (taille / couleur) : ce produit a plusieurs prix, de {f(prix[0])} à {f(prix[-1])} €. "
+            "Le lien ne dit pas laquelle tu avais sélectionnée.")
+
+
+def demande_du_produit(p: dict) -> str:
+    fiche = json.loads(p.get("donnees") or "{}")
+    return p.get("taille_demandee") or fiche.get("taille_choisie") or ""
 
 
 def recevoir_fiche(produit_id: int, donnees: dict):
@@ -205,7 +276,9 @@ def generer(produit_id: int, annonce_ids=None):
                 cats = scalency.chemins_categories(univers)
             except scalency.ErreurScalency:
                 cats = []
-            res, usd = ia.analyser(fiche, len(annonces), cats, famille, photos_pour_ia(fiche))
+            vendue = variante_de(fiche, demande_du_produit(p))
+            fiche_ia = dict(fiche, variante_vendue=vendue["nom"]) if vendue and len(fiche.get("variantes") or []) > 1 else fiche
+            res, usd = ia.analyser(fiche_ia, len(annonces), cats, famille, photos_pour_ia(fiche))
         except (ia.ErreurIA, Exception) as e:
             if not isinstance(e, ia.ErreurIA):
                 log_erreur("analyse", e)
@@ -240,19 +313,21 @@ def generer(produit_id: int, annonce_ids=None):
                 details = {}
         regl = db.reglages()
         textes = res.get("annonces") or []
-        taille = p["taille_demandee"] or fiche.get("taille_choisie") or ""
+        demande = p["taille_demandee"] or fiche.get("taille_choisie") or ""
+        taille = taille_de_variante(fiche, demande)
         if not taille and len(fiche.get("tailles", [])) == 1:
             taille = fiche["tailles"][0]["taille"]
+        a_choisir = variante_a_choisir(fiche, demande)
         for n, a in enumerate(annonces):
             t = textes[n % len(textes)] if textes else {"titre": res.get("type_article", "Article"), "description": ""}
             champs = dict(
                 titre_base=t["titre"].strip()[:90], corps=t["description"].strip(),
-                prix=prix_vente(fiche.get("prix", 0), regl),
+                prix=prix_vente(prix_achat(fiche, demande), regl),
                 catalog_id=cat_id, catalogue=analyse["catalogue"],
                 color_ids=couleurs_ids(res.get("couleurs")),
                 material_ids=matieres_ids(res.get("matieres"), details),
                 status_id=int(regl.get("etat_id") or 2), package_size_id=int(regl.get("colis_id") or 1),
-                cout=round(usd / len(annonces), 6), erreur="",
+                cout=round(usd / len(annonces), 6), erreur=a_choisir,
             )
             db.maj("annonces", a["id"], **champs)
             appliquer_taille(a["id"], taille, details)
@@ -260,7 +335,8 @@ def generer(produit_id: int, annonce_ids=None):
             refaire_prompts(a["id"])
             statut = "prete" if (a.get("photo_face") and a.get("photo_dos")) else "a_photographier"
             db.maj("annonces", a["id"], statut=statut)
-            if statut == "a_photographier" and photos_auto_actives():
+            # Variante inconnue : pas de photos auto (elles pourraient montrer la mauvaise couleur / le mauvais modèle)
+            if statut == "a_photographier" and photos_auto_actives() and not a_choisir:
                 PHOTOS_EN_COURS.add(a["id"])      # affiché tout de suite « photos en cours » dans le site
                 lancer(creer_photos_auto, a["id"])
 
@@ -402,6 +478,11 @@ def refaire_prompts(annonce_id: int):
     analyse = json.loads(p["analyse"] or "{}")
     fiche = json.loads(p["donnees"] or "{}")
     face, dos = construire_prompts(analyse, fiche, c, annonce_id)
+    v = variante_de(fiche, demande_du_produit(p))
+    if v and len(fiche.get("variantes") or []) > 1:
+        ligne = (f"\n\nVARIANTE VENDUE : « {v['nom']} ». Si les photos du site montrent plusieurs couleurs, tailles ou modèles, "
+                 "montre EXACTEMENT cette variante-là (sa couleur, sa taille, son nombre de pièces), aucune autre.")
+        face, dos = face + ligne, dos + ligne
     db.maj("annonces", annonce_id, prompt_face=face, prompt_dos=dos)
 
 
@@ -1026,7 +1107,43 @@ def verifier(a: dict) -> list:
         pb.append("prix manquant")
     if not (a["photo_face"] and a["photo_dos"]):
         pb.append("photos manquantes")
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
+    if p and variante_a_choisir(json.loads(p["donnees"] or "{}"), demande_du_produit(p)):
+        pb.append("variante achetée à choisir (le prix dépend de la taille / couleur)")
     return pb
+
+
+def choisir_variante(produit_id: int, nom: str) -> list:
+    """Tu indiques la variante achetée : prix, taille, texte et consignes photo de toutes les annonces pas encore envoyées."""
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+    fiche = json.loads(p["donnees"] or "{}")
+    noms = {v["nom"]: v for v in fiche.get("variantes") or []}
+    if nom not in noms:
+        raise ValueError("Variante inconnue : relis la fiche produit.")
+    fiche["variante_choisie"] = nom
+    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:60])
+    regl = db.reglages()
+    taille = taille_de_variante(fiche, nom)
+    faites = []
+    for a in db.q("SELECT * FROM annonces WHERE produit_id = ? AND statut NOT IN ('envoi', 'en_file', 'publiee', 'lecture', 'generation')",
+                  (produit_id,)):
+        champs = {"erreur": "" if a["erreur"].startswith("Choisis la variante") else a["erreur"]}
+        if noms[nom].get("prix"):
+            champs["prix"] = prix_vente(noms[nom]["prix"], regl)
+        db.maj("annonces", a["id"], **champs)
+        if a["titre_base"]:
+            if any(_norm(t.get("taille")) == _norm(taille) for t in fiche.get("tailles") or []):
+                appliquer_taille(a["id"], taille)
+            refaire_prompts(a["id"])
+        a = db.q1("SELECT * FROM annonces WHERE id = ?", (a["id"],))
+        if a["statut"] == "echec" and not verifier(a):
+            db.maj("annonces", a["id"], statut="prete", erreur="")
+        if a["statut"] == "a_photographier" and not (a["photo_face"] or a["photo_dos"]) and photos_auto_actives() \
+                and a["id"] not in PHOTOS_EN_COURS:
+            PHOTOS_EN_COURS.add(a["id"])
+            lancer(creer_photos_auto, a["id"])
+        faites.append(a["id"])
+    return faites
 
 
 def doublon(a: dict, p: dict, cache: dict):

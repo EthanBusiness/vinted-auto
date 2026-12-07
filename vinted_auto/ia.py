@@ -205,7 +205,7 @@ def _schema_analyse():
 
 def resume_fiche(d: dict) -> dict:
     """Ne garde que ce qui sert à l'IA (moins de jetons = moins cher)."""
-    return {
+    r = {
         "nom": d.get("titre"),
         "couleur_shein": d.get("couleur"),
         "categorie_shein": d.get("categorie"),
@@ -213,6 +213,10 @@ def resume_fiche(d: dict) -> dict:
         "description_shein": (d.get("description") or "")[:1500],
         "tailles": [t.get("taille") for t in d.get("tailles", [])][:20],
     }
+    if d.get("variante_vendue"):
+        # La déclinaison réellement achetée (taille / couleur / modèle) : le texte doit décrire CELLE-CI
+        r["variante_vendue"] = d["variante_vendue"]
+    return r
 
 
 def analyser(fiche: dict, nb_annonces: int, categories: list, famille: str = "vetement", photos=None):

@@ -58,7 +58,10 @@ def json_annonce(a: dict, detail=False) -> dict:
             "attributs": json.loads(a.get("attributs") or "{}"), "attributs_libelles": libelles_attributs(a),
             "package_size_id": a["package_size_id"], "prompt_face": a["prompt_face"], "prompt_dos": a["prompt_dos"],
             "essai": a["essai"], "cout_eur": round((a["cout"] or 0) * float(db.reglage("eur_par_usd") or 0.92), 4),
-            "fiche": {k: fiche.get(k) for k in ("titre", "couleur", "prix", "prix_texte", "images", "tailles", "attributs", "categorie", "lien")},
+            "fiche": {k: fiche.get(k) for k in ("titre", "couleur", "prix", "prix_texte", "images", "tailles", "attributs", "categorie", "lien", "variantes")},
+            "variante": (atelier.variante_de(fiche, atelier.demande_du_produit(p)) or {}).get("nom", "") if p else "",
+            "variante_a_choisir": atelier.variante_a_choisir(fiche, atelier.demande_du_produit(p)) if p else "",
+            "prix_achat": atelier.prix_achat(fiche, atelier.demande_du_produit(p)) if p else 0,
             "description_visuelle": analyse.get("description_visuelle", ""),
             "famille": analyse.get("famille") or "vetement",
             "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
@@ -357,7 +360,12 @@ def r_annonce_modifier(h, id_):
         champs["color_ids"] = [int(x) for x in d["color_ids"]][:2]
     if champs:
         db.maj("annonces", a["id"], **champs)
-    if "taille" in d:
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
+    noms_variantes = [v["nom"] for v in json.loads(p["donnees"] or "{}").get("variantes") or []]
+    if "taille" in d and str(d["taille"]) in noms_variantes:
+        # Chez Shein la taille choisie EST la variante (« Argent L ») : son prix d'achat change aussi
+        atelier.choisir_variante(a["produit_id"], str(d["taille"]))
+    elif "taille" in d:
         atelier.appliquer_taille(a["id"], str(d["taille"]))
     elif "catalog_id" in champs:
         atelier.appliquer_taille(a["id"], a["taille"])
@@ -449,6 +457,18 @@ def r_photos_auto(h, id_):
 
 def r_refaire(h, id_):
     atelier.refaire_photos(int(id_))
+    h.json(json_annonce(_annonce(id_), detail=True))
+
+
+def r_variante(h, id_):
+    a = _annonce(id_)
+    if a["statut"] in ("envoi", "en_file", "publiee"):
+        raise Refus("Cette annonce est déjà envoyée : on ne peut plus changer la variante.")
+    nom = str(h.corps_json().get("nom") or "").strip()
+    try:
+        atelier.choisir_variante(a["produit_id"], nom)
+    except ValueError as e:
+        raise Refus(str(e))
     h.json(json_annonce(_annonce(id_), detail=True))
 
 
@@ -826,6 +846,7 @@ ROUTES = [
     ("POST", rf"/api/annonces/{N}/images/ouvrir", r_images_ouvrir, TOUS),
     ("POST", rf"/api/annonces/{N}/refaire", r_refaire, TOUS),
     ("POST", rf"/api/annonces/{N}/regenerer", r_regenerer, ADMIN),
+    ("POST", rf"/api/annonces/{N}/variante", r_variante, TOUS),
     ("POST", rf"/api/annonces/{N}/essai", r_essai, ADMIN),
     ("POST", rf"/api/annonces/{N}/annuler", r_annuler, ADMIN),
     ("POST", rf"/api/annonces/{N}/supprimer", r_supprimer, ADMIN),
