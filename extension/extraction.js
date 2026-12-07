@@ -73,6 +73,20 @@ function extraireFicheShein() {
     // Taille sélectionnée sur la page (si tu en as choisi une)
     var choisie = texte(document.querySelector(".product-intro__size-radio_active, [class*='size-radio_active'], [class*='size-radio--active']"));
 
+    // Toutes les variantes (taille / modèle) avec LEUR prix : Shein ne met pas la taille choisie dans le lien,
+    // donc le logiciel doit connaître le prix de chaque variante pour prendre la bonne.
+    var variantes = [];
+    try {
+      var skus = (((m.saleAttr || {}).multiLevelSaleAttribute || {}).sku_list) || [];
+      skus.forEach(function (k) {
+        var noms = (k.sku_sale_attr || []).map(function (x) { return x.attr_value_name || x.attr_value_name_en || ""; }).filter(Boolean);
+        var pr = ((k.priceInfo || {}).salePrice || k.price || {});
+        variantes.push({ nom: noms.join(" / "), prix: pr.amount || pr.amountWithSymbol || "", stock: k.stock, id: String(k.sku_code || "") });
+      });
+    } catch (e) { /* rien */ }
+    var nomsVariantes = variantes.map(function (v) { return v.nom; });
+    var varianteChoisie = nomsVariantes.indexOf(choisie) >= 0 ? choisie : "";
+
     // Prix affiché pour TON compte
     var prix = texte(document.querySelector(".productPrice__main, [class*='productPrice__main'], .product-intro__head-mainprice, [class*='from-price']"));
     if (!prix) {
@@ -103,6 +117,8 @@ function extraireFicheShein() {
       tailles: tailles.slice(0, 30),
       nb_photos_couleur: couleurImgs.length,
       taille_choisie: choisie,
+      variantes: variantes.slice(0, 60),
+      variante_choisie: varianteChoisie,
       description: String(desc.goods_desc || "").replace(/<[^>]+>/g, " ").slice(0, 3000)
     };
   } catch (e) {
@@ -149,7 +165,7 @@ function extraireFicheTemu() {
 
     // 1. Données de la page (window.rawData chez Temu) : parcours prudent, limité en profondeur
     var brut = window.rawData || window.__INITIAL_STATE__ || window.__NEXT_DATA__ || null;
-    var titres = [], images = [], prix = [], specs = [], proprietes = [], categories = [], descriptions = [];
+    var titres = [], images = [], prix = [], specs = [], proprietes = [], categories = [], descriptions = [], skusTemu = [];
     var nb = 0;
     var parcourir = function (o, cle, prof) {
       if (!o || prof > 9 || nb > 60000) return;
@@ -176,6 +192,17 @@ function extraireFicheTemu() {
         var k = o.specKey || o.spec_key || o.parentName || o.specName;
         var v = o.specValue || o.spec_value || o.childName || o.specValueName;
         if (typeof k === "string" && typeof v === "string") specs.push([k, v]);
+        // Déclinaison vendue (SKU) : { skuId, specs: [{specKey, specValue}], …PriceStr }
+        var skuId = o.skuId || o.sku_id;
+        var lesSpecs = o.specs || o.specList || o.spec_list;
+        if (skuId && Array.isArray(lesSpecs)) {
+          var nomSku = lesSpecs.map(function (s) { return s && (s.specValue || s.spec_value || s.specValueName) || ""; }).filter(Boolean).join(" / ");
+          var prixSku = "";
+          for (var pc in o) {
+            if (!prixSku && /price.*(str|text)$/i.test(pc) && !/normal|line|origin|market|retail/i.test(pc) && typeof o[pc] === "string" && /\d/.test(o[pc])) prixSku = o[pc];
+          }
+          if (nomSku) skusTemu.push({ nom: nomSku, prix: prixSku, stock: o.stockQuantity || o.stock || null, id: String(skuId) });
+        }
         // Caractéristiques : { key: "Matière", values: ["Polyester"] } ou { key, value }
         var pk = o.key || o.propName || o.attrName;
         var pv = o.values || o.value || o.propValue || o.attrValue;
@@ -251,6 +278,21 @@ function extraireFicheTemu() {
     var tailleChoisie = choisies.filter(function (t) { return tailles.indexOf(t) >= 0; })[0] || "";
     var couleur = choisies.filter(function (t) { return couleurs.indexOf(t) >= 0; })[0] || (couleurs.length === 1 ? couleurs[0] : "");
 
+    // Variantes et celle du lien (Temu met souvent « sku_id=… » dans le lien de la déclinaison choisie)
+    var vuSku = {}, variantes = [];
+    skusTemu.forEach(function (s) { if (!vuSku[s.id]) { vuSku[s.id] = 1; variantes.push(s); } });
+    var skuLien = (/[?&]sku_id=(\d+)/.exec(url) || [])[1] || "";
+    var varianteChoisie = "";
+    variantes.forEach(function (s) { if (skuLien && s.id === skuLien) varianteChoisie = s.nom; });
+    if (!varianteChoisie && (tailleChoisie || couleur)) {
+      var cand = variantes.filter(function (s) {
+        return (!tailleChoisie || s.nom.split(" / ").indexOf(tailleChoisie) >= 0) && (!couleur || couleurs.length < 2 || s.nom.split(" / ").indexOf(couleur) >= 0);
+      });
+      if (cand.length === 1) varianteChoisie = cand[0].nom;
+    }
+    var prixChoisi = "";
+    variantes.forEach(function (s) { if (s.nom === varianteChoisie && s.prix) prixChoisi = s.prix; });
+
     return {
       pret: true,
       source: "temu",
@@ -260,7 +302,9 @@ function extraireFicheTemu() {
       titre: titre,
       couleur: couleur,
       categorie: uniques(categories).slice(-1)[0] || "",
-      prix: prix.filter(function (p) { return /\d/.test(p); })[0] || "",
+      prix: prixChoisi || prix.filter(function (p) { return /\d/.test(p); })[0] || "",
+      variantes: variantes.slice(0, 60),
+      variante_choisie: varianteChoisie,
       images: images,
       attributs: uniques(proprietes).slice(0, 60),
       tailles: tailles.slice(0, 30).map(function (t) { return { taille: t, mesures: {} }; }),
