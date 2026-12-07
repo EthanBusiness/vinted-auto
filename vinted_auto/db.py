@@ -80,6 +80,7 @@ REGLAGES_DEFAUT = {
     "gemini_modele": "gemini-3-pro-image",
     "photos_moteur": "gemini",   # « gemini » (Google) ou « openai » (ChatGPT)
     "openai_modele": "gpt-image-2",
+    "openai_qualite": "medium",  # low / medium / high (prix par photo très différent)
     "eur_par_usd": "0.92",
 }
 

@@ -11,12 +11,16 @@ from . import config
 API = os.environ.get("VINTED_AUTO_OPENAI_URL", "https://api.openai.com/v1")
 
 MODELES = {
-    "gpt-image-2": "GPT Image 2 : très fidèle aux photos du produit (≈ 0,20 $ la photo)",
-    "gpt-image-2.6-sunburst": "GPT Image 2.6 Sunburst : le plus récent, précis en retouche (prix proche)",
+    "gpt-image-2": "GPT Image 2 : très fidèle aux photos du produit",
+    "gpt-image-2.6-sunburst": "GPT Image 2.6 Sunburst : le plus récent, précis en retouche",
 }
 MODELE_DEFAUT = "gpt-image-2"
-# Coût estimé d'une photo en dollars (photo créée en haute qualité + images jointes), pour le compteur du site
-PRIX = {"gpt-image-2": 0.20, "gpt-image-2.6-sunburst": 0.20}
+# Qualité choisie dans Réglages. Prix OpenAI d'une photo portrait (1024x1536) avec GPT Image 2 :
+# basse 0,005 $, moyenne 0,041 $, haute 0,165 $ ; + quelques centimes pour les photos du produit envoyées.
+QUALITES = ("low", "medium", "high")
+QUALITE_DEFAUT = "medium"
+# Coût estimé d'une photo en dollars (photo créée + images jointes), pour le compteur de dépenses du site
+PRIX = {"low": 0.03, "medium": 0.07, "high": 0.20}
 
 
 class ErreurChatGPT(Exception):
@@ -27,8 +31,14 @@ def cle() -> str:
     return config.get("OPENAI_API_KEY")
 
 
-def prix(modele: str) -> float:
-    return PRIX.get(modele, 0.20)
+def qualite() -> str:
+    from . import db
+    q = db.reglage("openai_qualite")
+    return q if q in QUALITES else QUALITE_DEFAUT
+
+
+def prix(modele: str = "") -> float:
+    return PRIX[qualite()]
 
 
 def _requete(url: str, corps=None, timeout=300) -> dict:
@@ -78,7 +88,7 @@ def generer_image(prompt: str, images: list, modele: str = "") -> bytes:
         "prompt": prompt[:32000],
         "images": [{"image_url": f"data:{t};base64,{base64.b64encode(o).decode()}"} for o, t in images[:16]],
         "size": "1024x1536",
-        "quality": "high",
+        "quality": qualite(),
         "output_format": "jpeg",
         "n": 1,
     }
