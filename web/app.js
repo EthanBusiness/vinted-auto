@@ -203,7 +203,8 @@ function pageArticles() {
     '<div class="compteurs" id="compteurs"></div>' +
     '<div class="filtres">' + groupes.map(function (g) { return '<button class="puce ' + (FILTRES.statut === g[0] ? "actif" : "") + '" data-s="' + g[0] + '">' + g[1] + "</button>"; }).join("") +
     '<select id="fc" style="width:auto"><option value="">Tous les comptes</option></select></div>' +
-    '<div class="ligne" style="margin-bottom:10px"><button id="toutes">Cocher les prêtes</button><button class="principal" id="pub">🚀 Publier la sélection</button><span class="aide" id="sel"></span></div>' +
+    '<div class="ligne" style="margin-bottom:10px"><button id="toutCocher">Tout cocher</button><button id="toutes">Cocher les prêtes</button><button class="principal" id="pub">🚀 Publier la sélection</button>' +
+    '<button class="danger" id="supprSel">🗑️ Supprimer la sélection</button><button class="danger" id="supprTout">🗑️ Tout supprimer</button><span class="aide" id="sel"></span></div>' +
     '<div class="liste" id="liste"><p class="vide">Chargement…</p></div>';
   $$(".puce").forEach(function (b) { b.onclick = function () { FILTRES.statut = b.dataset.s; pageArticles(); }; });
   chargerComptes().then(function () {
@@ -234,6 +235,25 @@ function pageArticles() {
     }).catch(function (e) { if ($("#liste")) $("#liste").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
   }
   $("#toutes").onclick = function () { (ETAT.derniere || []).forEach(function (a) { if (a.statut === "prete") coches[a.id] = 1; }); $$(".coche").forEach(function (c) { c.checked = !!coches[c.dataset.id]; }); majSel(); };
+  $("#toutCocher").onclick = function () {
+    var liste = ETAT.derniere || [];
+    var tous = liste.length && liste.every(function (a) { return coches[a.id]; });
+    liste.forEach(function (a) { if (tous) delete coches[a.id]; else coches[a.id] = 1; });
+    $$(".coche").forEach(function (c) { c.checked = !!coches[c.dataset.id]; }); majSel();
+    this.textContent = tous ? "Tout cocher" : "Tout décocher";
+  };
+  function supprimer(ids, quoi) {
+    if (!ids.length) return toast("Coche d'abord les articles à supprimer.");
+    if (!confirm("Supprimer " + quoi + " (" + ids.length + " article" + (ids.length > 1 ? "s" : "") + ") de la liste ?\n\n" +
+      "Ça ne supprime rien sur Vinted. Les annonces en cours de publication sont gardées.\nOn ne peut pas annuler.")) return;
+    api("POST", "/api/annonces/supprimer", { ids: ids }).then(function (r) { toast(r.message, 6000); coches = {}; majSel(); rafraichirEtat().then(charger); })
+      .catch(function (e) { toast(e.message, 6000); });
+  }
+  $("#supprSel").onclick = function () { supprimer(Object.keys(coches).map(Number), "la sélection"); };
+  $("#supprTout").onclick = function () {
+    var ids = (ETAT.derniere || []).map(function (a) { return a.id; });
+    supprimer(ids, FILTRES.statut || FILTRES.compte ? "tous les articles affichés avec ce filtre" : "TOUS les articles");
+  };
   $("#pub").onclick = function () {
     var ids = Object.keys(coches).map(Number);
     if (!ids.length) return toast("Coche d'abord les annonces à publier.");
