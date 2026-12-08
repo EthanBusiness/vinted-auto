@@ -177,3 +177,16 @@ def lire_demandes(ids):
 
 def annuler(job_id):
     return appel("POST", f"/jobs/{int(job_id)}/cancel")
+
+
+def supprimer_item(vinted_id):
+    """Met en file la suppression de l'annonce sur Vinted (Scalency Plugin la fait en respectant les pauses du compte)."""
+    return appel("DELETE", f"/items/{urllib.parse.quote(str(vinted_id))}")
+
+
+def changer_prix(vinted_id, prix, compte_id=""):
+    """Change le prix d'une annonce en ligne SANS la republier (file de Scalency Plugin)."""
+    corps = {"price": round(float(prix), 2), "allow_big_drop": True}
+    if compte_id:
+        corps["account_id"] = compte_id
+    return appel("PATCH", f"/items/{urllib.parse.quote(str(vinted_id))}", corps)

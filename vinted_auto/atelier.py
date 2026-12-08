@@ -1261,6 +1261,34 @@ def annuler(annonce_id: int):
     db.maj("annonces", annonce_id, statut="annulee", job_statut="cancelled", job_info="Annulée")
 
 
+def retirer_de_vinted(annonce_id: int) -> str:
+    """Supprime l'annonce publiée sur Vinted (demande mise en file chez Scalency)."""
+    a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
+    if a["statut"] != "publiee":
+        raise ValueError("Cette annonce n'est pas en ligne sur Vinted.")
+    if not a["vinted_id"]:
+        raise ValueError("Numéro de l'annonce Vinted inconnu : supprime-la directement dans Scalency ou sur Vinted.")
+    r = scalency.supprimer_item(a["vinted_id"])
+    if r.get("status") == "already_deleted":
+        info = "Annonce déjà supprimée sur Vinted."
+    else:
+        info = "Suppression sur Vinted demandée : Scalency la fait dans quelques minutes."
+    db.maj("annonces", annonce_id, statut="annulee", job_statut="deleted", job_info=info, essai="")
+    return info
+
+
+def changer_prix_vinted(annonce_id: int, prix: float) -> str:
+    a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
+    if a["statut"] != "publiee" or not a["vinted_id"]:
+        raise ValueError("Cette annonce n'est pas en ligne sur Vinted.")
+    if not 1 <= prix <= 5000:
+        raise ValueError("Le prix doit être entre 1 et 5000 €.")
+    scalency.changer_prix(a["vinted_id"], prix, a["compte_id"])
+    info = f"Nouveau prix {prix:.2f} € envoyé à Vinted (sans republier) : Scalency le change dans quelques minutes.".replace(".", ",", 1)
+    db.maj("annonces", annonce_id, prix=round(prix, 2), job_info=info)
+    return info
+
+
 # ---------------------------------------------------------------- 6. Suivi des demandes Scalency
 
 EN_COURS = {"queued", "waiting", "planned", "sent", "running", "retry", "maybe", "verify"}

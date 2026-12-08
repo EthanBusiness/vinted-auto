@@ -344,9 +344,20 @@ def r_annonce(h, id_):
 
 def r_annonce_modifier(h, id_):
     a = _annonce(id_)
-    if a["statut"] in ("envoi", "en_file", "publiee"):
-        raise Refus("Cette annonce est déjà envoyée : on ne peut plus la modifier ici.")
     d = h.corps_json()
+    if a["statut"] == "publiee" and d.get("prix") not in (None, ""):
+        # Annonce en ligne : seul le prix se change, directement sur Vinted (sans republier)
+        try:
+            atelier.changer_prix_vinted(a["id"], float(str(d["prix"]).replace(",", ".")))
+        except ValueError as e:
+            raise Refus(str(e))
+        except scalency.ErreurScalency as e:
+            raise Refus(f"Scalency a refusé le changement de prix : {e}")
+        return h.json(json_annonce(_annonce(id_), detail=True))
+    if a["statut"] == "en_file":
+        raise Refus("Cette annonce attend dans la file de Scalency : clique d'abord sur « Retirer de la file d'attente », modifie-la, puis republie-la.")
+    if a["statut"] in ("envoi", "publiee"):
+        raise Refus("Cette annonce est déjà envoyée : on ne peut plus la modifier ici (sauf son prix).")
     champs = {}
     if "catalog_id" in d and d["catalog_id"]:
         cid = int(d["catalog_id"])
@@ -498,8 +509,27 @@ def r_publier(h):
 
 
 def r_annuler(h, id_):
-    atelier.annuler(int(id_))
+    a = _annonce(id_)
+    if a["statut"] == "envoi":
+        raise Refus("L'annonce est en train d'être envoyée à Scalency : attends une minute qu'elle soit « en file », puis retire-la.")
+    if a["statut"] != "en_file":
+        raise Refus("Cette annonce n'est pas dans la file d'attente.")
+    try:
+        atelier.annuler(int(id_))
+    except scalency.ErreurScalency as e:
+        raise Refus(f"Scalency n'a pas pu la retirer de la file (elle est peut-être déjà en train de partir) : {e}")
     h.json(json_annonce(_annonce(id_), detail=True))
+
+
+def r_retirer_vinted(h, id_):
+    _annonce(id_)
+    try:
+        info = atelier.retirer_de_vinted(int(id_))
+    except ValueError as e:
+        raise Refus(str(e))
+    except scalency.ErreurScalency as e:
+        raise Refus(f"Scalency a refusé la suppression : {e}")
+    h.json(dict(json_annonce(_annonce(id_), detail=True), message=info))
 
 
 def _supprimer_annonce(a):
@@ -592,7 +622,7 @@ def r_categories(h):
     q = (h.params.get("q") or "").lower()
     res = [{"id": i, "chemin": c} for i, c in scalency.chemins_categories(None) if not q or q in c.lower()]
     res.sort(key=lambda x: (not x["chemin"].startswith("Femmes"), x["chemin"]))   # Femmes d'abord, comme avant
-    h.json({"categories": res[:80]})
+    h.json({"categories": res if h.params.get("tout") else res[:80]})
 
 
 def r_categorie(h, id_):
@@ -849,6 +879,7 @@ ROUTES = [
     ("POST", rf"/api/annonces/{N}/variante", r_variante, TOUS),
     ("POST", rf"/api/annonces/{N}/essai", r_essai, ADMIN),
     ("POST", rf"/api/annonces/{N}/annuler", r_annuler, ADMIN),
+    ("POST", rf"/api/annonces/{N}/retirer-vinted", r_retirer_vinted, ADMIN),
     ("POST", rf"/api/annonces/{N}/supprimer", r_supprimer, ADMIN),
     ("POST", r"/api/annonces/supprimer", r_supprimer_plusieurs, ADMIN),
     ("POST", r"/api/publier", r_publier, ADMIN),
