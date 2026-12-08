@@ -371,7 +371,7 @@ function pageArticle(h) {
     var html = '<div class="ligne"><h1 class="etire">' + esc(a.titre) + "</h1>" + badge(a.statut) + "</div>" +
       '<p class="aide">Compte : <b>' + esc(a.compte) + "</b>" + (a.lien ? ' · <a href="' + esc(a.lien) + '" target="_blank" rel="noopener">Fiche produit</a>' : "") + (a.variante && a.prix_achat ? " · prix d'achat : " + esc(euros(a.prix_achat)) + " (" + esc(a.variante) + ")" : (f.prix ? " · prix d'achat : " + esc(f.prix_texte || euros(f.prix)) : "")) + (a.cout_eur ? " · coût IA : " + eurosPrecis(a.cout_eur) : "") + "</p>" +
       (a.erreur ? '<div class="carte erreur">' + esc(a.erreur) + (a.statut === "echec" && a.lecture_erreur ? ' <button id="relire">🔄 Relire la fiche</button>' : "") + "</div>" : "") +
-      (a.job_info && (a.statut === "en_file" || a.statut === "publiee") ? '<div class="carte">Scalency : ' + esc(a.job_info) + (a.vinted_id ? " · annonce Vinted n°" + esc(a.vinted_id) : "") + "</div>" : "") +
+      (a.job_info && (a.statut === "en_file" || a.statut === "publiee" || a.statut === "annulee") ? '<div class="carte">Scalency : ' + esc(a.job_info) + (a.vinted_id ? " · annonce Vinted n°" + esc(a.vinted_id) : "") + "</div>" : "") +
       (enCours ? '<div class="carte">⏳ ' + esc(ETAPES[a.statut]) + ' Cette page se met à jour toute seule.' + (a.statut === "lecture" && !extensionPresente() ? ' <span class="erreur">L\'extension n\'est pas installée : <a href="#extension">l\'installer</a>.</span>' : "") + "</div>" : "");
     if (!enCours && f.titre) {
       html += '<div class="grille2"><div>' +
@@ -381,9 +381,14 @@ function pageArticle(h) {
         ((f.variantes || []).length > 1 ? '<label>Variante achetée (taille / couleur / modèle)</label><select id="variante"' + (envoyee ? " disabled" : "") + '><option value="">— à choisir —</option>' +
           f.variantes.map(function (v) { return '<option value="' + esc(v.nom) + '"' + (v.nom === a.variante ? " selected" : "") + ">" + esc(v.nom) + (v.prix ? " — " + esc(euros(v.prix)) : "") + (v.stock === 0 ? " (épuisé)" : "") + "</option>"; }).join("") + "</select>" +
           (a.variante_a_choisir && !envoyee ? '<p class="erreur">⚠️ ' + esc(a.variante_a_choisir) + "</p>" : '<p class="aide">Le prix de vente est calculé sur le prix de cette variante' + (a.prix_achat ? " (" + esc(euros(a.prix_achat)) + ")" : "") + ".</p>") : "") +
-        '<div class="grille2"><div><label>Prix (€)</label><input id="prix" type="number" step="0.01" min="1" value="' + esc(a.prix) + '"' + (envoyee ? " disabled" : "") + "></div>" +
-        "<div><label>Taille</label><select id=\"taille\"" + (envoyee ? " disabled" : "") + "><option value=\"\">— à choisir —</option>" + tailles.map(function (t) { return "<option" + (t === a.taille ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" + (a.taille && !a.size_id && a.taille_requise !== 0 ? '<p class="erreur">Taille non trouvée dans cette catégorie Vinted : change la catégorie.</p>' : "") + "</div></div>" +
-        '<label>Catégorie Vinted</label><input id="cat" value="' + esc(a.catalogue || "") + '" placeholder="Tape pour chercher (ex : robe)"' + (envoyee ? " disabled" : "") + '><div id="catres"></div>' +
+        '<div class="grille2"><div><label>Prix (€)</label><input id="prix" type="number" step="0.01" min="1" value="' + esc(a.prix) + '"' + (envoyee && a.statut !== "publiee" ? " disabled" : "") + ">" +
+          (a.statut === "publiee" ? '<button class="principal" id="prixVinted" style="margin-top:6px">💶 Changer le prix sur Vinted</button>' : "") +
+          (a.statut === "en_file" ? '<p class="aide">Pour changer le prix ou autre chose : « Retirer de la file d\'attente » (en bas à droite), modifie, puis republie.</p>' : "") + "</div>" +
+        (!tailles.length && a.taille_requise === 0 ? '<div><input type="hidden" id="taille" value="' + esc(a.taille || "") + '"></div></div>' : "<div><label>Taille</label><select id=\"taille\"" + (envoyee ? " disabled" : "") + "><option value=\"\">— à choisir —</option>" + tailles.map(function (t) { return "<option" + (t === a.taille ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" + (a.taille && !a.size_id && a.taille_requise !== 0 ? '<p class="erreur">Taille non trouvée dans cette catégorie Vinted : change la catégorie.</p>' : "") + "</div></div>") +
+        '<label>Catégorie Vinted</label><div class="carte" style="margin:4px 0;padding:8px 12px" id="catactuelle">' + (a.catalogue ? "✔️ " + esc(a.catalogue) : '<span class="erreur">Aucune catégorie : choisis-en une ci-dessous.</span>') + "</div>" +
+        (envoyee ? "" : '<input id="catfiltre" placeholder="🔎 Filtrer les catégories (ex : robe, étagère, sac, bijou)">' +
+          '<select id="catsel" size="8" style="width:100%;margin-top:6px"><option>Chargement de toutes les catégories…</option></select>' +
+          '<p class="aide">Préremplie par l\'IA d\'après le produit. Tu peux choisir n\'importe quelle catégorie Vinted, puis « Enregistrer ».</p>') +
         ((a.attributs_libelles || []).length ? '<p class="aide">Autres champs Vinted (remplis par l\'IA) : <b>' + esc(a.attributs_libelles.join(" · ")) + "</b></p>" : "") +
         '<label>Couleurs (2 max)</label><div class="cases" id="couleurs">' + Object.keys(COULEURS).map(function (k) { var c = a.color_ids.indexOf(Number(k)) >= 0; return '<label class="' + (c ? "coche" : "") + '"><input type="checkbox" value="' + k + '"' + (c ? " checked" : "") + (envoyee ? " disabled" : "") + "> " + COULEURS[k] + "</label>"; }).join("") + "</div>" +
         '<div class="grille2"><div><label>État</label><select id="etat"' + (envoyee ? " disabled" : "") + ">" + Object.keys(ETATS).map(function (k) { return '<option value="' + k + '"' + (Number(k) === a.status_id ? " selected" : "") + ">" + ETATS[k] + "</option>"; }).join("") + "</select></div>" +
@@ -404,14 +409,38 @@ function pageArticle(h) {
     brancherPhotos(a, charger);
     $$("#couleurs input").forEach(function (c) { c.onchange = function () { c.parentNode.classList.toggle("coche", c.checked); if ($$("#couleurs input:checked").length > 2) { c.checked = false; c.parentNode.classList.remove("coche"); toast("2 couleurs maximum."); } }; });
     brancherActions(a, charger);
+    if ($("#prixVinted")) $("#prixVinted").onclick = function () {
+      var p = parseFloat(String($("#prix").value).replace(",", "."));
+      if (!(p >= 1)) { toast("Indique un prix d'au moins 1 €."); return; }
+      if (!confirm("Changer le prix de cette annonce sur Vinted : " + euros(a.prix) + " → " + euros(p) + " ? (elle n'est pas republiée)")) return;
+      api("POST", "/api/annonces/" + id, { prix: p }).then(function () { toast("Nouveau prix envoyé ✔ Scalency le change dans quelques minutes.", 6000); charger(); }).catch(function (e) { toast(e.message, 8000); });
+    };
     if (envoyee) return;
     var catChoisie = null;
-    $("#cat").oninput = function () {
-      var v = this.value.trim(); if (v.length < 2) { $("#catres").innerHTML = ""; return; }
-      api("GET", "/api/categories?q=" + encodeURIComponent(v)).then(function (r) {
-        $("#catres").innerHTML = '<div class="liste" style="max-height:220px;overflow:auto;margin-top:6px">' + r.categories.map(function (c) { return '<button class="choixcat" data-id="' + c.id + '" style="justify-content:flex-start">' + esc(c.chemin) + "</button>"; }).join("") + "</div>";
-        $$(".choixcat").forEach(function (b) { b.onclick = function () { catChoisie = Number(b.dataset.id); $("#cat").value = b.textContent; $("#catres").innerHTML = ""; }; });
-      }).catch(function (e) { $("#catres").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
+    function remplirCats(filtre) {
+      var mots = (filtre || "").toLowerCase().split(/\s+/).filter(Boolean);
+      var liste = (ETAT.toutesCats || []).filter(function (c) { var t = c.chemin.toLowerCase(); return mots.every(function (m) { return t.indexOf(m) >= 0; }) || c.id === (catChoisie || a.catalog_id); });
+      var groupes = {}, ordre = [];
+      liste.forEach(function (c) {
+        var parts = c.chemin.split(" > "), g = parts.slice(0, 2).join(" › ");
+        if (!groupes[g]) { groupes[g] = []; ordre.push(g); }
+        groupes[g].push(c);
+      });
+      $("#catsel").innerHTML = ordre.map(function (g) {
+        return '<optgroup label="' + esc(g) + '">' + groupes[g].map(function (c) {
+          var parts = c.chemin.split(" > ");
+          return '<option value="' + c.id + '"' + (c.id === (catChoisie || a.catalog_id) ? " selected" : "") + ">" + esc(parts.slice(2).join(" › ") || parts[parts.length - 1]) + "</option>";
+        }).join("") + "</optgroup>";
+      }).join("") || "<option disabled>Aucune catégorie ne correspond.</option>";
+    }
+    (ETAT.toutesCats ? Promise.resolve() : api("GET", "/api/categories?tout=1").then(function (r) { ETAT.toutesCats = r.categories; }))
+      .then(function () { if ($("#catsel")) remplirCats(""); })
+      .catch(function (e) { if ($("#catsel")) $("#catsel").innerHTML = "<option disabled>" + esc(e.message) + "</option>"; });
+    $("#catfiltre").oninput = function () { remplirCats(this.value.trim()); };
+    $("#catsel").onchange = function () {
+      catChoisie = Number(this.value);
+      var c = (ETAT.toutesCats || []).filter(function (x) { return x.id === catChoisie; })[0];
+      $("#catactuelle").innerHTML = "➡️ " + esc(c ? c.chemin : "") + ' <span class="aide">(clique sur « Enregistrer » pour valider)</span>';
     };
     if ($("#variante")) $("#variante").onchange = function () {
       var nom = this.value; if (!nom) return;
@@ -447,8 +476,9 @@ function actions(a) {
     b += '<button id="essai">🧪 Essai à blanc</button> <button class="principal" id="publier">🚀 Publier sur Vinted</button> ';
   }
   if (a.statut === "a_photographier") b += '<p class="aide">Il faut d\'abord les 2 photos.</p>';
-  if (a.statut === "en_file") b += '<button class="danger" id="annuler">✋ Annuler la publication</button> ';
-  if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger" id="supprimer">🗑️ Supprimer</button>';
+  if (a.statut === "en_file") b += '<button class="danger" id="annuler">✋ Retirer de la file d\'attente</button> ';
+  if (a.statut === "publiee") b += '<button class="danger" id="retirerVinted">❌ Supprimer l\'annonce de Vinted</button> ';
+  if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger" id="supprimer">🗑️ Supprimer de la liste</button>';
   if (a.statut === "echec" && /Doublon/.test(a.erreur)) b += '<div class="sep"></div><button id="forcer">Publier quand même (je suis sûr que ce n\'est pas un doublon)</button>';
   return '<div class="ligne">' + b + "</div>";
 }
@@ -468,8 +498,12 @@ function brancherActions(a, recharger) {
     api("POST", "/api/publier", { ids: [id], ignorer_doublon: true }).then(function (r) { toast(r.message); setTimeout(recharger, 1500); }).catch(function (e) { toast(e.message); });
   };
   if ($("#annuler")) $("#annuler").onclick = function () {
-    if (!confirm("Annuler la publication en file ?")) return;
-    api("POST", "/api/annonces/" + id + "/annuler").then(recharger).catch(function (e) { toast(e.message); });
+    if (!confirm("Retirer cette annonce de la file d'attente de Scalency ? Elle ne sera pas publiée (tu pourras la modifier et la republier).")) return;
+    api("POST", "/api/annonces/" + id + "/annuler").then(function () { toast("Retirée de la file ✔ Tu peux la modifier puis la republier.", 6000); recharger(); }).catch(function (e) { toast(e.message, 8000); });
+  };
+  if ($("#retirerVinted")) $("#retirerVinted").onclick = function () {
+    if (!confirm("Supprimer cette annonce de Vinted ? Elle disparaîtra de ton compte (cette action ne peut pas être annulée). Elle restera dans ta liste pour pouvoir la republier.")) return;
+    api("POST", "/api/annonces/" + id + "/retirer-vinted").then(function (r) { toast(r.message || "Suppression demandée ✔", 7000); recharger(); }).catch(function (e) { toast(e.message, 8000); });
   };
   if ($("#supprimer")) $("#supprimer").onclick = function () {
     if (!confirm("Supprimer cet article de la liste ? (rien n'est supprimé sur Vinted)")) return;
