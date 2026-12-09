@@ -12,6 +12,7 @@ from .vinted import (choisir_taille, couleurs_ids, lire_prix, matieres_ids, prix
 # Étapes d'une annonce (affichées dans le site)
 ETAPES = {
     "lecture": "Lecture de la fiche…",
+    "variante": "Variante à choisir",
     "generation": "Rédaction…",
     "a_photographier": "À photographier",
     "prete": "Prête à publier",
@@ -20,7 +21,25 @@ ETAPES = {
     "publiee": "Publiée",
     "echec": "Échec",
     "annulee": "Annulée",
+    "bloquee": "Compte indisponible",
 }
+
+# Les 3 types d'annonce (choisis tout seuls d'après le produit, modifiables à la main)
+TYPES = {"vetement": "Vêtement", "objet": "Objet", "bijou": "Bijou"}
+
+
+def type_auto(famille: str) -> str:
+    if famille == "bijou_accessoire":
+        return "bijou"
+    if famille in ("vetement", "chaussures", "sac", None, ""):
+        return "vetement"
+    return "objet"
+
+
+def type_du_produit(p: dict) -> str:
+    if p.get("type_produit") in TYPES:
+        return p["type_produit"]
+    return type_auto(json.loads(p.get("analyse") or "{}").get("famille"))
 
 _verrou_gen = threading.Semaphore(3)
 _verrou_pub = threading.Lock()
@@ -86,13 +105,14 @@ def lien_propre(lien: str) -> str:
     return lien.split("#")[0].split("?")[0] if "shein." in lien else lien
 
 
-def importer(texte, comptes: list, tailles=None):
+def importer(texte, comptes: list, tailles=None, type_produit: str = ""):
     """texte = « lien [taille] » par ligne ; tailles = liste optionnelle (une par lien, choisie dans le site)."""
     lignes = analyser_lignes(texte)
     if not lignes:
         raise ValueError("Aucun lien trouvé. Colle un lien Shein ou Temu par ligne.")
     if not comptes:
         raise ValueError("Coche au moins un compte Vinted.")
+    comptes = comptes_publiables(comptes)
     if not all(boutique(l) for l, _ in lignes):
         raise ValueError("Seuls les liens Shein et Temu sont acceptés (un par ligne).")
     tailles = list(tailles or [])
@@ -101,13 +121,31 @@ def importer(texte, comptes: list, tailles=None):
     for i, (lien, taille) in enumerate(lignes):
         if i < len(tailles) and str(tailles[i] or "").strip():
             taille = str(tailles[i]).strip()[:20]
-        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, cree, maj) VALUES (?, ?, ?, 'lecture', ?, ?)",
-                    (lien_propre(lien), goods_id_de(lien), taille, now, now))
-        for c in comptes:
-            db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (?, ?, 'lecture', ?, ?)",
-                  (pid, c, now, now))
+        manuel = type_produit in TYPES
+        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, type_produit, type_manuel, cree, maj) "
+                    "VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?)",
+                    (lien_propre(lien), goods_id_de(lien), taille, type_produit if manuel else "", 1 if manuel else 0, now, now))
+        for n, c in enumerate(comptes):
+            db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, 'lecture', ?, ?, ?)",
+                  (pid, c, n, now, now))
         ids.append({"id": pid, "lien": lien})
     return ids
+
+
+def compte_publiable(c: dict) -> bool:
+    """Un compte sur lequel on peut vraiment publier : relié, utilisé, et pas bloqué / en pause / éteint dans Scalency."""
+    return bool(c) and bool(c.get("relie")) and bool(c.get("actif")) and (c.get("statut") or "ok") == "ok"
+
+
+def comptes_publiables(ids: list) -> list:
+    res, refus = [], []
+    for i in ids:
+        c = db.q1("SELECT * FROM comptes WHERE id = ?", (i,))
+        (res if compte_publiable(c) else refus).append(c["login"] if c else str(i))
+    if refus and not res:
+        raise ValueError("Ces comptes ne peuvent pas publier en ce moment (bloqués, en pause ou éteints dans Scalency) : "
+                         + ", ".join(refus) + ".")
+    return [i for i in ids if compte_publiable(db.q1("SELECT * FROM comptes WHERE id = ?", (i,)))]
 
 
 def produits_a_lire():
@@ -141,11 +179,20 @@ def nettoyer_fiche(d: dict) -> dict:
             nom = s(v.get("nom"), 60).strip()
             vus.add(nom)
             stock = str(v.get("stock") if v.get("stock") is not None else "").strip()
+            image = s(v.get("image"), 400)
             variantes.append({"nom": nom, "prix": lire_prix(v.get("prix")),
-                              "stock": int(stock) if stock.isdigit() else None, "id": s(v.get("id"), 40)})
+                              "stock": int(stock) if stock.isdigit() else None, "id": s(v.get("id"), 40),
+                              "image": image if image.startswith("https://") else ""})
     fiche["variantes"] = variantes
     choisie = s(d.get("variante_choisie"), 60).strip()
     fiche["variante_choisie"] = choisie if choisie in vus else ""
+    # Autres couleurs (Shein : une page par couleur) : choisir une autre couleur relit sa page et ses photos
+    couleurs = []
+    for c in (d.get("couleurs_dispo") or [])[:30]:
+        if isinstance(c, dict) and str(c.get("lien") or "").startswith("https://") and c.get("nom"):
+            couleurs.append({"nom": s(c.get("nom"), 60), "lien": s(c.get("lien"), 600), "goods_id": s(c.get("goods_id"), 30),
+                             "image": s(c.get("image"), 400) if str(c.get("image") or "").startswith("https://") else ""})
+    fiche["couleurs_dispo"] = couleurs if len(couleurs) > 1 else []
     if not fiche["titre"] or not fiche["images"]:
         raise ValueError("La fiche produit est incomplète (pas de nom ou pas de photo). Ouvre bien une page produit Shein ou Temu.")
     return fiche
@@ -191,15 +238,29 @@ def prix_achat(fiche: dict, demande: str = "") -> float:
     return v["prix"] if v and v.get("prix") else float(fiche.get("prix") or 0)
 
 
+def prix_achat_produit(p: dict) -> float:
+    """Prix d'achat retenu : celui corrigé à la main, sinon celui de la variante choisie."""
+    if (p.get("prix_achat_manuel") or 0) > 0:
+        return float(p["prix_achat_manuel"])
+    return prix_achat(json.loads(p.get("donnees") or "{}"), demande_du_produit(p))
+
+
+def besoin_variante(fiche: dict, demande: str = "") -> bool:
+    """Plusieurs variantes et aucune choisie : on attend ton choix avant de rédiger (photos, prix et texte en dépendent)."""
+    return len(fiche.get("variantes") or []) > 1 and not variante_de(fiche, demande)
+
+
 def variante_a_choisir(fiche: dict, demande: str = "") -> str:
-    """Message si le produit a plusieurs prix selon la variante et qu'on ne sait pas laquelle tu as prise."""
+    """Message si le produit a plusieurs variantes et qu'on ne sait pas laquelle tu as prise."""
+    if not besoin_variante(fiche, demande):
+        return ""
     vs = fiche.get("variantes") or []
     prix = sorted({v["prix"] for v in vs if v.get("prix")})
-    if len(prix) < 2 or variante_de(fiche, demande):
-        return ""
     f = lambda x: f"{x:.2f}".replace(".", ",")
-    return (f"Choisis la variante achetée (taille / couleur) : ce produit a plusieurs prix, de {f(prix[0])} à {f(prix[-1])} €. "
-            "Le lien ne dit pas laquelle tu avais sélectionnée.")
+    texte = f"Choisis la variante achetée parmi les {len(vs)} proposées"
+    if len(prix) >= 2:
+        texte += f" (de {f(prix[0])} à {f(prix[-1])} €)"
+    return texte + " : les photos, le prix et le texte se font sur cette variante."
 
 
 def demande_du_produit(p: dict) -> str:
@@ -217,15 +278,24 @@ def recevoir_fiche(produit_id: int, donnees: dict):
               ("Lecture de la fiche : " + str(donnees["erreur"])[:250], time.time(), produit_id))
         return
     fiche = nettoyer_fiche(donnees)
+    ancienne = json.loads(p["donnees"] or "{}")
+    if ancienne.get("variante_choisie") and not fiche["variante_choisie"] and \
+            ancienne["variante_choisie"] in {v["nom"] for v in fiche["variantes"]}:
+        fiche["variante_choisie"] = ancienne["variante_choisie"]     # relecture : on garde ton choix
     db.maj("produits", produit_id, statut="lu", erreur="", donnees=fiche,
            goods_id=fiche["goods_id"] or p["goods_id"], sku=fiche["sku"])
-    db.ex("UPDATE annonces SET statut = 'generation', erreur = '', maj = ? WHERE produit_id = ? AND statut IN ('lecture', 'echec')",
-          (time.time(), produit_id))
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+    if besoin_variante(fiche, demande_du_produit(p)):
+        db.ex("UPDATE annonces SET statut = 'variante', erreur = '', maj = ? WHERE produit_id = ? "
+              "AND statut IN ('lecture', 'echec', 'variante')", (time.time(), produit_id))
+        return
+    db.ex("UPDATE annonces SET statut = 'generation', erreur = '', maj = ? WHERE produit_id = ? "
+          "AND statut IN ('lecture', 'echec', 'variante')", (time.time(), produit_id))
     lancer(generer, produit_id)
 
 
 def creer_brouillon(donnees: dict) -> int:
-    """Fiche envoyée par le bouton de l'extension : on choisira les comptes ensuite."""
+    """Fiche envoyée par le bouton de l'extension : on choisira les comptes (et la variante) ensuite."""
     fiche = nettoyer_fiche(donnees)
     now = time.time()
     return db.ex("INSERT INTO produits(lien, goods_id, sku, statut, donnees, brouillon, taille_demandee, cree, maj) "
@@ -234,15 +304,25 @@ def creer_brouillon(donnees: dict) -> int:
                   fiche.get("taille_choisie", ""), now, now))
 
 
-def valider_brouillon(produit_id: int, comptes: list, taille: str = ""):
+def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante: str = "", type_produit: str = ""):
     if not comptes:
         raise ValueError("Coche au moins un compte Vinted.")
+    comptes = comptes_publiables(comptes)
     now = time.time()
-    db.maj("produits", produit_id, brouillon=0, taille_demandee=taille or "")
-    for c in comptes:
-        db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (?, ?, 'generation', ?, ?)",
-              (produit_id, c, now, now))
-    lancer(generer, produit_id)
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+    fiche = json.loads(p["donnees"] or "{}")
+    if variante and variante in {v["nom"] for v in fiche.get("variantes") or []}:
+        fiche["variante_choisie"] = variante
+    champs = {"brouillon": 0, "taille_demandee": (variante or taille or "")[:60], "donnees": fiche}
+    if type_produit in TYPES:
+        champs.update(type_produit=type_produit, type_manuel=1)
+    db.maj("produits", produit_id, **champs)
+    attente = besoin_variante(fiche, champs["taille_demandee"])
+    for n, c in enumerate(comptes):
+        db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, ?, ?, ?, ?)",
+              (produit_id, c, "variante" if attente else "generation", n, now, now))
+    if not attente:
+        lancer(generer, produit_id)
 
 
 # ---------------------------------------------------------------- 3. Rédaction par Claude
@@ -272,13 +352,31 @@ def generer(produit_id: int, annonce_ids=None):
                 famille, univers = ia.detecter(fiche)
             except ia.ErreurIA:
                 famille, univers = "vetement", 1904     # par défaut : le circuit d'origine
+            type_p = p["type_produit"] if p.get("type_manuel") and p.get("type_produit") in TYPES else type_auto(famille)
+            if p.get("type_manuel") and type_auto(famille) != type_p:
+                # Type corrigé à la main : la famille suit (ex : « objet » détecté mais c'est un bijou)
+                famille = {"bijou": "bijou_accessoire", "vetement": "vetement"}.get(type_p, famille if type_auto(famille) == "objet" else "autre")
             try:
                 cats = scalency.chemins_categories(univers)
+                if type_p == "bijou" and univers != 1904:
+                    cats = cats + scalency.chemins_categories(1904)
             except scalency.ErreurScalency:
                 cats = []
             vendue = variante_de(fiche, demande_du_produit(p))
             fiche_ia = dict(fiche, variante_vendue=vendue["nom"]) if vendue and len(fiche.get("variantes") or []) > 1 else fiche
-            res, usd = ia.analyser(fiche_ia, len(annonces), cats, famille, photos_pour_ia(fiche))
+            photos_ia = photos_pour_ia(fiche)
+            res, usd = ia.analyser(fiche_ia, len(annonces), cats, famille, photos_ia)
+            # 2e passage, rien que pour la catégorie Vinted (c'est là que l'IA se trompait le plus)
+            if cats:
+                try:
+                    cid = ia.choisir_categorie({"nom": fiche.get("titre"), "ce_que_c_est": res.get("type_article"),
+                                                "description": res.get("description_visuelle"),
+                                                "categorie_boutique": fiche.get("categorie"), "type": TYPES[type_p],
+                                                "variante": vendue["nom"] if vendue else ""}, cats, photos_ia)
+                    if cid:
+                        res["categorie_id"] = cid
+                except ia.ErreurIA:
+                    pass
         except (ia.ErreurIA, Exception) as e:
             if not isinstance(e, ia.ErreurIA):
                 log_erreur("analyse", e)
@@ -295,12 +393,17 @@ def generer(produit_id: int, annonce_ids=None):
         analyse = {k: res.get(k) for k in ("description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
                                             "mise_en_situation", "second_angle", "presentation", "porteur")}
         analyse["famille"] = famille
+        analyse["type"] = type_p
         ancienne = json.loads(p["analyse"] or "{}")
         if ancienne.get("fond_compte_manuel"):      # choix fait à la main : on le garde si l'article est refait
             analyse["fond_compte"], analyse["fond_compte_manuel"] = bool(ancienne.get("fond_compte")), True
+        elif type_p == "objet":
+            analyse["fond_compte"] = True           # objet : dans le décor « objet » du compte (identité homogène)
         else:
             analyse["fond_compte"] = bool(res.get("fond_compte")) if isinstance(res.get("fond_compte"), bool) \
                 else style_de(analyse) not in ("objet", "autre")
+        if not p.get("type_manuel"):
+            db.maj("produits", produit_id, type_produit=type_p)
         cat_ok = {i: c for i, c in cats}
         cat_id = res.get("categorie_id") if res.get("categorie_id") in cat_ok else None
         analyse["catalogue"] = cat_ok.get(cat_id, "")
@@ -318,11 +421,18 @@ def generer(produit_id: int, annonce_ids=None):
         if not taille and len(fiche.get("tailles", [])) == 1:
             taille = fiche["tailles"][0]["taille"]
         a_choisir = variante_a_choisir(fiche, demande)
+        p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+        deja_titres = set()
         for n, a in enumerate(annonces):
             t = textes[n % len(textes)] if textes else {"titre": res.get("type_article", "Article"), "description": ""}
+            titre_b = t["titre"].strip()[:90]
+            if titre_b.casefold() in deja_titres:      # jamais 2 fois le même titre pour le même produit
+                mots = titre_b.split()
+                titre_b = " ".join(mots[1:] + mots[:1]) if len(mots) > 2 else titre_b + " neuf"
+            deja_titres.add(titre_b.casefold())
             champs = dict(
-                titre_base=t["titre"].strip()[:90], corps=t["description"].strip(),
-                prix=prix_vente(prix_achat(fiche, demande), regl),
+                titre_base=titre_b, corps=t["description"].strip(),
+                prix=prix_vente(prix_achat_produit(p), regl),
                 catalog_id=cat_id, catalogue=analyse["catalogue"],
                 color_ids=couleurs_ids(res.get("couleurs")),
                 material_ids=matieres_ids(res.get("matieres"), details),
@@ -477,7 +587,7 @@ def refaire_prompts(annonce_id: int):
     c = db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],)) or {}
     analyse = json.loads(p["analyse"] or "{}")
     fiche = json.loads(p["donnees"] or "{}")
-    face, dos = construire_prompts(analyse, fiche, c, annonce_id)
+    face, dos = construire_prompts(analyse, fiche, c, (a.get("variation") or 0) * 7 + annonce_id)
     v = variante_de(fiche, demande_du_produit(p))
     if v and len(fiche.get("variantes") or []) > 1:
         ligne = (f"\n\nVARIANTE VENDUE : « {v['nom']} ». Si les photos du site montrent plusieurs couleurs, tailles ou modèles, "
@@ -500,6 +610,9 @@ def images_candidates(fiche: dict) -> list:
     nb = fiche.get("nb_photos_couleur")
     if isinstance(nb, int) and nb >= 2:
         imgs = imgs[:nb]          # seulement les photos de la couleur (le tableau des tailles est souvent après)
+    v = variante_de(fiche, fiche.get("variante_choisie") or fiche.get("taille_choisie") or "")
+    if v and v.get("image") and len(fiche.get("variantes") or []) > 1:
+        imgs = [v["image"]] + [u for u in imgs if u != v["image"]]   # la photo de LA variante choisie en premier
     return [u for u in imgs if not re.search(r"size|chart|taille|guide", u, re.I)]
 
 
@@ -578,6 +691,7 @@ VUES = {
     "accessoire": {"face": "Photo portée", "dos": "Photo en gros plan"},
     "objet": {"face": "Photo en situation", "dos": "2e photo (détail)"},
     "autre": {"face": "Photo portée", "dos": "2e photo (détail)"},
+    "bijou": {"face": "Photo portée", "dos": "Photo en gros plan"},
 }
 
 # Mise en situation par défaut, si l'IA n'en a pas proposé
@@ -599,6 +713,15 @@ def style_de(analyse: dict) -> str:
     « autre » (porté par quelqu'un d'autre : homme, enfant, bébé, animal) ou « objet » (mis en valeur seul).
     Les anciennes analyses (sans « presentation ») gardent le choix d'après la famille."""
     analyse = analyse or {}
+    t = analyse.get("type")
+    if t == "bijou":
+        return "bijou"
+    if t == "objet":
+        return "autre" if analyse.get("presentation") == "autre_personne" else "objet"
+    if t == "vetement":
+        if analyse.get("presentation") == "autre_personne":
+            return "autre"
+        return "accessoire" if analyse.get("famille") in ("chaussures", "sac") else "porte"
     base = ia.style_photo(analyse.get("famille"))
     pres = analyse.get("presentation")
     if pres == "autre_personne":
@@ -615,9 +738,37 @@ def utilise_fond_compte(analyse: dict) -> bool:
     Porté par la femme du compte : toujours (c'est la femme de la scène qui le porte).
     Objet ou autre porteur : décidé par l'IA (champ large où le décor compte -> oui ; cadrage serré -> non),
     modifiable à la main dans la fiche de l'article."""
-    if style_de(analyse) in ("porte", "accessoire"):
+    if style_de(analyse) in ("porte", "accessoire", "bijou"):
         return True
     return bool(analyse.get("fond_compte"))
+
+
+def compte_photos(analyse: dict, compte: dict) -> dict:
+    """Le fond de référence du compte à utiliser pour CET article, selon son type :
+    vêtement -> la scène (mannequin dans son décor) ; bijou -> la mannequin « bijoux » ; objet -> le décor « objets ».
+    Sans fond pour ce type, on retombe sur la scène du compte (ou un décor par défaut)."""
+    c = compte or {}
+    style = style_de(analyse)
+    base = {"id": c.get("id"), "login": c.get("login")}
+    if style in ("objet", "autre"):
+        if not utilise_fond_compte(analyse):
+            return {}
+        if c.get("objet_fichier"):
+            return dict(base, fond_fichier=c["objet_fichier"], fond_description=c.get("objet_description") or "")
+        return dict(base, **{k: c.get(k) for k in ("scene_fichier", "scene_description", "fond_fichier", "fond_description")})
+    if style == "bijou" and c.get("bijou_fichier"):
+        return dict(base, scene_fichier=c["bijou_fichier"],
+                    scene_description=c.get("bijou_description") or "une femme en gros plan, sans bijou")
+    return c
+
+
+# Angles de vue des objets : un par compte, pour que 2 comptes n'aient jamais la même photo du même produit
+ANGLES_OBJET = [
+    "vu de trois quarts, légèrement en plongée",
+    "vu de face, à hauteur du produit",
+    "vu de trois quarts depuis l'autre côté, un peu plus près",
+    "vu légèrement de haut, avec un peu plus de décor autour",
+]
 
 
 def construire_prompts(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
@@ -626,13 +777,14 @@ def construire_prompts(analyse: dict, fiche: dict, compte: dict, graine: int = 0
     porté par lui. Objet : mise en situation + détail. Décor du compte si utilise_fond_compte().
     « graine » fait varier la pose d'une annonce à l'autre."""
     style = style_de(analyse)
+    c = compte_photos(analyse, compte)
     if style == "autre":
-        return _prompts_autre(analyse, fiche, compte if utilise_fond_compte(analyse) else {}, graine)
+        return _prompts_autre(analyse, fiche, c, graine)
     if style == "objet":
-        return _prompts_objet(analyse, fiche, compte if utilise_fond_compte(analyse) else {})
-    if style == "accessoire":
-        return _prompts_accessoire(analyse, fiche, compte, graine)
-    return _prompts_vetement(analyse, fiche, compte, graine)
+        return _prompts_objet(analyse, fiche, c, graine)
+    if style in ("accessoire", "bijou"):
+        return _prompts_accessoire(analyse, fiche, c, graine)
+    return _prompts_vetement(analyse, fiche, c, graine)
 
 
 # Poses naturelles (une par annonce, tirée d'après son numéro) : la femme a l'air photographiée par une amie,
@@ -719,7 +871,7 @@ def _nom_produit(analyse, fiche):
     return f"{analyse.get('type_article') or 'produit'}"
 
 
-def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None):
+def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int = 0):
     """compte rempli = l'objet est photographié dans le décor signature du compte (champ large) ;
     compte vide = mise en situation propre à l'objet (cadrage serré, le fond se voit peu)."""
     compte = compte or {}
@@ -748,7 +900,8 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None):
                  "produit à l'endroit le plus logique de ce décor, à sa taille réelle (au sol, sur un meuble, contre le mur…). "
                  "Idée de mise en situation, à adapter à ce décor sans le changer : " + situation)
         cadrage_face = ("Cadrage : photo verticale 3:4 prise au smartphone, en CHAMP LARGE : le produit occupe environ la "
-                        "moitié de l'image et le décor du compte se voit bien autour de lui, net ou à peine flou.")
+                        "moitié de l'image et le décor du compte se voit bien autour de lui, net ou à peine flou. Produit "
+                        + _pose(ANGLES_OBJET, graine) + ".")
     else:
         entete = [
             f"Les images jointes sont les photos produit de l'article à mettre en valeur ({nom}). Elles peuvent être dans "
@@ -756,7 +909,8 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None):
             f"Le produit : {produit}",
         ]
         place = "MISE EN SITUATION : " + situation
-        cadrage_face = "Cadrage : photo verticale 3:4 prise au smartphone, légèrement en plongée ou à hauteur du produit, à environ 50 cm à 1 m."
+        cadrage_face = ("Cadrage : photo verticale 3:4 prise au smartphone, à environ 50 cm à 1 m, produit "
+                        + _pose(ANGLES_OBJET, graine) + ".")
     face = "\n".join([
         "Crée UNE photo réaliste pour une annonce Vinted : le produit MIS EN VALEUR dans une mise en situation réaliste, "
         "comme photographié chez une particulière qui a du goût.",
@@ -1107,6 +1261,9 @@ def verifier(a: dict) -> list:
         pb.append("prix manquant")
     if not (a["photo_face"] and a["photo_dos"]):
         pb.append("photos manquantes")
+    c = db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],))
+    if not compte_publiable(c):
+        pb.append(f"le compte {c['login'] if c else a['compte_id']} ne peut pas publier ({ETATS_COMPTE.get((c or {}).get('statut') or '', 'indisponible').lower()})")
     p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
     if p and variante_a_choisir(json.loads(p["donnees"] or "{}"), demande_du_produit(p)):
         pb.append("variante achetée à choisir (le prix dépend de la taille / couleur)")
@@ -1114,26 +1271,38 @@ def verifier(a: dict) -> list:
 
 
 def choisir_variante(produit_id: int, nom: str) -> list:
-    """Tu indiques la variante achetée : prix, taille, texte et consignes photo de toutes les annonces pas encore envoyées."""
+    """Tu choisis la variante achetée : photos, prix, taille et texte se refont sur CETTE variante
+    (pour toutes les annonces de ce produit pas encore envoyées)."""
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     fiche = json.loads(p["donnees"] or "{}")
     noms = {v["nom"]: v for v in fiche.get("variantes") or []}
     if nom not in noms:
         raise ValueError("Variante inconnue : relis la fiche produit.")
+    ancienne = fiche.get("variante_choisie")
     fiche["variante_choisie"] = nom
-    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:60])
+    fiche.pop("photos_triees", None) if noms[nom].get("image") else None
+    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:60], prix_achat_manuel=0)
+    # Annonces qui attendaient ce choix : la rédaction démarre maintenant
+    en_attente = db.q("SELECT id FROM annonces WHERE produit_id = ? AND statut = 'variante'", (produit_id,))
+    if en_attente:
+        db.ex("UPDATE annonces SET statut = 'generation', erreur = '', maj = ? WHERE produit_id = ? AND statut = 'variante'",
+              (time.time(), produit_id))
+        lancer(generer, produit_id)
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     regl = db.reglages()
     taille = taille_de_variante(fiche, nom)
-    faites = []
-    for a in db.q("SELECT * FROM annonces WHERE produit_id = ? AND statut NOT IN ('envoi', 'en_file', 'publiee', 'lecture', 'generation')",
+    faites = [a["id"] for a in en_attente]
+    for a in db.q("SELECT * FROM annonces WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'echec', 'annulee')",
                   (produit_id,)):
-        champs = {"erreur": "" if a["erreur"].startswith("Choisis la variante") else a["erreur"]}
-        if noms[nom].get("prix"):
-            champs["prix"] = prix_vente(noms[nom]["prix"], regl)
+        champs = {"erreur": "" if a["erreur"].startswith(("Choisis la variante", "Photos auto")) else a["erreur"],
+                  "prix": prix_vente(prix_achat_produit(p), regl)}
+        if ancienne != nom and noms[nom].get("image"):
+            # Autre variante = autre aspect : les anciennes photos ne montrent plus le bon article
+            champs.update(photo_face="", photo_dos="", photos_en_ligne=[], statut="a_photographier")
         db.maj("annonces", a["id"], **champs)
         if a["titre_base"]:
-            if any(_norm(t.get("taille")) == _norm(taille) for t in fiche.get("tailles") or []):
-                appliquer_taille(a["id"], taille)
+            appliquer_taille(a["id"], taille if any(_norm(t.get("taille")) == _norm(taille) for t in fiche.get("tailles") or [])
+                             else a["taille"])
             refaire_prompts(a["id"])
         a = db.q1("SELECT * FROM annonces WHERE id = ?", (a["id"],))
         if a["statut"] == "echec" and not verifier(a):
@@ -1144,6 +1313,200 @@ def choisir_variante(produit_id: int, nom: str) -> list:
             lancer(creer_photos_auto, a["id"])
         faites.append(a["id"])
     return faites
+
+
+def choisir_couleur(produit_id: int, lien: str):
+    """Autre couleur (Shein : une page par couleur) : on relit la page de cette couleur pour avoir SES photos et SON prix."""
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+    fiche = json.loads(p["donnees"] or "{}")
+    if lien not in {c["lien"] for c in fiche.get("couleurs_dispo") or []}:
+        raise ValueError("Couleur inconnue.")
+    db.maj("produits", produit_id, lien=lien, goods_id=goods_id_de(lien), statut="lecture", erreur="", taille_demandee="",
+           prix_achat_manuel=0)
+    db.ex("UPDATE annonces SET statut = 'lecture', erreur = '', photo_face = '', photo_dos = '', photos_en_ligne = '[]', maj = ? "
+          "WHERE produit_id = ? AND statut IN ('variante', 'a_photographier', 'prete', 'echec', 'annulee')", (time.time(), produit_id))
+
+
+def changer_type(produit_id: int, type_produit: str):
+    """Vêtement / objet / bijou choisi à la main : les consignes photo (et le fond du compte utilisé) suivent."""
+    if type_produit not in TYPES:
+        raise ValueError("Type inconnu.")
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+    analyse = json.loads(p["analyse"] or "{}")
+    analyse["type"] = type_produit
+    if type_produit == "objet" and not analyse.get("fond_compte_manuel"):
+        analyse["fond_compte"] = True
+    if type_produit == "bijou":
+        analyse["famille"] = "bijou_accessoire"
+        if analyse.get("presentation") == "objet_seul":
+            analyse["presentation"] = "femme_du_compte"
+    elif type_produit == "vetement" and analyse.get("presentation") == "objet_seul":
+        analyse["presentation"] = "femme_du_compte"
+        if type_auto(analyse.get("famille")) != "vetement":
+            analyse["famille"] = "vetement"
+    elif type_produit == "objet" and analyse.get("presentation") == "femme_du_compte":
+        analyse["presentation"] = "objet_seul"
+    db.maj("produits", produit_id, type_produit=type_produit, type_manuel=1, analyse=analyse)
+    for a in db.q("SELECT id, photo_face, photo_dos FROM annonces WHERE produit_id = ? AND titre_base != '' "
+                  "AND statut IN ('a_photographier', 'prete', 'echec', 'annulee')", (produit_id,)):
+        refaire_prompts(a["id"])
+
+
+def changer_prix_achat(produit_id: int, prix: float):
+    """Prix d'achat corrigé à la main (si la boutique n'a pas donné le prix de la variante) : le prix de vente suit."""
+    if not 0 <= prix <= 2000:
+        raise ValueError("Prix d'achat invalide.")
+    db.maj("produits", produit_id, prix_achat_manuel=round(prix, 2))
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+    regl = db.reglages()
+    for a in db.q("SELECT id FROM annonces WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'echec', 'annulee', 'bloquee')",
+                  (produit_id,)):
+        db.maj("annonces", a["id"], prix=prix_vente(prix_achat_produit(p), regl))
+
+
+def changer_compte(annonce_id: int, compte_id: str):
+    """Déplace une annonce pas encore en ligne vers un autre compte (ex : son compte a été bloqué)."""
+    a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
+    if not a or a["statut"] in ("envoi", "en_file", "publiee", "lecture", "generation"):
+        raise ValueError("Cette annonce ne peut pas changer de compte maintenant.")
+    c = db.q1("SELECT * FROM comptes WHERE id = ?", (compte_id,))
+    if not compte_publiable(c):
+        raise ValueError("Ce compte ne peut pas publier en ce moment.")
+    if db.q1("SELECT id FROM annonces WHERE produit_id = ? AND compte_id = ? AND id != ?", (a["produit_id"], compte_id, annonce_id)):
+        raise ValueError("Ce produit a déjà une annonce sur ce compte.")
+    statut = "variante" if a["statut"] == "variante" else ("a_photographier" if a["titre_base"] else "generation")
+    db.maj("annonces", annonce_id, compte_id=compte_id, statut=statut, erreur="", photo_face="", photo_dos="",
+           photos_en_ligne=[], job_id=None, job_statut="", job_info="", essai="")
+    if a["titre_base"]:
+        refaire_prompts(annonce_id)
+        if photos_auto_actives() and annonce_id not in PHOTOS_EN_COURS:
+            PHOTOS_EN_COURS.add(annonce_id)
+            lancer(creer_photos_auto, annonce_id)
+    elif statut == "generation":
+        lancer(generer, a["produit_id"], [annonce_id])
+
+
+def supprimer_produit(produit_id: int) -> dict:
+    """Supprime un produit et toutes ses annonces de la liste (rien n'est supprimé sur Vinted).
+    Les annonces en file Scalency sont d'abord retirées de la file."""
+    gardes = 0
+    for a in db.q("SELECT * FROM annonces WHERE produit_id = ?", (produit_id,)):
+        if a["statut"] == "envoi":
+            gardes += 1
+            continue
+        if a["statut"] == "en_file" and a["job_id"]:
+            try:
+                scalency.annuler(a["job_id"])
+            except scalency.ErreurScalency:
+                gardes += 1
+                continue
+        db.ex("DELETE FROM annonces WHERE id = ?", (a["id"],))
+    if not db.q1("SELECT id FROM annonces WHERE produit_id = ?", (produit_id,)):
+        db.ex("DELETE FROM produits WHERE id = ?", (produit_id,))
+    return {"gardes": gardes}
+
+
+# ---------------------------------------------------------------- État réel des comptes (Scalency)
+
+ETATS_COMPTE = {
+    "ok": "Actif",
+    "pause": "En pause",
+    "eteint": "Agent éteint",
+    "bloque": "Bloqué",
+    "non_relie": "Non relié",
+}
+
+
+def etat_compte(c: dict):
+    """D'après GET /accounts de Scalency -> (statut, explication).
+    Un compte banni par Vinted a TOUTES ses actions arrêtées dans Scalency (paused_actions contient tout)."""
+    if not c.get("linked"):
+        return "non_relie", "Pas relié à Scalency Plugin : il ne peut pas publier."
+    ag = c.get("agent") or {}
+    pa = set(ag.get("paused_actions") or [])
+    if "publish_item" in pa and len(pa) >= 10:
+        return "bloque", "Compte bloqué ou suspendu : Scalency a arrêté toutes ses actions (souvent un bannissement Vinted)."
+    if not ag.get("active"):
+        return "eteint", "L'agent Scalency est éteint pour ce compte : allume-le dans Scalency pour publier."
+    if ag.get("paused") or ag.get("publication_pause") or "publish_item" in pa:
+        jusqua = ag.get("paused_until") or ""
+        return "pause", "Publication en pause dans Scalency" + (f" jusqu'au {jusqua[:16].replace('T', ' ')}" if jusqua else "") + "."
+    profils = ag.get("profiles") or []
+    if profils and not any(x.get("online") for x in profils):
+        return "ok", "Actif, mais le navigateur Scalency est fermé : les annonces partiront quand il sera ouvert."
+    return "ok", "Actif : on peut publier."
+
+
+def synchroniser_comptes() -> int:
+    """Relit les comptes dans Scalency, met à jour leur état réel et libère les annonces coincées sur un compte bloqué."""
+    liste = scalency.comptes()
+    now = time.time()
+    for c in liste:
+        statut, detail = etat_compte(c)
+        db.ex("INSERT INTO comptes(id, login, relie, statut, statut_detail, statut_maj) VALUES (?, ?, ?, ?, ?, ?) "
+              "ON CONFLICT(id) DO UPDATE SET login = excluded.login, relie = excluded.relie, statut = excluded.statut, "
+              "statut_detail = excluded.statut_detail, statut_maj = excluded.statut_maj",
+              (c["id"], c.get("login") or c["id"], 1 if c.get("linked") else 0, statut, detail, now))
+    vus = {c["id"] for c in liste}
+    for c in db.q("SELECT id FROM comptes"):
+        if c["id"] not in vus:      # supprimé de Scalency
+            db.ex("UPDATE comptes SET relie = 0, statut = 'non_relie', statut_detail = ?, statut_maj = ? WHERE id = ?",
+                  ("N'existe plus dans Scalency.", now, c["id"]))
+    liberer_comptes_bloques()
+    return len(liste)
+
+
+def liberer_comptes_bloques() -> int:
+    """Annonces en file (ou pas encore envoyées) sur un compte bloqué : elles ne partiront jamais.
+    On les retire de la file Scalency et on les marque « Compte indisponible » (à déplacer vers un autre compte ou supprimer)."""
+    n = 0
+    for a in db.q("SELECT a.*, c.login FROM annonces a JOIN comptes c ON c.id = a.compte_id "
+                  "WHERE c.statut IN ('bloque', 'non_relie') "
+                  "AND a.statut IN ('en_file', 'variante', 'a_photographier', 'prete', 'echec', 'annulee')"):
+        if a["statut"] == "en_file" and a["job_id"]:
+            try:
+                scalency.annuler(a["job_id"])
+            except scalency.ErreurScalency:
+                pass       # la demande ne partira de toute façon jamais : on la sort quand même de la liste « en file »
+        db.maj("annonces", a["id"], statut="bloquee", job_statut="cancelled" if a["statut"] == "en_file" else a["job_statut"],
+               erreur=f"Le compte {a['login']} est bloqué : cette annonce ne sera jamais publiée dessus. "
+                      "Déplace-la vers un autre compte ou supprime-la.")
+        n += 1
+    return n
+
+
+# ---------------------------------------------------------------- Tableau de bord du jour
+
+def tableau_de_bord() -> dict:
+    debut = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+    compte_st = lambda st: db.q1("SELECT COUNT(*) AS n FROM annonces WHERE statut = ?", (st,))["n"]
+    jour = lambda sql, args=(): db.q1(sql, args)["n"]
+    ajoutes = jour("SELECT COUNT(*) AS n FROM produits WHERE cree >= ?", (debut,))
+    publiees = jour("SELECT COUNT(*) AS n FROM annonces WHERE statut = 'publiee' AND maj >= ?", (debut,))
+    envoyees = jour("SELECT COUNT(*) AS n FROM annonces WHERE statut IN ('en_file', 'publiee') AND maj >= ?", (debut,))
+    echecs = jour("SELECT COUNT(*) AS n FROM annonces WHERE statut IN ('echec', 'bloquee') AND maj >= ?", (debut,))
+    valeur = db.q1("SELECT COALESCE(SUM(prix), 0) AS v FROM annonces WHERE statut = 'publiee' AND maj >= ?", (debut,))["v"]
+    activite = []
+    for a in db.q("SELECT a.id, a.statut, a.titre, a.prix, a.maj, a.erreur, a.compte_id, c.login, p.donnees FROM annonces a "
+                  "LEFT JOIN comptes c ON c.id = a.compte_id LEFT JOIN produits p ON p.id = a.produit_id "
+                  "WHERE a.maj >= ? ORDER BY a.maj DESC LIMIT 40", (debut,)):
+        fiche = json.loads(a.pop("donnees") or "{}")
+        a["titre"] = a["titre"] or fiche.get("titre") or ""
+        a["image"] = (fiche.get("images") or [""])[0]
+        activite.append(a)
+    par_compte = db.q("SELECT c.id, c.login, c.statut, "
+                      "SUM(CASE WHEN a.statut = 'publiee' THEN 1 ELSE 0 END) AS publiees, "
+                      "SUM(CASE WHEN a.statut = 'en_file' THEN 1 ELSE 0 END) AS en_file, "
+                      "SUM(CASE WHEN a.statut IN ('a_photographier', 'prete', 'variante') THEN 1 ELSE 0 END) AS a_faire "
+                      "FROM comptes c LEFT JOIN annonces a ON a.compte_id = c.id WHERE c.relie = 1 "
+                      "GROUP BY c.id ORDER BY c.login")
+    return {
+        "jour": {"ajoutes": ajoutes, "envoyees": envoyees, "publiees": publiees, "echecs": echecs, "valeur": round(valeur, 2)},
+        "a_faire": {"variante": compte_st("variante"), "a_photographier": compte_st("a_photographier"),
+                    "prete": compte_st("prete"), "echec": compte_st("echec"), "bloquee": compte_st("bloquee"),
+                    "en_file": compte_st("en_file")},
+        "activite": activite, "comptes": par_compte,
+    }
 
 
 def doublon(a: dict, p: dict, cache: dict):
@@ -1211,12 +1574,12 @@ def publier_plusieurs(ids: list, ignorer_doublon=False):
         bilan = {"ok": 0, "refus": 0}
         for i in ids:
             a = db.q1("SELECT * FROM annonces WHERE id = ?", (i,))
-            if not a or a["statut"] not in ("prete", "echec", "a_photographier", "annulee"):
+            if not a or a["statut"] not in ("prete", "echec", "a_photographier", "annulee", "bloquee"):
                 continue
             p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
             pb = verifier(a)
             if pb:
-                db.maj("annonces", i, statut="echec" if a["statut"] != "a_photographier" else a["statut"],
+                db.maj("annonces", i, statut="echec" if a["statut"] not in ("a_photographier", "bloquee") else a["statut"],
                        erreur="À compléter : " + ", ".join(pb))
                 bilan["refus"] += 1
                 continue

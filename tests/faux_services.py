@@ -61,6 +61,11 @@ def gb_raw_data(goods_id="24616628", sn="sz2310071691901000"):
         },
         "saleAttr": {
             "mainSaleAttribute": {"info": [{"goods_id": "20832200", "attr_value": "Noir"}, {"goods_id": goods_id, "attr_value": "Fushia"}]},
+            # Variantes (tailles) avec LEUR prix, rangé comme sur les vraies pages : mall_price[0].salePrice
+            "multiLevelSaleAttribute": {"sku_list": [
+                {"sku_code": "I1", "stock": 5, "sku_sale_attr": [{"attr_value_name": "XS"}], "mall_price": [{"salePrice": {"amount": "3.20", "amountWithSymbol": "3,20€"}}]},
+                {"sku_code": "I2", "stock": 5, "sku_sale_attr": [{"attr_value_name": "S"}], "mall_price": [{"salePrice": {"amount": "3.20", "amountWithSymbol": "3,20€"}}]},
+                {"sku_code": "I3", "stock": 2, "sku_sale_attr": [{"attr_value_name": "M"}], "mall_price": [{"salePrice": {"amount": "12.40", "amountWithSymbol": "12,40€"}}]}]},
             "sizeInfo": {"sizeInfo": [
                 {"attr_id": "87", "attr_name": "Taille", "attr_value_id": "755", "attr_value_name": "XS", "Carrure ": " 34 cm", "Tour de poitrine ": " 86 cm", "Longueur ": " 88 cm"},
                 {"attr_id": "87", "attr_name": "Taille", "attr_value_id": "568", "attr_value_name": "S", "Carrure ": " 35 cm", "Tour de poitrine ": " 90 cm", "Longueur ": " 90 cm"},
@@ -89,6 +94,8 @@ def reponse_claude(corps):
     elif fmt and "TYPE_PRODUIT" in texte_user:
         lampe = "Lampe" in texte_user
         texte = json.dumps({"famille": "maison_deco" if lampe else "vetement", "univers": 1918 if lampe else 1904})
+    elif fmt and "CATEGORIE_VINTED" in texte_user:
+        texte = json.dumps({"categorie_id": 1934 if "Lampe" in texte_user else 1065})
     elif fmt and "CHOIX_ATTRIBUTS" in texte_user:
         texte = json.dumps({"choix": [{"code": "length", "ids": [903, 999]}]})
     elif fmt:
@@ -233,7 +240,12 @@ class H(BaseHTTPRequestHandler):
             if p == "/me":
                 return self.rep(200, {"account": {"name": "Test"}, "limits": {"requests_per_minute": 60}})
             if p == "/accounts":
-                return self.rep(200, {"data": [{"id": "vt-1", "login": "compte_un", "linked": True}, {"id": "vt-2", "login": "compte_deux", "linked": True},
+                ok = {"active": True, "paused_actions": [], "profiles": [{"online": True}]}
+                tout = ["accept_offer", "answer_offer", "block_user", "delete_item", "edit_item", "favourite_item", "follow_user", "hide_item",
+                        "mark_sold", "publish_item", "relist_item", "reply_message", "send_offer", "sync_items"]
+                return self.rep(200, {"data": [{"id": "vt-1", "login": "compte_un", "linked": True, "agent": ok},
+                                               {"id": "vt-2", "login": "compte_deux", "linked": True, "agent": ok},
+                                               {"id": "vt-9", "login": "compte_banni", "linked": True, "agent": {"active": False, "paused_actions": tout, "profiles": [{"online": False}]}},
                                                {"id": "x-3", "login": "pas_relie", "linked": False}], "has_more": False, "next_cursor": None})
             if p == "/catalogs":
                 o = int(q.get("cursor") or 0)
@@ -293,7 +305,9 @@ class H(BaseHTTPRequestHandler):
                              "reason": "En file : part après la publication en cours sur ce compte.", "title": corps["title"], "refs": {"sku": corps.get("sku")}}
                 return self.rep(202, {"status": "queued", "job": JOBS[jid]})
             if re.fullmatch(r"/jobs/\d+/cancel", p):
-                j = JOBS[int(p.split("/")[2])]
+                j = JOBS.get(int(p.split("/")[2]))
+                if not j:
+                    return self.rep(404, {"error": {"code": "introuvable", "message": "Demande inconnue."}})
                 j["status"] = "cancelled"
                 return self.rep(200, {"status": "cancelled", "job": j})
         if p == "/storage/v1/bucket":

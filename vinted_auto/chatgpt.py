@@ -144,3 +144,18 @@ def generer_image(prompt: str, images: list, modele: str = "") -> bytes:
                 _noter_cout(corps["model"], corps["quality"], _local.cout)
             return base64.b64decode(d["b64_json"])
     raise ErreurChatGPT("OpenAI n'a pas renvoyé de photo (contenu refusé). Fais la photo à la main.")
+
+
+def creer_image(prompt: str, modele: str = "", taille: str = "1024x1536") -> bytes:
+    """Image créée à partir du texte seul (fonds et mannequins de référence des comptes)."""
+    if not cle():
+        raise ErreurChatGPT("Pas de clé OpenAI : ajoute-la dans Réglages.")
+    _local.cout = None
+    corps = {"model": modele_valide(modele), "prompt": prompt[:32000], "size": taille, "quality": "high",
+             "output_format": "jpeg", "n": 1}
+    rep = _requete(f"{API}/images/generations", corps)
+    for d in rep.get("data") or []:
+        if d.get("b64_json"):
+            _local.cout = cout_reel(rep.get("usage"))
+            return base64.b64decode(d["b64_json"])
+    raise ErreurChatGPT("OpenAI n'a pas renvoyé d'image (contenu refusé). Essaie avec une autre idée ou fais-la dans Gemini.")

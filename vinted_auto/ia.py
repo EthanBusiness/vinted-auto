@@ -275,6 +275,63 @@ def prompt_scene(idee: str):
                   output_config={"effort": "low"}, messages=[{"role": "user", "content": demande}])
 
 
+def prompt_identite(quoi: str, idee: str):
+    """Prompt pour créer le fond de référence d'un compte : « scene » (mannequin dans son décor, pour les vêtements),
+    « objet » (décor vide où poser les objets) ou « bijou » (mannequin en gros plan pour porter les bijoux)."""
+    if quoi == "scene":
+        return prompt_scene(idee)
+    if quoi == "objet":
+        demande = ("Écris un prompt pour générer LE DÉCOR DE RÉFÉRENCE d'un compte Vinted, SANS PERSONNE : une pièce réelle "
+                   "d'appartement où l'on posera ensuite chaque objet vendu (déco, cuisine, rangement, électronique…). "
+                   "Exigences : photo verticale 3:4 prise au smartphone, lumière naturelle douce, esthétique « Pinterest » cosy "
+                   "mais crédible (pas un décor de luxe), au premier plan une SURFACE LIBRE et bien visible (table, buffet, "
+                   "plan de travail ou étagère) où poser un objet, décor reconnaissable au second plan, légèrement flou. "
+                   "Décris précisément les murs, le sol, les meubles, les matières et les couleurs pour qu'on reconnaisse ce "
+                   "décor d'une photo à l'autre. "
+                   f"Idée de la vendeuse : {idee or 'salle à manger lumineuse, table en bois clair, murs crème, plante verte'}")
+    elif quoi == "bijou":
+        demande = ("Écris un prompt pour générer LA MANNEQUIN DE RÉFÉRENCE des bijoux d'un compte Vinted : une seule femme, "
+                   "en cadrage serré, qui portera ensuite chaque bijou vendu (collier, boucles d'oreilles, bague, bracelet). "
+                   "Exigences : femme européenne d'une vingtaine d'années, naturelle ; photo verticale 3:4 au smartphone, du "
+                   "bas du visage (lèvres, menton, sans les yeux) jusqu'à la poitrine, une main relevée près du cou pour que "
+                   "l'on voie aussi le poignet et les doigts ; cheveux attachés ou derrière les épaules pour dégager le cou et "
+                   "les oreilles ; haut simple uni (débardeur ou pull fin neutre), AUCUN bijou ; peau soignée, ongles naturels ; "
+                   "fond doux et flou ; lumière naturelle douce. Décris précisément peau, cheveux, haut et fond pour qu'on la "
+                   "reconnaisse d'une photo à l'autre. "
+                   f"Idée de la vendeuse : {idee or 'peau claire, cheveux châtains attachés, débardeur crème, fond chambre lumineuse'}")
+    else:
+        raise ErreurIA("Type de fond inconnu.")
+    return _appel("prompt de fond", max_tokens=1500, system=SYSTEME_PROMPTS,
+                  output_config={"effort": "low"}, messages=[{"role": "user", "content": demande}])
+
+
+def choisir_categorie(article: dict, candidats: list, photos=None) -> int:
+    """Choix soigné de LA catégorie Vinted (2e passage, uniquement pour la catégorie) parmi [(id, chemin)]."""
+    import base64
+    schema = {"type": "object", "additionalProperties": False, "required": ["categorie_id"],
+              "properties": {"categorie_id": {"type": "integer"}}}
+    texte_cats = "\n".join(f"{i} : {c}" for i, c in candidats)
+    contenu = [{"type": "text", "text": (
+        "CATEGORIE_VINTED. Tu ranges cet article dans le catalogue Vinted EXACTEMENT comme une vendeuse Vinted expérimentée "
+        "le ferait, pour que l'annonce n'ait jamais besoin d'être corrigée.\n"
+        "Méthode : 1) dis-toi ce qu'est l'objet en 2 mots (ex : « porte-revues », « collier », « robe midi », « lampe de "
+        "chevet ») ; 2) choisis d'abord le bon univers (Femmes, Hommes, Enfants, Maison, Électronique, Loisirs…) : un objet "
+        "de maison va dans Maison même s'il est vendu par une boutique de mode ; un bijou pour femme va dans Femmes > "
+        "Accessoires > Bijoux ; 3) descends jusqu'à la catégorie LA PLUS PRÉCISE qui nomme vraiment cet objet ; n'utilise "
+        "« Autre… » que si aucune catégorie précise ne convient.\n\nArticle :\n" + json.dumps(article, ensure_ascii=False)
+        + "\n\nCatégories possibles (numéro : chemin) :\n" + texte_cats)}]
+    for octets, typ in (photos or [])[:2]:
+        contenu.append({"type": "image", "source": {"type": "base64", "media_type": typ, "data": base64.b64encode(octets).decode()}})
+    texte, usd = _appel("catégorie Vinted", max_tokens=2500,
+                        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+                        messages=[{"role": "user", "content": contenu}])
+    try:
+        cid = json.loads(texte).get("categorie_id")
+    except ValueError:
+        raise ErreurIA("Réponse illisible pour la catégorie.")
+    return cid if cid in {i for i, _ in candidats} else 0
+
+
 def decrire_scene(contenu: bytes, type_image: str):
     """Décrit en quelques mots ce qu'on voit sur la scène, pour que Gemini la reconnaisse quel que soit l'ordre."""
     import base64
@@ -287,6 +344,24 @@ def decrire_scene(contenu: bytes, type_image: str):
                                      "[pose], [décor] ». Exemple : une femme mince aux cheveux châtains en robe longue rouge, "
                                      "debout sur une terrasse en bois devant une haie verte."},
         ]}],
+    )
+    return texte.strip().strip("«»\"' .").rstrip(".")[:300]
+
+
+def decrire_fond(contenu: bytes, type_image: str, quoi: str):
+    """Fond « objet » (décor vide) ou « bijou » (mannequin en gros plan) : une phrase pour que Gemini le reconnaisse."""
+    import base64
+    consigne = ("Décris ce DÉCOR en une seule phrase courte en français (25 mots maximum), sans introduction : la pièce, la "
+                "surface au premier plan, les couleurs et matières. Exemple : une salle à manger lumineuse, table en bois clair "
+                "au premier plan, murs crème, plante verte.") if quoi == "objet" else (
+                "Décris cette femme en une seule phrase courte en français (25 mots maximum), sans introduction : peau, "
+                "cheveux, haut porté, cadrage et fond. Exemple : une femme à la peau claire, cheveux châtains attachés, "
+                "débardeur crème, cadrée du menton à la poitrine, fond de chambre flou.")
+    texte, usd = _appel(
+        "description du fond", max_tokens=400, output_config={"effort": "low"},
+        messages=[{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": type_image, "data": base64.b64encode(contenu).decode()}},
+            {"type": "text", "text": consigne}]}],
     )
     return texte.strip().strip("«»\"' .").rstrip(".")[:300]
 

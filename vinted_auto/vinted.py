@@ -116,15 +116,27 @@ def arrondi_psy(prix: float, mini: float = 0, marge: float = 2) -> float:
     return round(min(cands, key=lambda v: (abs(v - prix), v)), 2)
 
 
-def prix_vente(prix_shein: float, reglages: dict) -> float:
+def _nombre(reglages: dict, cle: str, defaut: float) -> float:
     try:
-        coef = float(str(reglages.get("prix_coef", "1.6")).replace(",", "."))
-        ajout = float(str(reglages.get("prix_ajout", "2")).replace(",", "."))
-        mini = float(str(reglages.get("prix_min", "6")).replace(",", "."))
+        return float(str(reglages.get(cle, defaut)).replace(",", "."))
     except ValueError:
-        coef, ajout, mini = 1.6, 2, 6
+        return defaut
+
+
+def coef_et_ajout(prix_achat: float, reglages: dict):
+    """Règle d'Ethan (décembre 2026) : petit prix d'achat (moins de 5 €) -> x3 + 5 € ; sinon x2,5 + 5 €.
+    Les petits articles gardent ainsi une marge correcte même après une négociation de Scalency."""
+    seuil = _nombre(reglages, "prix_seuil", 5)
+    if prix_achat and prix_achat < seuil:
+        return _nombre(reglages, "prix_coef_petit", 3), _nombre(reglages, "prix_ajout_petit", 5)
+    return _nombre(reglages, "prix_coef", 2.5), _nombre(reglages, "prix_ajout", 5)
+
+
+def prix_vente(prix_shein: float, reglages: dict) -> float:
+    mini = _nombre(reglages, "prix_min", 6)
     if not prix_shein:
         return arrondi_psy(mini, mini)
+    coef, ajout = coef_et_ajout(prix_shein, reglages)
     return arrondi_psy(max(mini, prix_shein * coef + ajout), mini)
 
 

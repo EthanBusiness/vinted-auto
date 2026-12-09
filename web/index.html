@@ -6,16 +6,29 @@
   <meta name="application-name" content="vinted-auto">
   <title>Vinted Auto</title>
   <link rel="icon" href="/static/icone.ico">
+  <script>
+    // Thème choisi (clair / sombre) appliqué avant l'affichage, pour éviter un flash blanc
+    (function () { try { var t = localStorage.getItem("va_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.setAttribute("data-theme", t); } catch (e) { /* rien */ } })();
+  </script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header class="barre">
-    <a class="logo" href="#articles">Vinted&nbsp;Auto</a>
-    <nav id="menu"></nav>
-    <span id="cout" class="cout"></span>
-  </header>
-  <div id="bandeau"></div>
-  <main id="page"><p class="vide">Chargement…</p></main>
+  <div class="app">
+    <aside class="cote">
+      <a class="logo" href="#accueil"><i>🪝</i>Vinted Auto</a>
+      <nav id="menu"></nav>
+      <div class="bas">
+        <div class="ligne"><button class="petit fantome" id="theme"></button><button class="petit fantome" id="langue"></button></div>
+        <span id="cout"></span>
+        <span id="version"></span>
+      </div>
+    </aside>
+    <div class="principal-zone">
+      <div class="haut" id="haut"><span class="titre-page" id="titrePage"></span><span id="modes"></span></div>
+      <div id="bandeau"></div>
+      <main id="page"><p class="vide">…</p></main>
+    </div>
+  </div>
   <div id="toast" class="toast"></div>
   <script src="/static/app.js"></script>
   <script src="/static/niches.js"></script>
