@@ -52,19 +52,14 @@ def contenu(annonce_id: int, quoi: str = "tout"):
     fiche = json.loads(p["donnees"] or "{}")
     fichiers = []
     n = 1
-    from .atelier import style_de, utilise_fond_compte
+    from .atelier import compte_photos
     analyse = json.loads(p["analyse"] or "{}")
-    if style_de(analyse) in ("objet", "autre"):   # pas porté par la femme du compte
-        if not utilise_fond_compte(analyse):
-            if quoi == "scene":
-                raise ValueError("Pour cet article, pas besoin de la scène du compte : prends seulement les photos de l'article.")
-            c = {}   # mise en situation propre, sans femme ni décor du compte
-        else:
-            # champ large : seulement le décor du compte (la scène, ou à défaut le fond), jamais la photo de la modèle
-            c = {k: c.get(k) for k in ("id", "login", "scene_fichier", "fond_fichier")}
+    c = compte_photos(analyse, c)    # le fond du compte qui correspond au type (vêtement, objet, bijou)
+    if not c and quoi == "scene":
+        raise ValueError("Pour cet article, pas besoin du fond du compte : prends seulement les photos de l'article.")
     if c.get("scene_fichier") and (IMAGES / c["scene_fichier"]).is_file():
         ext = c["scene_fichier"].rsplit(".", 1)[-1]
-        fichiers.append((f"{n} - scene {_court(c.get('login') or c['id'], 25)}.{ext}", (IMAGES / c["scene_fichier"]).read_bytes()))
+        fichiers.append((f"{n} - fond {_court(c.get('login') or c.get('id') or '', 25)}.{ext}", (IMAGES / c["scene_fichier"]).read_bytes()))
         n += 1
     else:
         for cle, nom in (("fond_fichier", "fond"), ("modele_fichier", "modele")):
@@ -77,7 +72,7 @@ def contenu(annonce_id: int, quoi: str = "tout"):
             fichiers.append((f"{n} - article.jpg", _image_shein(url)))
             n += 1
     if not fichiers:
-        raise ValueError("Ce compte n'a pas encore de scène (fond + modèle) : ajoute-la dans la page Comptes.")
+        raise ValueError("Ce compte n'a pas encore de fond pour ce type d'article : ajoute-le dans la page Comptes.")
     dossier = f"{a['produit_id']} {_court(a['titre_base'] or fiche.get('titre', ''))} - {_court(c.get('login') or a['compte_id'], 25)}"
     if quoi == "scene":
         dossier += " (scene)"

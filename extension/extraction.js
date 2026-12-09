@@ -78,12 +78,31 @@ function extraireFicheShein() {
     var variantes = [];
     try {
       var skus = (((m.saleAttr || {}).multiLevelSaleAttribute || {}).sku_list) || [];
+      // Le prix d'une variante est rangé à des endroits différents selon les pages Shein : on les essaie tous
+      var prixDe = function (k) {
+        var cands = [k.priceInfo && k.priceInfo.salePrice, k.price && k.price.salePrice, k.mall_price && k.mall_price[0] && k.mall_price[0].salePrice,
+          k.mall_price && k.mall_price[0] && k.mall_price[0].price && k.mall_price[0].price.salePrice, k.salePrice, k.sale_price, k.price];
+        for (var c = 0; c < cands.length; c++) {
+          var x = cands[c];
+          if (!x) continue;
+          if (typeof x === "string" || typeof x === "number") { if (/\d/.test(String(x))) return String(x); continue; }
+          if (x.amount || x.amountWithSymbol || x.usdAmount) return String(x.amount || x.amountWithSymbol);
+        }
+        return "";
+      };
       skus.forEach(function (k) {
         var noms = (k.sku_sale_attr || []).map(function (x) { return x.attr_value_name || x.attr_value_name_en || ""; }).filter(Boolean);
-        var pr = ((k.priceInfo || {}).salePrice || k.price || {});
-        variantes.push({ nom: noms.join(" / "), prix: pr.amount || pr.amountWithSymbol || "", stock: k.stock, id: String(k.sku_code || "") });
+        variantes.push({ nom: noms.join(" / "), prix: prixDe(k), stock: k.stock, id: String(k.sku_code || "") });
       });
     } catch (e) { /* rien */ }
+    // Les autres couleurs : chez Shein chaque couleur a sa propre page (ses photos, son prix)
+    var couleursDispo = [];
+    info.forEach(function (c) {
+      if (!c || !c.goods_id || !c.attr_value) return;
+      var l = location.origin + location.pathname.replace(/-p-\d+/, "-p-" + c.goods_id);
+      if (l.indexOf("-p-" + c.goods_id) < 0) return;
+      couleursDispo.push({ nom: c.attr_value, goods_id: String(c.goods_id), lien: l, image: c.goods_color_image ? https(c.goods_color_image) : "" });
+    });
     var nomsVariantes = variantes.map(function (v) { return v.nom; });
     var varianteChoisie = nomsVariantes.indexOf(choisie) >= 0 ? choisie : "";
 
@@ -119,6 +138,7 @@ function extraireFicheShein() {
       taille_choisie: choisie,
       variantes: variantes.slice(0, 60),
       variante_choisie: varianteChoisie,
+      couleurs_dispo: couleursDispo.slice(0, 30),
       description: String(desc.goods_desc || "").replace(/<[^>]+>/g, " ").slice(0, 3000)
     };
   } catch (e) {
@@ -201,7 +221,8 @@ function extraireFicheTemu() {
           for (var pc in o) {
             if (!prixSku && /price.*(str|text)$/i.test(pc) && !/normal|line|origin|market|retail/i.test(pc) && typeof o[pc] === "string" && /\d/.test(o[pc])) prixSku = o[pc];
           }
-          if (nomSku) skusTemu.push({ nom: nomSku, prix: prixSku, stock: o.stockQuantity || o.stock || null, id: String(skuId) });
+          var imgSku = o.thumbUrl || o.skuThumbUrl || o.thumb_url || o.imageUrl || o.imgUrl || "";
+          if (nomSku) skusTemu.push({ nom: nomSku, prix: prixSku, stock: o.stockQuantity || o.stock || null, id: String(skuId), image: imgSku ? propre(imgSku) : "" });
         }
         // Caractéristiques : { key: "Matière", values: ["Polyester"] } ou { key, value }
         var pk = o.key || o.propName || o.attrName;

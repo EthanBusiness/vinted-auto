@@ -47,6 +47,10 @@ def json_annonce(a: dict, detail=False) -> dict:
         "job_info": a["job_info"], "job_statut": a["job_statut"], "vinted_id": a["vinted_id"],
         "lien": fiche.get("lien") or p.get("lien", ""), "cree": a["cree"], "maj": a["maj"],
         "lecture_erreur": p.get("erreur", ""),
+        "type": atelier.type_du_produit(p) if p else "vetement",
+        "compte_statut": c.get("statut") or "", "compte_publiable": atelier.compte_publiable(c),
+        "variante": (atelier.variante_de(fiche, atelier.demande_du_produit(p)) or {}).get("nom", "") if p else "",
+        "nb_variantes": len(fiche.get("variantes") or []),
     }
     if detail:
         analyse = json.loads(p.get("analyse") or "{}")
@@ -58,10 +62,15 @@ def json_annonce(a: dict, detail=False) -> dict:
             "attributs": json.loads(a.get("attributs") or "{}"), "attributs_libelles": libelles_attributs(a),
             "package_size_id": a["package_size_id"], "prompt_face": a["prompt_face"], "prompt_dos": a["prompt_dos"],
             "essai": a["essai"], "cout_eur": round((a["cout"] or 0) * float(db.reglage("eur_par_usd") or 0.92), 4),
-            "fiche": {k: fiche.get(k) for k in ("titre", "couleur", "prix", "prix_texte", "images", "tailles", "attributs", "categorie", "lien", "variantes")},
-            "variante": (atelier.variante_de(fiche, atelier.demande_du_produit(p)) or {}).get("nom", "") if p else "",
+            "fiche": {k: fiche.get(k) for k in ("titre", "couleur", "prix", "prix_texte", "images", "tailles", "attributs",
+                                                "categorie", "lien", "variantes", "couleurs_dispo")},
             "variante_a_choisir": atelier.variante_a_choisir(fiche, atelier.demande_du_produit(p)) if p else "",
-            "prix_achat": atelier.prix_achat(fiche, atelier.demande_du_produit(p)) if p else 0,
+            "prix_achat": atelier.prix_achat_produit(p) if p else 0,
+            "prix_achat_manuel": bool(p.get("prix_achat_manuel")) if p else False,
+            "type_manuel": bool(p.get("type_manuel")) if p else False,
+            "autres_annonces": [{"id": x["id"], "compte": x["login"] or x["compte_id"], "statut": x["statut"]} for x in db.q(
+                "SELECT a.id, a.compte_id, a.statut, c.login FROM annonces a LEFT JOIN comptes c ON c.id = a.compte_id "
+                "WHERE a.produit_id = ? AND a.id != ?", (a["produit_id"], a["id"]))],
             "description_visuelle": analyse.get("description_visuelle", ""),
             "famille": analyse.get("famille") or "vetement",
             "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
@@ -71,13 +80,29 @@ def json_annonce(a: dict, detail=False) -> dict:
             "fond_compte": atelier.utilise_fond_compte(analyse),
             "fond_compte_manuel": bool(analyse.get("fond_compte_manuel")),
             "vues": atelier.VUES[atelier.style_de(analyse)],
-            "fond": c.get("fond_fichier", ""), "modele": c.get("modele_fichier", ""),
-            "scene": c.get("scene_fichier", ""), "scene_description": c.get("scene_description", ""),
             "images_article": atelier.images_article(fiche),
-            "modele_description": c.get("modele_description", ""), "fond_description": c.get("fond_description", ""),
+        })
+        cp = atelier.compte_photos(analyse, c)    # le fond du compte pour CE type d'article
+        d.update({
+            "fond": cp.get("fond_fichier", "") or "", "modele": cp.get("modele_fichier", "") or "",
+            "scene": cp.get("scene_fichier", "") or "", "scene_description": cp.get("scene_description", "") or "",
+            "modele_description": cp.get("modele_description", "") or "", "fond_description": cp.get("fond_description", "") or "",
+            "fond_manquant": fond_manquant(analyse, cp),
             "photos_en_ligne": json.loads(a["photos_en_ligne"] or "[]"),
         })
     return d
+
+
+def fond_manquant(analyse: dict, cp: dict) -> str:
+    """Quel fond du compte manque pour cet article (« scene », « objet », « bijou »), ou "" s'il ne manque rien."""
+    style = atelier.style_de(analyse)
+    if style in ("objet", "autre"):
+        if not atelier.utilise_fond_compte(analyse):
+            return ""
+        return "" if (cp.get("fond_fichier") and "objet" in (cp.get("fond_fichier") or "")) else "objet"
+    if style == "bijou":
+        return "" if "bijou" in (cp.get("scene_fichier") or "") else "bijou"
+    return "" if (cp.get("scene_fichier") or cp.get("fond_fichier")) else "scene"
 
 
 def decrire_scenes_manquantes():
@@ -125,11 +150,20 @@ def copier_extension():
 
 
 def synchroniser_comptes():
-    liste = scalency.comptes()
-    for c in liste:
-        db.ex("INSERT INTO comptes(id, login, relie) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET login = excluded.login, relie = excluded.relie",
-              (c["id"], c.get("login") or c["id"], 1 if c.get("linked") else 0))
-    return len(liste)
+    return atelier.synchroniser_comptes()
+
+
+def boucle_comptes(stop: threading.Event, intervalle=600):
+    """Toutes les 10 minutes : état réel des comptes (bloqués, en pause…) relu dans Scalency."""
+    while not stop.wait(20 if not db.q1("SELECT COUNT(*) AS n FROM comptes WHERE statut_maj > 0")["n"] else intervalle):
+        if not config.get("SCALENCY_API_KEY"):
+            continue
+        try:
+            synchroniser_comptes()
+        except scalency.ErreurScalency:
+            pass
+        except Exception as e:  # noqa
+            atelier.log_erreur("comptes", e)
 
 
 # ------------------------------------------------------------------ serveur HTTP
@@ -194,10 +228,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refus("Requête refusée (autre site).", 403)
 
     def corps(self, max_taille=2 * 1024 * 1024) -> bytes:
+        if getattr(self, "_corps", None) is not None:
+            return self._corps
         n = int(self.headers.get("Content-Length") or 0)
         if n > max_taille:
+            self.close_connection = True      # corps non lu : la connexion ne peut pas resservir
             raise Refus("Fichier trop gros.", 413)
-        return self.rfile.read(n) if n else b""
+        self._corps = self.rfile.read(n) if n else b""
+        return self._corps
 
     def corps_json(self) -> dict:
         b = self.corps()
@@ -225,6 +263,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         chemin = url.path
         self.params = {k: v[0] for k, v in parse_qs(url.query).items()}
+        self._corps = None
         try:
             if chemin == "/api/ping":
                 return self.json({"ok": True, "app": "vinted-auto", "version": VERSION})
@@ -266,6 +305,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.json({"erreur": f"Erreur inattendue : {e}"}, 500)
             except OSError:
                 pass
+        finally:
+            # Corps jamais lu (route sans données) : on le vide, sinon il polluerait la requête suivante
+            # sur la même connexion (HTTP/1.1 garde la connexion ouverte)
+            if self._corps is None:
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if 0 < n <= MAX_UPLOAD:
+                        self.rfile.read(n)
+                    elif n:
+                        self.close_connection = True
+                except (OSError, ValueError):
+                    self.close_connection = True
 
     def statique(self, chemin):
         if chemin in ("/", "/index.html"):
@@ -313,7 +364,24 @@ def r_etat(h):
         "extension_dossier": str(EXTENSION_DOSSIER), "donnees": str(DONNEES),
         "publier_auto": db.reglage("publier_auto") == "1",
         "photos_auto": atelier.photos_auto_actives(),
+        "photos_mode_api": db.reglage("photos_auto") == "1",
+        "prix_regle": {k: db.reglage(k) for k in ("prix_seuil", "prix_coef", "prix_ajout", "prix_coef_petit", "prix_ajout_petit", "prix_min")},
+        "moteur": db.reglage("photos_moteur") or "gemini",
     })
+
+
+def r_tableau(h):
+    h.json(atelier.tableau_de_bord())
+
+
+def r_mode(h):
+    """Les 2 interrupteurs du haut : photos par l'API ou à la main ; publication automatique ou bouton « Publier »."""
+    d = h.corps_json()
+    if "photos_api" in d:
+        db.set_reglage("photos_auto", "1" if d["photos_api"] else "0")
+    if "publier_auto" in d:
+        db.set_reglage("publier_auto", "1" if d["publier_auto"] else "0")
+    r_etat(h)
 
 
 def r_annonces(h):
@@ -443,6 +511,56 @@ def r_fond_compte(h, pid):
                   "AND statut NOT IN ('envoi', 'en_file', 'publiee')", (int(pid),)):
         atelier.refaire_prompts(a["id"])
     h.json({"ok": True})
+
+
+def _produit(pid):
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (int(pid),))
+    if not p:
+        raise Refus("Article introuvable.", 404)
+    return p
+
+
+def r_produit_type(h, pid):
+    _produit(pid)
+    try:
+        atelier.changer_type(int(pid), str(h.corps_json().get("type") or ""))
+    except ValueError as e:
+        raise Refus(str(e))
+    h.json({"ok": True})
+
+
+def r_produit_couleur(h, pid):
+    _produit(pid)
+    try:
+        atelier.choisir_couleur(int(pid), str(h.corps_json().get("lien") or ""))
+    except ValueError as e:
+        raise Refus(str(e))
+    h.json({"ok": True, "produits": [{"id": int(pid), "lien": _produit(pid)["lien"]}]})
+
+
+def r_produit_prix_achat(h, pid):
+    _produit(pid)
+    try:
+        atelier.changer_prix_achat(int(pid), float(str(h.corps_json().get("prix") or 0).replace(",", ".")))
+    except ValueError as e:
+        raise Refus(str(e))
+    h.json({"ok": True})
+
+
+def r_produit_supprimer(h, pid):
+    _produit(pid)
+    r = atelier.supprimer_produit(int(pid))
+    h.json({"ok": True, "message": "Produit supprimé." if not r["gardes"] else
+            f"Produit supprimé sauf {r['gardes']} annonce(s) en cours d'envoi à Scalency."})
+
+
+def r_annonce_compte(h, id_):
+    _annonce(id_)
+    try:
+        atelier.changer_compte(int(id_), str(h.corps_json().get("compte") or ""))
+    except ValueError as e:
+        raise Refus(str(e))
+    h.json(json_annonce(_annonce(id_), detail=True))
 
 
 def r_valider_photos(h, id_):
@@ -577,7 +695,10 @@ def r_suivi(h):
 
 def r_importer(h):
     d = h.corps_json()
-    produits = atelier.importer(d.get("liens") or "", d.get("comptes") or [], d.get("tailles"))
+    try:
+        produits = atelier.importer(d.get("liens") or "", d.get("comptes") or [], d.get("tailles"), str(d.get("type") or ""))
+    except ValueError as e:
+        raise Refus(str(e))
     h.json({"produits": produits})
 
 
@@ -612,7 +733,11 @@ def r_brouillon_lire(h, pid):
 
 def r_brouillon_valider(h, pid):
     d = h.corps_json()
-    atelier.valider_brouillon(int(pid), d.get("comptes") or [], d.get("taille") or "")
+    try:
+        atelier.valider_brouillon(int(pid), d.get("comptes") or [], d.get("taille") or "", str(d.get("variante") or ""),
+                                  str(d.get("type") or ""))
+    except ValueError as e:
+        raise Refus(str(e))
     h.json({"ok": True})
 
 
@@ -642,13 +767,23 @@ def avec_prompt_profil(comptes):
     return comptes
 
 
+def liste_comptes():
+    cs = avec_prompt_profil(db.q("SELECT * FROM comptes ORDER BY relie DESC, login"))
+    for c in cs:
+        c["publiable"] = atelier.compte_publiable(c)
+        c["statut"] = c.get("statut") or ("ok" if c.get("relie") else "non_relie")
+        c["statut_libelle"] = atelier.ETATS_COMPTE.get(c["statut"], c["statut"])
+    ordre = {"ok": 0, "pause": 1, "eteint": 2, "bloque": 3, "non_relie": 4}
+    return sorted(cs, key=lambda c: (ordre.get(c["statut"], 5), c.get("login") or ""))
+
+
 def r_comptes(h):
-    h.json({"comptes": avec_prompt_profil(db.q("SELECT * FROM comptes ORDER BY relie DESC, login"))})
+    h.json({"comptes": liste_comptes()})
 
 
 def r_comptes_sync(h):
     n = synchroniser_comptes()
-    h.json({"ok": True, "nombre": n, "comptes": db.q("SELECT * FROM comptes ORDER BY relie DESC, login")})
+    h.json({"ok": True, "nombre": n, "comptes": liste_comptes()})
 
 
 def _compte(id_):
@@ -685,7 +820,7 @@ def r_compte_modifier(h, id_):
     champs = {}
     if "actif" in d:
         champs["actif"] = 1 if d["actif"] else 0
-    for k in ("fond_description", "modele_description", "scene_description"):
+    for k in ("fond_description", "modele_description", "scene_description", "objet_description", "bijou_description"):
         if k in d:
             champs[k] = str(d[k] or "")[:1500]
     if champs:
@@ -697,7 +832,7 @@ def r_compte_modifier(h, id_):
 
 def r_compte_image(h, id_, quoi):
     c = _compte(id_)
-    if quoi not in ("fond", "modele", "scene", "profil"):
+    if quoi not in ("fond", "modele", "scene", "profil", "objet", "bijou"):
         raise Refus("Image inconnue.")
     if h.params.get("supprimer"):
         db.ex(f"UPDATE comptes SET {quoi}_fichier = '' WHERE id = ?", (c["id"],))
@@ -709,15 +844,48 @@ def r_compte_image(h, id_, quoi):
         if len(contenu) < 1000:
             raise Refus("Image vide ou abîmée.")
         nom = f"compte-{re.sub(r'[^A-Za-z0-9_-]', '', c['id'])[:40]}-{quoi}-{int(time.time())}.{TYPES_IMAGES[type_c]}"
-        (IMAGES / nom).write_bytes(contenu)
-        db.ex(f"UPDATE comptes SET {quoi}_fichier = ? WHERE id = ?", (nom, c["id"]))
-        if quoi == "scene":
-            try:   # l'IA décrit la scène : Gemini la reconnaîtra par son contenu, quel que soit l'ordre des images
-                desc = ia.decrire_scene(contenu, "image/jpeg" if type_c == "image/jpg" else type_c)
-                if desc:
-                    db.ex("UPDATE comptes SET scene_description = ? WHERE id = ?", (desc, c["id"]))
-            except ia.ErreurIA:
-                pass
+        enregistrer_image_compte(c, quoi, contenu, "image/jpeg" if type_c == "image/jpg" else type_c)
+    _rafraichir_prompts(c["id"])
+    h.json(_compte(id_))
+
+
+def enregistrer_image_compte(c: dict, quoi: str, contenu: bytes, type_c: str):
+    ext = {"image/png": "png", "image/webp": "webp"}.get(type_c, "jpg")
+    nom = f"compte-{re.sub(r'[^A-Za-z0-9_-]', '', c['id'])[:40]}-{quoi}-{int(time.time())}.{ext}"
+    (IMAGES / nom).write_bytes(contenu)
+    db.ex(f"UPDATE comptes SET {quoi}_fichier = ? WHERE id = ?", (nom, c["id"]))
+    if quoi in ("scene", "objet", "bijou"):
+        try:   # l'IA décrit l'image : Gemini la reconnaîtra par son contenu, quel que soit l'ordre des images
+            desc = ia.decrire_scene(contenu, type_c) if quoi == "scene" else ia.decrire_fond(contenu, type_c, quoi)
+            if desc:
+                db.ex(f"UPDATE comptes SET {quoi}_description = ? WHERE id = ?", (desc, c["id"]))
+        except ia.ErreurIA:
+            pass
+
+
+def r_compte_generer(h, id_, quoi):
+    """Crée le fond du compte directement par l'API (ChatGPT ou Gemini) à partir de son prompt, puis l'enregistre."""
+    c = _compte(id_)
+    if quoi not in ("scene", "objet", "bijou"):
+        raise Refus("Inconnu.")
+    d = h.corps_json()
+    prompt = str(d.get("prompt") or c.get(f"prompt_{quoi}") or "").strip()
+    if not prompt:
+        prompt, _ = ia.prompt_identite(quoi, str(d.get("idee") or "")[:600])
+        db.ex(f"UPDATE comptes SET prompt_{quoi} = ? WHERE id = ?", (prompt.strip(), c["id"]))
+    moteur = str(d.get("moteur") or "")
+    if moteur not in ("openai", "gemini"):
+        moteur = "openai" if chatgpt.cle() else "gemini"
+    try:
+        if moteur == "openai":
+            octets = chatgpt.creer_image(prompt, db.reglage("openai_modele"))
+            db.ajouter_cout(chatgpt.prix(db.reglage("openai_modele")), f"fond {quoi} compte {c['login']}")
+        else:
+            octets = gemini.generer_image(prompt, [], db.reglage("gemini_modele"))
+            db.ajouter_cout(gemini.prix(db.reglage("gemini_modele")), f"fond {quoi} compte {c['login']}")
+    except (chatgpt.ErreurChatGPT, gemini.ErreurGemini) as e:
+        raise Refus(str(e))
+    enregistrer_image_compte(c, quoi, octets, gemini.type_image(octets))
     _rafraichir_prompts(c["id"])
     h.json(_compte(id_))
 
@@ -725,10 +893,9 @@ def r_compte_image(h, id_, quoi):
 def r_compte_prompt(h, id_, quoi):
     c = _compte(id_)
     idee = str(h.corps_json().get("idee") or "")[:600]
-    if quoi == "scene":
-        texte, _ = ia.prompt_scene(idee)
-    else:
+    if quoi not in ("scene", "objet", "bijou"):
         raise Refus("Inconnu.")
+    texte, _ = ia.prompt_identite(quoi, idee)
     db.ex(f"UPDATE comptes SET prompt_{quoi} = ? WHERE id = ?", (texte.strip(), c["id"]))
     h.json(_compte(id_))
 
@@ -743,6 +910,9 @@ def r_compte_copier(h, id_):
             db.ex("UPDATE comptes SET scene_fichier = ?, scene_description = ? WHERE id = ?", (c["scene_fichier"], c["scene_description"], autre))
         if "fond" in (d.get("quoi") or []):
             db.ex("UPDATE comptes SET fond_fichier = ?, fond_description = ? WHERE id = ?", (c["fond_fichier"], c["fond_description"], autre))
+        for q in ("objet", "bijou"):
+            if q in (d.get("quoi") or []):
+                db.ex(f"UPDATE comptes SET {q}_fichier = ?, {q}_description = ? WHERE id = ?", (c[f"{q}_fichier"], c[f"{q}_description"], autre))
         if "modele" in (d.get("quoi") or []):
             db.ex("UPDATE comptes SET modele_fichier = ?, modele_description = ? WHERE id = ?", (c["modele_fichier"], c["modele_description"], autre))
         _rafraichir_prompts(autre)
@@ -866,6 +1036,13 @@ TOUS = ("admin", "employee")
 N = r"(\d+)"
 ROUTES = [
     ("GET", r"/api/etat", r_etat, TOUS),
+    ("GET", r"/api/tableau", r_tableau, ADMIN),
+    ("POST", r"/api/mode", r_mode, ADMIN),
+    ("POST", rf"/api/produits/{N}/type", r_produit_type, ADMIN),
+    ("POST", rf"/api/produits/{N}/couleur", r_produit_couleur, ADMIN),
+    ("POST", rf"/api/produits/{N}/prix-achat", r_produit_prix_achat, ADMIN),
+    ("POST", rf"/api/produits/{N}/supprimer", r_produit_supprimer, ADMIN),
+    ("POST", rf"/api/annonces/{N}/compte", r_annonce_compte, ADMIN),
     ("GET", r"/api/annonces", r_annonces, TOUS),
     ("GET", rf"/api/annonces/{N}", r_annonce, TOUS),
     ("POST", rf"/api/annonces/{N}", r_annonce_modifier, ADMIN),
@@ -898,8 +1075,9 @@ ROUTES = [
     ("GET", r"/api/comptes", r_comptes, ADMIN),
     ("POST", r"/api/comptes/synchroniser", r_comptes_sync, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)", r_compte_modifier, ADMIN),
-    ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/image/(fond|modele|scene|profil)", r_compte_image, ADMIN),
-    ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/prompt/(scene)", r_compte_prompt, ADMIN),
+    ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/image/(fond|modele|scene|profil|objet|bijou)", r_compte_image, ADMIN),
+    ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/prompt/(scene|objet|bijou)", r_compte_prompt, ADMIN),
+    ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/generer/(scene|objet|bijou)", r_compte_generer, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/copier", r_compte_copier, ADMIN),
     ("GET", r"/api/reglages", r_reglages, ADMIN),
     ("POST", r"/api/reglages", r_reglages_enregistrer, ADMIN),
@@ -936,6 +1114,7 @@ def main():
     stop = threading.Event()
     threading.Thread(target=atelier.boucle_suivi, args=(stop,), daemon=True).start()
     threading.Thread(target=niches.boucle, args=(stop,), daemon=True).start()
+    threading.Thread(target=boucle_comptes, args=(stop,), daemon=True).start()
     if config.get("ANTHROPIC_API_KEY"):
         atelier.lancer(decrire_scenes_manquantes)
     atelier.reprendre_au_demarrage()

@@ -68,15 +68,18 @@ CREATE TABLE IF NOT EXISTS sessions (jeton TEXT PRIMARY KEY, role TEXT, quand RE
 """
 
 REGLAGES_DEFAUT = {
-    "prix_coef": "1.6",          # prix Vinted = prix Shein x coef + ajout
-    "prix_ajout": "2",
+    "prix_coef": "2.5",          # prix Vinted = prix d'achat x coef + ajout (5 € et plus)
+    "prix_ajout": "5",
+    "prix_seuil": "5",           # en dessous de ce prix d'achat : coef et ajout « petit prix »
+    "prix_coef_petit": "3",
+    "prix_ajout_petit": "5",
     "prix_min": "6",
     "etat_id": "2",              # Très bon état
     "colis_id": "1",             # Petit
     "espacement_min": "20",
-    "chrome_profil": "",         # dossier du profil Chrome où ouvrir le site (vide = navigateur par défaut)      # minutes entre 2 publications d'un même compte
-    "publier_auto": "0",         # publier dès que les photos sont validées
-    "photos_auto": "1",          # créer les photos avec l'API Gemini (si la clé Gemini est remplie)
+    "chrome_profil": "",         # dossier du profil Chrome où ouvrir le site (vide = navigateur par défaut)
+    "publier_auto": "0",         # publier tout seul dès que les photos sont faites (sinon bouton « Publier »)
+    "photos_auto": "0",          # 1 = photos par l'API (Gemini ou ChatGPT) ; 0 = mode manuel (prompt à copier)
     "gemini_modele": "gemini-3-pro-image",
     "photos_moteur": "gemini",   # « gemini » (Google) ou « openai » (ChatGPT)
     "openai_modele": "gpt-image-2.6-sunburst",
@@ -101,8 +104,19 @@ COLONNES_AJOUTEES = {
     "comptes": {"scene_fichier": "TEXT DEFAULT ''", "scene_description": "TEXT DEFAULT ''", "prompt_scene": "TEXT DEFAULT ''",
                 "profil_fichier": "TEXT DEFAULT ''"},
     "annonces": {"attributs": "TEXT DEFAULT '{}'",     # autres champs Vinted de la catégorie (ex : longueur de jupe)
-                 "taille_requise": "INTEGER DEFAULT 1"},  # 0 = catégorie Vinted sans taille (déco, électronique…)
+                 "taille_requise": "INTEGER DEFAULT 1",   # 0 = catégorie Vinted sans taille (déco, électronique…)
+                 "variation": "INTEGER DEFAULT 0"},       # n° de l'annonce parmi les comptes du même produit (photos différentes)
+    "produits": {"type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
+                 "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)
+                 "prix_achat_manuel": "REAL DEFAULT 0"},  # prix d'achat corrigé à la main (0 = celui de la variante)
 }
+COLONNES_AJOUTEES["comptes"].update({
+    # État réel du compte, lu dans Scalency : ok / pause / bloque / eteint / non_relie
+    "statut": "TEXT DEFAULT ''", "statut_detail": "TEXT DEFAULT ''", "statut_maj": "REAL DEFAULT 0",
+    # Identité du compte : un fond par type d'article (la scène = mannequin dans son décor, pour les vêtements)
+    "objet_fichier": "TEXT DEFAULT ''", "objet_description": "TEXT DEFAULT ''", "prompt_objet": "TEXT DEFAULT ''",
+    "bijou_fichier": "TEXT DEFAULT ''", "bijou_description": "TEXT DEFAULT ''", "prompt_bijou": "TEXT DEFAULT ''",
+})
 
 
 def init():
@@ -115,6 +129,11 @@ def init():
                     cx().execute(f"ALTER TABLE {table} ADD COLUMN {nom} {typ}")
         for k, v in REGLAGES_DEFAUT.items():
             cx().execute("INSERT OR IGNORE INTO reglages(cle, valeur) VALUES (?, ?)", (k, v))
+        # Version 4 : nouvelle règle de prix d'Ethan (x2,5 + 5 €, et x3 + 5 € sous 5 €), appliquée une seule fois
+        if not cx().execute("SELECT 1 FROM reglages WHERE cle = 'migration_v4'").fetchone():
+            for k in ("prix_coef", "prix_ajout", "prix_seuil", "prix_coef_petit", "prix_ajout_petit"):
+                cx().execute("UPDATE reglages SET valeur = ? WHERE cle = ?", (REGLAGES_DEFAUT[k], k))
+            cx().execute("INSERT INTO reglages(cle, valeur) VALUES ('migration_v4', '1')")
         cx().commit()
 
 

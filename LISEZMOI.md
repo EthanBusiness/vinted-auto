@@ -17,11 +17,23 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 5. Installe l'extension Chrome « lecteur Shein et Temu » : le site te guide (page **Extension**, 2 minutes).
 6. Page **Comptes** : ajoute la scène de chaque compte (la femme dans son décor, en une seule image), ou génère un prompt pour la créer dans Gemini.
 
-## Utiliser
+## Utiliser (version 4)
 
-- **Ajouter** : colle tes liens Shein ou Temu (un par ligne), choisis la taille de chaque article, coche les comptes, clique **Lancer**.
-- **Photos** (bouton English pour l'employée) : « Ouvrir les images » (ou ZIP), copie le prompt FACE dans Gemini (outil « Créer des images », modèle « Pro »), dépose ou colle (Ctrl+V) la photo, pareil pour le DOS. L'article passe tout seul en « Prête ». Les poses de la modèle changent d'une annonce à l'autre (naturelles, jamais figées). Pour un objet, le site décide tout seul s'il est photographié dans le décor du compte (champ large : meuble, tapis, miroir…) ou dans sa propre mise en situation (cadrage serré : lampe, mug…) ; un bouton permet de changer ce choix.
-- **Articles** : vérifie, corrige si besoin, puis **Publier la sélection** (Scalency étale les publications).
+- **Tableau de bord** : ce qui s'est passé aujourd'hui, ce qu'il reste à faire, l'état de chaque compte.
+- **Nouvelle annonce** : colle le lien Shein ou Temu, choisis le type (Auto, Vêtement, Objet, Bijou) et coche les comptes.
+  Les comptes bloqués, en pause ou éteints dans Scalency ne peuvent pas être cochés.
+- **Variante** : s'il y a plusieurs tailles / couleurs / modèles, l'article attend ton choix. Les photos, le prix et le texte
+  se font sur la variante choisie (jamais sur l'annonce générique).
+- **Prix** : prix d'achat de moins de 5 € → x3 + 5 € ; 5 € et plus → x2,5 + 5 € ; arrondi en ,90 (modifiable dans Réglages).
+- **Photos** : interrupteur en haut de la page. « Manuel » = images et prompt à copier dans Gemini ; « API » = Gemini ou
+  ChatGPT les crée tout seul.
+- **Publication** : interrupteur en haut. « Manuelle » = bouton « Publier » ; « Auto » = l'annonce part dès que ses photos sont faites.
+- **Plusieurs comptes** : même produit, mais titre, description et photos différents sur chaque compte.
+- **Comptes** : état réel (lu dans Scalency toutes les 10 minutes) et identité du compte : un fond pour les vêtements
+  (mannequin dans son décor), un pour les objets (décor), un pour les bijoux (mannequin). Pas encore de fond ? Prompt à
+  copier dans Gemini, ou création directe par l'API.
+- Les annonces en file sur un compte devenu bloqué passent en « Compte indisponible » : déplace-les vers un autre compte.
+- Mode sombre et anglais (boutons en bas à gauche). En anglais, ce qui part sur Vinted reste en français.
 
 ## Niches : ce qui se vend le mieux sur Vinted
 
