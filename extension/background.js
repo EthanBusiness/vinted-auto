@@ -48,13 +48,33 @@ async function lireOnglet(tabId) {
       var lecteur = estTemu(t.url) ? extraireFicheTemu : extraireFicheShein;
       var res = await chrome.scripting.executeScript({ target: { tabId: tabId }, world: "MAIN", func: lecteur });
       dernier = (res && res[0] && res[0].result) || dernier;
-      if (dernier.pret) return dernier;
+      if (dernier.pret || dernier.bloque) return dernier;
     } catch (e) {
       dernier = { pret: false, raison: e.message };
     }
     await pause(1500);
   }
   return dernier;
+}
+
+// Vérification (puzzle) affichée : on attend que tu la résolves dans l'onglet, puis on lit la fiche toute seule.
+// Pendant ce temps, les autres liens attendent : les ouvrir tomberait aussi sur la vérification.
+async function attendreDeblocage(tabId, maxMs) {
+  var fin = Date.now() + maxMs;
+  while (Date.now() < fin) {
+    await pause(3000);
+    try {
+      var t = await chrome.tabs.get(tabId);
+      if (t.status !== "complete") continue;
+      var lecteur = estTemu(t.url) ? extraireFicheTemu : extraireFicheShein;
+      var res = await chrome.scripting.executeScript({ target: { tabId: tabId }, world: "MAIN", func: lecteur });
+      var f = res && res[0] && res[0].result;
+      if (f && f.pret) return f;
+    } catch (e) {
+      if (/no tab/i.test(String(e.message || e))) return null;    // onglet fermé
+    }
+  }
+  return null;
 }
 
 async function traiter() {
@@ -76,7 +96,12 @@ async function traiter() {
           await chrome.tabs.update(tab.id, { active: true });
           var boutique = estTemu(p.lien) ? "Temu" : "Shein";
           await envoyer("/api/shein/" + p.id, { erreur: (fiche.raison && /connecte/i.test(fiche.raison)) ? fiche.raison
-            : boutique + " demande une vérification : résous-la dans l'onglet " + boutique + " ouvert, puis clique sur « Relire »." });
+            : boutique + " demande une vérification : résous-la dans l'onglet " + boutique + " ouvert, la lecture reprendra toute seule." });
+          var apres = await attendreDeblocage(tab.id, 20 * 60 * 1000);
+          if (apres) {
+            await envoyer("/api/shein/" + p.id, apres);
+            try { await chrome.tabs.remove(tab.id); } catch (e4) { /* rien */ }
+          }
         } else {
           await chrome.tabs.remove(tab.id);
           await envoyer("/api/shein/" + p.id, { erreur: fiche.raison || "Lecture impossible." });
@@ -86,7 +111,9 @@ async function traiter() {
         try { await envoyer("/api/shein/" + p.id, { erreur: String(e.message || e) }); } catch (e3) { /* rien */ }
       }
       delete dejaVus[p.id];
-      await pause(1500 + Math.random() * 2000);
+      // Shein repère les lectures trop rapides et affiche alors une vérification anti-robot : on va doucement.
+      if (estTemu(p.lien)) await pause(2000 + Math.random() * 2000);
+      else await pause(6000 + Math.random() * 6000);
     }
   } finally {
     enCours = false;
