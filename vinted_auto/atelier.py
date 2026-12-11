@@ -131,6 +131,10 @@ def importer(texte, comptes: list, tailles=None, type_produit: str = ""):
     comptes = comptes_publiables(comptes)
     if not all(boutique(l) for l, _ in lignes):
         raise ValueError("Seuls les liens Shein et Temu sont acceptés (un par ligne).")
+    for l, _ in lignes:
+        if re.search(r"/risk/|bgn_verification", lien_propre(l)):
+            raise ValueError("Ce lien est celui de la page « vérification » de Shein, pas celui d'un article : "
+                             "ouvre l'article sur Shein et copie son lien (il contient « -p- » suivi de chiffres).")
     tailles = list(tailles or [])
     ids = []
     now = time.time()

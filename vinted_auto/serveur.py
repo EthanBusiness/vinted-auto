@@ -713,6 +713,10 @@ def r_fiche(h, pid):
 
 
 def r_relire(h, pid):
+    p = db.q1("SELECT lien FROM produits WHERE id = ?", (int(pid),))
+    if p and re.search(r"/risk/|bgn_verification", p["lien"] or ""):
+        raise Refus("Cet article a été ajouté avec le lien de la page « vérification », pas celui de l'article : "
+                         "supprime-le et recolle le vrai lien de l'article.")
     db.maj("produits", int(pid), statut="lecture", erreur="")
     db.ex("UPDATE annonces SET statut = 'lecture', erreur = '' WHERE produit_id = ? AND statut IN ('echec', 'lecture')", (int(pid),))
     h.json({"ok": True})
