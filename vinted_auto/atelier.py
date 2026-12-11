@@ -4,6 +4,7 @@ import re
 import threading
 import time
 import traceback
+import urllib.parse
 
 from . import db, ia, photos, scalency
 from .config import IMAGES
@@ -89,7 +90,22 @@ def goods_id_de(lien: str) -> str:
     return m.group(1) if m else ""
 
 
+def lien_shein_reel(lien: str) -> str:
+    """Remet un lien Shein sous sa forme lisible :
+    - page « vérification » (…/risk/challenge?…&redirection=<vrai lien>) -> le vrai lien de la fiche ;
+    - site mobile (m.shein.com/fr/…) -> site ordinateur (fr.shein.com/…), le seul où la fiche se lit."""
+    m = re.search(r"[?&]redirection=([^&#]+)", lien or "")
+    if m and "/risk/" in lien:
+        lien = urllib.parse.unquote(m.group(1))
+    m = re.match(r"(?i)https?://m\.shein\.com/([a-z]{2,4})(/.*)$", lien or "")
+    if m and re.search(r"-p-\d{4,}", m.group(2)):
+        lien = "https://" + m.group(1).lower() + ".shein.com" + m.group(2)
+    return lien
+
+
 def lien_propre(lien: str) -> str:
+    if boutique(lien) == "shein":
+        lien = lien_shein_reel(lien)
     if boutique(lien) == "temu":
         # Les liens Temu partagés traînent des dizaines de paramètres de suivi : seul le chemin compte,
         # sauf pour les liens courts sans « -g-…html » où l'identifiant est dans goods_id=…
@@ -124,7 +140,7 @@ def importer(texte, comptes: list, tailles=None, type_produit: str = ""):
         manuel = type_produit in TYPES
         pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, type_produit, type_manuel, cree, maj) "
                     "VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?)",
-                    (lien_propre(lien), goods_id_de(lien), taille, type_produit if manuel else "", 1 if manuel else 0, now, now))
+                    (lien_propre(lien), goods_id_de(lien_propre(lien)), taille, type_produit if manuel else "", 1 if manuel else 0, now, now))
         for n, c in enumerate(comptes):
             db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, 'lecture', ?, ?, ?)",
                   (pid, c, n, now, now))
