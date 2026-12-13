@@ -246,6 +246,26 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             raise Refus("Données illisibles.")
 
+    def noter_action(self, nom, chemin, role):
+        """Action faite sur le site (par toi ou ton employée) : notée dans le journal du tableau de bord."""
+        m = re.match(r"/api/annonces/(\d+)", chemin)
+        mp = re.match(r"/api/(?:produits|brouillons)/(\d+)", chemin)
+        detail = ""
+        try:
+            d = json.loads((self._corps or b"{}").decode("utf-8") or "{}")
+            if nom == "r_importer":
+                detail = f"{len(atelier.analyser_lignes(d.get('liens') or ''))} lien(s), {len(d.get('comptes') or [])} compte(s)"
+            elif nom == "r_variante":
+                detail = str(d.get("variante") or d.get("nom") or "")
+            elif nom in ("r_supprimer_plusieurs", "r_publier"):
+                detail = f"{len(d.get('ids') or [])} annonce(s)" if d.get("ids") else ""
+            elif nom == "r_produit_prix_achat":
+                detail = f"{d.get('prix')} €"
+        except (ValueError, AttributeError):
+            pass
+        db.noter(ACTIONS_NOTEES[nom], detail, annonce_id=int(m.group(1)) if m else None,
+                 produit_id=int(mp.group(1)) if mp else None, qui=(role, 0 if self.est_local() else 1))
+
     # ---- aiguillage
     def do_GET(self):
         self.traiter("GET")
@@ -288,7 +308,14 @@ class Handler(BaseHTTPRequestHandler):
                 if res:
                     if role not in roles:
                         raise Refus("Réservé à l'administrateur.", 403)
-                    return fonction(self, *res.groups())
+                    db._local.qui = (role, 0 if self.est_local() else 1)
+                    try:
+                        retour = fonction(self, *res.groups())
+                    finally:
+                        db._local.qui = None
+                    if methode == "POST" and fonction.__name__ in ACTIONS_NOTEES:
+                        self.noter_action(fonction.__name__, chemin, role)
+                    return retour
             raise Refus("Adresse inconnue.", 404)
         except Refus as e:
             self.json({"erreur": str(e)}, e.http)
@@ -371,7 +398,8 @@ def r_etat(h):
 
 
 def r_tableau(h):
-    h.json(atelier.tableau_de_bord())
+    jours = h.params.get("jours") or "30"
+    h.json(atelier.tableau_de_bord(h.params.get("jour", ""), int(jours) if jours.isdigit() else 30))
 
 
 def r_mode(h):
@@ -1095,6 +1123,18 @@ ROUTES = [
     ("POST", r"/api/demarrage-auto", r_demarrage_changer, ADMIN),
 ]
 ROUTES += niches.ROUTES   # traqueur de niches Vinted (onglet « Niches »)
+
+# Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
+ACTIONS_NOTEES = {
+    "r_importer": "liens_ajoutes", "r_brouillon_valider": "liens_ajoutes", "r_publier": "publication_lancee",
+    "r_photo": "photo_main", "r_photos_auto": "photos_auto", "r_valider_photos": "photos_validees",
+    "r_variante": "variante_choisie", "r_annonce_modifier": "annonce_modifiee", "r_refaire": "photos_refaites",
+    "r_regenerer": "texte_refait", "r_annuler": "retiree_file", "r_retirer_vinted": "supprimee_vinted",
+    "r_supprimer": "supprimee", "r_supprimer_plusieurs": "supprimees", "r_annonce_compte": "compte_change",
+    "r_relire": "fiche_relue", "r_produit_supprimer": "produit_supprime", "r_produit_prix_achat": "prix_achat",
+    "r_produit_type": "type_change", "r_produit_couleur": "couleur_changee", "r_retirer_image": "image_retiree",
+    "r_reglages_enregistrer": "reglages", "r_mode": "mode",
+}
 SERVEUR = {}
 
 

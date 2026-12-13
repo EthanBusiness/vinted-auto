@@ -646,13 +646,20 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
         else:
             texte.append(ligne)
     lignes = ["\n".join(texte).strip()]
-    if lettre:
-        info = f"{nom_taille} : {lettre}" if nom_taille else ""
+    # Dimensions : TOUJOURS celles de la variante vendue (celle du prix et des photos), et seulement si la boutique les donne.
+    # Plusieurs variantes sans choix connu : aucune dimension (elles seraient peut-être celles d'une autre version).
+    plusieurs = len(fiche.get("variantes") or []) > 1
+    v = variante_de(fiche, demande_du_produit(p))
+    m = ""
+    if v and v.get("mesures"):
+        m = "\n".join("- " + x.strip() for x in re.split(r"\s*[;,]\s*(?=[^;,]+:)", v["mesures"]) if x.strip())
+    elif lettre and (not plusieurs or (v and _norm(taille_lettre(v["nom"])) == _norm(lettre))):
         m = mesures_texte(fiche, taille)
-        if m:
-            info += f"\n\n{nom_mesures} :\n{m}"
-        if info.strip():
-            lignes.append(info.strip())
+    info = f"{nom_taille} : {lettre}" if (lettre and nom_taille) else ""
+    if m:
+        info += f"\n\n{nom_mesures if lettre else 'Dimensions'} :\n{m}"
+    if info.strip():
+        lignes.append(info.strip())
     if tags:
         lignes.append(" ".join(tags))
     corps = "\n\n".join(x for x in lignes if x)
@@ -1616,23 +1623,71 @@ def liberer_comptes_bloques() -> int:
 
 # ---------------------------------------------------------------- Tableau de bord du jour
 
-def tableau_de_bord() -> dict:
-    debut = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+def _debut_jour(t: float) -> float:
+    return time.mktime(time.localtime(t)[:3] + (0, 0, 0, 0, 0, -1))
+
+
+def chiffres_jour(debut: float, fin: float) -> dict:
+    n = lambda sql: db.q1(sql, (debut, fin))["n"]
+    eur = float(db.reglage("eur_par_usd") or 0.92)
+    jour_txt = time.strftime("%Y-%m-%d", time.localtime(debut))
+    return {
+        "ajoutes": n("SELECT COUNT(*) AS n FROM produits WHERE cree >= ? AND cree < ?"),
+        "envoyees": n("SELECT COUNT(*) AS n FROM annonces WHERE envoyee_le >= ? AND envoyee_le < ?"),
+        "publiees": n("SELECT COUNT(*) AS n FROM annonces WHERE publiee_le >= ? AND publiee_le < ?"),
+        "photos": n("SELECT COUNT(*) AS n FROM journal WHERE quoi IN ('photo', 'photo_main') AND quand >= ? AND quand < ?"),
+        "actions": n("SELECT COUNT(*) AS n FROM journal WHERE qui != 'auto' AND quand >= ? AND quand < ?"),
+        "echecs": n("SELECT COUNT(*) AS n FROM journal WHERE quoi IN ('echec', 'bloquee') AND quand >= ? AND quand < ?"),
+        "valeur": round(db.q1("SELECT COALESCE(SUM(prix), 0) AS v FROM annonces WHERE envoyee_le >= ? AND envoyee_le < ?",
+                              (debut, fin))["v"], 2),
+        "cout_ia": round(db.q1("SELECT COALESCE(SUM(usd), 0) AS s FROM couts WHERE jour = ?", (jour_txt,))["s"] * eur, 2),
+    }
+
+
+def tableau_de_bord(jour: str = "", nb_jours: int = 30) -> dict:
+    """Tableau de bord : chiffres du jour choisi (aujourd'hui par défaut), comparaison avec la veille,
+    courbe des derniers jours et journal détaillé de ce qui s'est passé ce jour-là (et qui l'a fait)."""
+    aujourdhui = _debut_jour(time.time())
+    try:
+        debut = time.mktime(time.strptime(jour, "%Y-%m-%d")) if jour else aujourdhui
+    except ValueError:
+        debut = aujourdhui
+    debut = min(debut, aujourdhui)
+    fin = _debut_jour(debut + 36 * 3600)          # minuit suivant (36 h : sûr même au changement d'heure)
+    veille = _debut_jour(debut - 12 * 3600)
     compte_st = lambda st: db.q1("SELECT COUNT(*) AS n FROM annonces WHERE statut = ?", (st,))["n"]
-    jour = lambda sql, args=(): db.q1(sql, args)["n"]
-    ajoutes = jour("SELECT COUNT(*) AS n FROM produits WHERE cree >= ?", (debut,))
-    publiees = jour("SELECT COUNT(*) AS n FROM annonces WHERE statut = 'publiee' AND maj >= ?", (debut,))
-    envoyees = jour("SELECT COUNT(*) AS n FROM annonces WHERE statut IN ('en_file', 'publiee') AND maj >= ?", (debut,))
-    echecs = jour("SELECT COUNT(*) AS n FROM annonces WHERE statut IN ('echec', 'bloquee') AND maj >= ?", (debut,))
-    valeur = db.q1("SELECT COALESCE(SUM(prix), 0) AS v FROM annonces WHERE statut = 'publiee' AND maj >= ?", (debut,))["v"]
+    # Courbe : un point par jour, du plus ancien à aujourd'hui
+    serie, d = [], aujourdhui
+    for _ in range(max(7, min(int(nb_jours or 30), 90))):
+        f = _debut_jour(d + 36 * 3600)
+        c = chiffres_jour(d, f)
+        serie.append({"jour": time.strftime("%Y-%m-%d", time.localtime(d)), "envoyees": c["envoyees"],
+                      "publiees": c["publiees"], "ajoutes": c["ajoutes"], "photos": c["photos"]})
+        d = _debut_jour(d - 12 * 3600)
+    serie.reverse()
+    # Journal du jour choisi
+    journal = []
+    for e in db.q("SELECT j.*, a.titre, a.prix, a.compte_id, c.login, p.donnees, p.lien, "
+                  "COALESCE(j.produit_id, a.produit_id) AS pid FROM journal j "
+                  "LEFT JOIN annonces a ON a.id = j.annonce_id LEFT JOIN comptes c ON c.id = a.compte_id "
+                  "LEFT JOIN produits p ON p.id = COALESCE(j.produit_id, a.produit_id) "
+                  "WHERE j.quand >= ? AND j.quand < ? ORDER BY j.quand DESC LIMIT 400", (debut, fin)):
+        fiche = json.loads(e.pop("donnees") or "{}")
+        e["titre"] = e["titre"] or fiche.get("titre") or ""
+        e["image"] = image_principale(fiche) if fiche else ""
+        journal.append(e)
+    # Annonces du jour (avant le journal, l'historique ne contenait que ça)
     activite = []
     for a in db.q("SELECT a.id, a.statut, a.titre, a.prix, a.maj, a.erreur, a.compte_id, c.login, p.donnees FROM annonces a "
                   "LEFT JOIN comptes c ON c.id = a.compte_id LEFT JOIN produits p ON p.id = a.produit_id "
-                  "WHERE a.maj >= ? ORDER BY a.maj DESC LIMIT 40", (debut,)):
+                  "WHERE a.maj >= ? AND a.maj < ? ORDER BY a.maj DESC LIMIT 60", (debut, fin)):
         fiche = json.loads(a.pop("donnees") or "{}")
         a["titre"] = a["titre"] or fiche.get("titre") or ""
-        a["image"] = (fiche.get("images") or [""])[0]
+        a["image"] = image_principale(fiche) if fiche else ""
         activite.append(a)
+    # Qui a travaillé ce jour-là : première et dernière action sur le site
+    equipe = db.q("SELECT qui, distance, COUNT(*) AS n, MIN(quand) AS debut, MAX(quand) AS fin FROM journal "
+                  "WHERE qui != 'auto' AND quand >= ? AND quand < ? GROUP BY qui, distance", (debut, fin))
     par_compte = db.q("SELECT c.id, c.login, c.statut, "
                       "SUM(CASE WHEN a.statut = 'publiee' THEN 1 ELSE 0 END) AS publiees, "
                       "SUM(CASE WHEN a.statut = 'en_file' THEN 1 ELSE 0 END) AS en_file, "
@@ -1640,7 +1695,9 @@ def tableau_de_bord() -> dict:
                       "FROM comptes c LEFT JOIN annonces a ON a.compte_id = c.id WHERE c.relie = 1 "
                       "GROUP BY c.id ORDER BY c.login")
     return {
-        "jour": {"ajoutes": ajoutes, "envoyees": envoyees, "publiees": publiees, "echecs": echecs, "valeur": round(valeur, 2)},
+        "date": time.strftime("%Y-%m-%d", time.localtime(debut)), "aujourdhui": debut == aujourdhui,
+        "jour": chiffres_jour(debut, fin), "veille": chiffres_jour(veille, debut),
+        "serie": serie, "journal": journal, "equipe": equipe,
         "a_faire": {"variante": compte_st("variante"), "a_photographier": compte_st("a_photographier"),
                     "prete": compte_st("prete"), "echec": compte_st("echec"), "bloquee": compte_st("bloquee"),
                     "en_file": compte_st("en_file")},

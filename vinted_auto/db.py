@@ -65,6 +65,13 @@ CREATE TABLE IF NOT EXISTS couts (
 CREATE TABLE IF NOT EXISTS cache (cle TEXT PRIMARY KEY, valeur TEXT, quand REAL);
 CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT);
 CREATE TABLE IF NOT EXISTS sessions (jeton TEXT PRIMARY KEY, role TEXT, quand REAL);
+-- Journal de ce qui se passe (tableau de bord) : qui = admin / employee / auto ; quoi = code de l'événement
+CREATE TABLE IF NOT EXISTS journal (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    quand REAL, qui TEXT DEFAULT 'auto', distance INTEGER DEFAULT 0,
+    quoi TEXT, detail TEXT DEFAULT '', annonce_id INTEGER, produit_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """
 
 REGLAGES_DEFAUT = {
@@ -105,7 +112,9 @@ COLONNES_AJOUTEES = {
                 "profil_fichier": "TEXT DEFAULT ''"},
     "annonces": {"attributs": "TEXT DEFAULT '{}'",     # autres champs Vinted de la catégorie (ex : longueur de jupe)
                  "taille_requise": "INTEGER DEFAULT 1",   # 0 = catégorie Vinted sans taille (déco, électronique…)
-                 "variation": "INTEGER DEFAULT 0"},       # n° de l'annonce parmi les comptes du même produit (photos différentes)
+                 "variation": "INTEGER DEFAULT 0",        # n° de l'annonce parmi les comptes du même produit (photos différentes)
+                 "envoyee_le": "REAL DEFAULT 0",          # quand elle est partie dans la file Scalency (courbe du tableau de bord)
+                 "publiee_le": "REAL DEFAULT 0"},         # quand elle est passée en ligne sur Vinted
     "produits": {"type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
                  "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)
                  "prix_achat_manuel": "REAL DEFAULT 0"},  # prix d'achat corrigé à la main (0 = celui de la variante)
@@ -134,6 +143,9 @@ def init():
             for k in ("prix_coef", "prix_ajout", "prix_seuil", "prix_coef_petit", "prix_ajout_petit"):
                 cx().execute("UPDATE reglages SET valeur = ? WHERE cle = ?", (REGLAGES_DEFAUT[k], k))
             cx().execute("INSERT INTO reglages(cle, valeur) VALUES ('migration_v4', '1')")
+        # Annonces envoyées avant le journal : leur dernière mise à jour sert de date (meilleure estimation possible)
+        cx().execute("UPDATE annonces SET envoyee_le = maj WHERE envoyee_le = 0 AND statut IN ('en_file', 'publiee')")
+        cx().execute("UPDATE annonces SET publiee_le = maj WHERE publiee_le = 0 AND statut = 'publiee'")
         cx().commit()
 
 
@@ -153,9 +165,44 @@ def ex(sql, args=()):
         return cur.lastrowid
 
 
+def qui_actuel():
+    """Qui fait l'action en cours : admin / employee (requête du site), sinon auto (le logiciel tout seul)."""
+    return getattr(_local, "qui", None) or ("auto", 0)
+
+
+def noter(quoi, detail="", annonce_id=None, produit_id=None, qui=None):
+    """Ajoute une ligne au journal du tableau de bord. Jamais bloquant."""
+    try:
+        q, distance = qui or qui_actuel()
+        with _verrou_ecriture:
+            cx().execute("INSERT INTO journal(quand, qui, distance, quoi, detail, annonce_id, produit_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                         (time.time(), q, distance, quoi, str(detail or "")[:300], annonce_id, produit_id))
+            cx().commit()
+    except sqlite3.Error:
+        pass
+
+
+# Changements d'étape d'une annonce notés automatiquement dans le journal
+STATUTS_NOTES = {"en_file": "envoyee", "publiee": "publiee", "echec": "echec", "prete": "prete", "bloquee": "bloquee"}
+
+
 def maj(table, id_, **champs):
     if not champs:
         return
+    if table == "annonces" and ("statut" in champs or champs.get("photo_face") or champs.get("photo_dos")):
+        avant = q1("SELECT statut, photo_face, photo_dos, produit_id FROM annonces WHERE id = ?", (id_,)) or {}
+        st = champs.get("statut")
+        if st and st != avant.get("statut"):
+            if st == "en_file" and "envoyee_le" not in champs:
+                champs["envoyee_le"] = time.time()
+            if st == "publiee" and "publiee_le" not in champs:
+                champs["publiee_le"] = time.time()
+            if st in STATUTS_NOTES:
+                noter(STATUTS_NOTES[st], annonce_id=id_, produit_id=avant.get("produit_id"), qui=("auto", 0))
+        for cote in ("face", "dos"):
+            # (les photos ajoutées à la main sont notées par le site, avec qui l'a fait)
+            if champs.get("photo_" + cote) and champs["photo_" + cote] != avant.get("photo_" + cote) and qui_actuel()[0] == "auto":
+                noter("photo", cote, annonce_id=id_, produit_id=avant.get("produit_id"))
     champs["maj"] = time.time() if table in ("produits", "annonces") else None
     if champs["maj"] is None:
         champs.pop("maj")
