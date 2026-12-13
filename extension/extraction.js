@@ -16,7 +16,7 @@ function extraireFicheShein() {
     };
     var original = function (u) {
       // ..._thumbnail_900x.webp -> ....jpg (photo en pleine taille)
-      return https(u).replace(/_thumbnail_\d+x\d*/, "").replace(/\.(webp|png|jpeg)$/i, ".jpg");
+      return https(u).replace(/_thumbnail_\d+x\d*/, "").replace(/_square(?=\.\w+$)/, "").replace(/\.(webp|png|jpeg)$/i, ".jpg");
     };
     var uniques = function (a) {
       var vu = {}, r = [];
@@ -90,9 +90,30 @@ function extraireFicheShein() {
         }
         return "";
       };
+      // Photo propre à chaque variante (celle que Shein affiche quand on clique dessus) : currentSkcImgInfo.skuImages[sku_code]
+      var skuImgs = img.skuImages || {};
+      var imageDe = function (code) {
+        var x = skuImgs[code];
+        if (Array.isArray(x)) x = x[0];
+        if (x && typeof x === "object") x = x.origin_image || x.image_url || x.url || x.src || "";
+        return x ? original(x) : "";
+      };
+      // Dimensions de chaque valeur (« Longueur : 40 cm, Hauteur : 40 cm ») : c'est souvent ce qui distingue A, B, C
+      var mesuresDe = {};
+      ((((m.saleAttr || {}).multiLevelSaleAttribute || {}).skc_sale_attr) || []).forEach(function (a) {
+        (a.attr_value_list || []).forEach(function (v) {
+          var l = [];
+          (v.attrDescPopUp || []).forEach(function (pop) {
+            (pop.bindAttrData || []).forEach(function (b) { if (b && b.attrNameKey && b.attrNameValue) l.push(b.attrNameKey + " : " + b.attrNameValue); });
+          });
+          if (l.length) mesuresDe[String(v.attr_value_id)] = l.join(", ");
+        });
+      });
       skus.forEach(function (k) {
         var noms = (k.sku_sale_attr || []).map(function (x) { return x.attr_value_name || x.attr_value_name_en || ""; }).filter(Boolean);
-        variantes.push({ nom: noms.join(" / "), prix: prixDe(k), stock: k.stock, id: String(k.sku_code || "") });
+        var mes = (k.sku_sale_attr || []).map(function (x) { return mesuresDe[String(x.attr_value_id)] || ""; }).filter(Boolean);
+        variantes.push({ nom: noms.join(" / "), prix: prixDe(k), stock: k.stock, id: String(k.sku_code || ""),
+          image: imageDe(k.sku_code), mesures: mes.join(" ; ") });
       });
     } catch (e) { /* rien */ }
     // Les autres couleurs : chez Shein chaque couleur a sa propre page (ses photos, son prix)
