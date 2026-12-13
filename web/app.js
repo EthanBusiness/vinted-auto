@@ -368,7 +368,7 @@ function grilleVariantes(vs, choisie) {
   return '<div class="variantes">' + vs.map(function (v) {
     return '<button type="button" class="variante' + (v.nom === choisie ? " actif" : "") + (v.stock === 0 ? " epuise" : "") + '" data-variante="' + esc(v.nom) + '">' +
       (v.image ? '<img src="' + esc(v.image) + '" referrerpolicy="no-referrer" loading="lazy">' : "") +
-      '<span class="n">' + esc(v.nom) + '</span><span class="p">' + (v.prix ? euros(v.prix) : L("prix inconnu", "price unknown")) + (v.stock === 0 ? " · " + L("épuisé", "sold out") : "") + "</span></button>";
+      '<span class="n">' + esc(v.nom) + '</span>' + (v.mesures ? '<span class="p">' + esc(v.mesures) + '</span>' : "") + '<span class="p">' + (v.prix ? euros(v.prix) : L("prix inconnu", "price unknown")) + (v.stock === 0 ? " · " + L("épuisé", "sold out") : "") + "</span></button>";
   }).join("") + "</div>";
 }
 
