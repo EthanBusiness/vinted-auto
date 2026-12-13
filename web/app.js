@@ -257,43 +257,185 @@ function brancherCases(rappel) {
 function comptesCoches() { return $$(".cc").filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); }
 
 // ------------------------------------------------------------ page : tableau de bord
-function pageAccueil() {
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Bonjour 👋", "Hello 👋") + '</h1><p class="sous-titre">' +
-    new Date().toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long" }) + " · " + L("ce qui s'est passé aujourd'hui", "what happened today") + '</p></div>' +
+// Libellés des événements du journal : [icône, français, anglais, couleur]
+var EVENEMENTS = {
+  liens_ajoutes: ["➕", "Liens ajoutés", "Links added", "var(--accent)"],
+  publication_lancee: ["🚀", "Publication lancée", "Publishing started", "var(--violet)"],
+  envoyee: ["📤", "Envoyée à Scalency", "Sent to Scalency", "var(--bleu)"],
+  publiee: ["✅", "En ligne sur Vinted", "Live on Vinted", "var(--vert)"],
+  prete: ["🟣", "Prête à publier", "Ready to publish", "var(--violet)"],
+  echec: ["⚠️", "Échec", "Failed", "var(--rouge)"],
+  bloquee: ["⛔", "Compte indisponible", "Account unavailable", "var(--rouge)"],
+  photo: ["🤖", "Photo créée par l'API", "Photo made by the API", "var(--accent2)"],
+  photo_main: ["📸", "Photo ajoutée à la main", "Photo added by hand", "var(--orange)"],
+  photos_auto: ["✨", "Photos auto lancées", "Auto photos started", "var(--accent2)"],
+  photos_validees: ["👍", "Photos validées", "Photos approved", "var(--vert)"],
+  photos_refaites: ["🔁", "Photos refaites", "Photos redone", "var(--orange)"],
+  variante_choisie: ["🎯", "Variante choisie", "Variant chosen", "var(--orange)"],
+  annonce_modifiee: ["✏️", "Annonce modifiée", "Listing edited", "var(--doux)"],
+  texte_refait: ["📝", "Texte refait", "Text rewritten", "var(--doux)"],
+  retiree_file: ["↩️", "Retirée de la file", "Removed from queue", "var(--doux)"],
+  supprimee_vinted: ["🗑️", "Supprimée de Vinted", "Deleted from Vinted", "var(--rouge)"],
+  supprimee: ["🗑️", "Annonce supprimée", "Listing deleted", "var(--rouge)"],
+  supprimees: ["🗑️", "Annonces supprimées", "Listings deleted", "var(--rouge)"],
+  produit_supprime: ["🗑️", "Produit supprimé", "Product deleted", "var(--rouge)"],
+  compte_change: ["🔀", "Changée de compte", "Moved to another account", "var(--doux)"],
+  fiche_relue: ["🔄", "Fiche relue", "Page read again", "var(--doux)"],
+  prix_achat: ["💶", "Prix d'achat corrigé", "Purchase price fixed", "var(--doux)"],
+  type_change: ["🏷️", "Type changé", "Type changed", "var(--doux)"],
+  couleur_changee: ["🎨", "Couleur changée", "Colour changed", "var(--doux)"],
+  image_retiree: ["✂️", "Photo produit retirée", "Product photo removed", "var(--doux)"],
+  reglages: ["⚙️", "Réglages modifiés", "Settings changed", "var(--doux)"],
+  mode: ["🎚️", "Mode changé", "Mode changed", "var(--doux)"]
+};
+function quiLibelle(qui, distance) {
+  if (qui === "auto") return L("Automatique", "Automatic");
+  if (qui === "employee") return L("Employée", "Employee") + (distance ? L(" (à distance)", " (remote)") : "");
+  return distance ? L("Admin à distance", "Admin (remote)") : L("Sur le PC", "On the PC");
+}
+function dateIso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+function dateDe(iso) { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+
+// Courbe (barres) des annonces envoyées par jour : survol = détail du jour, clic = ouvrir ce jour
+function grapheJours(serie, choisi) {
+  var W = 720, H = 210, g = 34, b = 26, h = 10, max = 1;
+  serie.forEach(function (s) { max = Math.max(max, s.envoyees); });
+  var pas = max <= 5 ? 1 : Math.ceil(max / 4 / 5) * 5, haut = Math.ceil(max / pas) * pas;
+  var lw = (W - g - 6) / serie.length, bw = Math.max(4, Math.min(26, lw - 2));
+  var y = function (v) { return H - b - (v / haut) * (H - b - h); };
+  var s = '<svg viewBox="0 0 ' + W + " " + H + '" class="graphe" role="img" aria-label="' + esc(L("Annonces envoyées par jour", "Listings sent per day")) + '">';
+  for (var v = 0; v <= haut; v += pas) {
+    s += '<line x1="' + g + '" x2="' + (W - 6) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="grille"/>' +
+      '<text x="' + (g - 8) + '" y="' + (y(v) + 4) + '" class="axe" text-anchor="end">' + v + "</text>";
+  }
+  serie.forEach(function (p, i) {
+    var x = g + i * lw + (lw - bw) / 2, yy = y(p.envoyees), hh = Math.max(p.envoyees ? 3 : 0, H - b - yy);
+    var d = dateDe(p.jour), lib = d.toLocaleDateString(loc(), { weekday: "short", day: "numeric", month: "short" });
+    var actif = p.jour === choisi;
+    s += '<g class="barre' + (actif ? " actif" : "") + '" data-jour="' + p.jour + '" data-info="' + esc(lib + "|" + p.envoyees + "|" + p.publiees + "|" + p.ajoutes + "|" + p.photos) + '">' +
+      '<rect x="' + (g + i * lw) + '" y="' + h + '" width="' + lw + '" height="' + (H - b - h) + '" class="cible"/>' +
+      (hh ? '<path d="M' + x + "," + (H - b) + "V" + (yy + Math.min(4, hh)) + "q0,-" + Math.min(4, hh) + " " + Math.min(4, bw / 2) + ",-" + Math.min(4, hh) +
+        "H" + (x + bw - Math.min(4, bw / 2)) + "q" + Math.min(4, bw / 2) + ",0 " + Math.min(4, bw / 2) + "," + Math.min(4, hh) + "V" + (H - b) + 'Z" class="val"/>' : "") +
+      "</g>";
+    if (i % Math.ceil(serie.length / 10) === 0 || actif) s += '<text x="' + (x + bw / 2) + '" y="' + (H - 8) + '" class="axe' + (actif ? " fort" : "") + '" text-anchor="middle">' + d.getDate() + "/" + (d.getMonth() + 1) + "</text>";
+  });
+  return s + "</svg>";
+}
+
+function pageAccueil(h) {
+  var jour = (h && h.q && h.q.jour) || dateIso(new Date());
+  var nbJours = +(localStorage.getItem("va_tb_jours") || 14);
+  var filtre = "tout";
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Bonjour 👋", "Hello 👋") + '</h1><p class="sous-titre" id="tbSous"></p></div>' +
+    '<div class="ligne tb-jour"><button class="fantome" id="jPrec" title="' + esc(L("Jour d'avant", "Previous day")) + '">◀</button>' +
+    '<input type="date" id="jChoix" value="' + jour + '" max="' + dateIso(new Date()) + '">' +
+    '<button class="fantome" id="jSuiv" title="' + esc(L("Jour d'après", "Next day")) + '">▶</button>' +
+    '<button id="jAuj">' + L("Aujourd'hui", "Today") + "</button></div>" +
     '<a class="bouton principal" href="#ajouter">➕ ' + L("Nouvelle annonce", "New listing") + '</a></div><div id="tb"><p class="vide">…</p></div>';
+  function aller(j) { if (j > dateIso(new Date())) return; location.hash = "#accueil?jour=" + j; }
+  $("#jChoix").onchange = function () { if (this.value) aller(this.value); };
+  $("#jPrec").onclick = function () { var d = dateDe(jour); d.setDate(d.getDate() - 1); aller(dateIso(d)); };
+  $("#jSuiv").onclick = function () { var d = dateDe(jour); d.setDate(d.getDate() + 1); aller(dateIso(d)); };
+  $("#jAuj").onclick = function () { aller(dateIso(new Date())); };
+  var dernier = null;
   function charger() {
-    api("GET", "/api/tableau").then(function (t) {
-      if (!$("#tb")) return;
-      var j = t.jour, f = t.a_faire;
-      function kpi(ic, v, l, coul) { return '<div class="kpi" style="--k:' + coul + '"><div class="ic">' + ic + '</div><div class="v">' + v + '</div><div class="l">' + l + "</div></div>"; }
-      function af(lien, ic, l, n, coul) { return n ? '<a href="' + lien + '"><span>' + ic + "</span>" + l + '<span class="n" style="color:' + coul + '">' + n + "</span></a>" : ""; }
-      var afaire = af("#articles?statut=variante", "🎯", L("Variantes à choisir", "Variants to choose"), f.variante, "var(--orange)") +
-        af("#photos", "📸", L("Photos à faire", "Photos to do"), f.a_photographier, "var(--orange)") +
-        af("#articles?statut=prete", "🚀", L("Prêtes à publier", "Ready to publish"), f.prete, "var(--violet)") +
-        af("#articles?statut=echec", "⚠️", L("Échecs à regarder", "Failures to check"), f.echec, "var(--rouge)") +
-        af("#articles?statut=bloquee", "⛔", L("Sur un compte indisponible", "On an unavailable account"), f.bloquee, "var(--rouge)") +
-        af("#articles?statut=en_file", "⏳", L("En file Scalency", "In Scalency queue"), f.en_file, "var(--bleu)");
-      $("#tb").innerHTML = '<div class="grille4" style="margin-bottom:18px">' +
-        kpi("🆕", j.ajoutes, L("produits ajoutés", "products added"), "var(--accent)") +
-        kpi("📤", j.envoyees, L("annonces envoyées", "listings sent"), "var(--bleu)") +
-        kpi("✅", j.publiees, L("annonces en ligne", "listings live"), "var(--vert)") +
-        kpi("💶", euros(j.valeur), L("valeur mise en ligne", "value put online"), "var(--accent2)") + "</div>" +
-        '<div class="grille2"><div>' +
-        '<div class="carte"><h2>' + L("À faire maintenant", "To do now") + "</h2>" + (afaire ? '<div class="afaire">' + afaire + "</div>" : '<p class="vide">🎉 ' + L("Rien à faire : tout est à jour.", "Nothing to do: all caught up.") + "</p>") + "</div>" +
-        '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Comptes", "Accounts") + '</h2><a class="bouton petit" href="#comptes">' + L("Gérer", "Manage") + "</a></div>" +
-        '<div class="activite" style="margin-top:8px">' + (t.comptes || []).map(function (c) {
-          return '<div class="ev" style="grid-template-columns:1fr auto auto"><div><div class="t">' + esc(c.login) + '</div><div class="m">' + (c.publiees || 0) + L(" en ligne · ", " live · ") + (c.en_file || 0) + L(" en file · ", " queued · ") + (c.a_faire || 0) + L(" à faire", " to do") + "</div></div><span></span>" + badgeCompte(c.statut || "ok") + "</div>";
-        }).join("") + "</div></div>" +
-        "</div><div>" +
-        '<div class="carte"><h2>' + L("Activité du jour", "Today's activity") + "</h2>" + (t.activite.length ? '<div class="activite">' + t.activite.map(function (a) {
-          return '<a class="ev" href="#article/' + a.id + '">' + (a.image ? '<img src="' + esc(a.image) + '" referrerpolicy="no-referrer" loading="lazy">' : '<span class="vignette"></span>') +
-            '<div style="min-width:0"><div class="t">' + esc(a.titre) + '</div><div class="m">' + heure(a.maj) + " · " + esc(a.login || a.compte_id) + (a.prix ? " · " + euros(a.prix) : "") + "</div></div>" + badge(a.statut) + "</a>";
-        }).join("") + "</div>" : '<p class="vide">' + L("Pas encore d'activité aujourd'hui.", "No activity yet today.") + ' <a href="#ajouter">' + L("Ajouter un produit", "Add a product") + "</a></p>") + "</div>" +
-        "</div></div>";
-    }).catch(function (e) { if ($("#tb")) $("#tb").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
+    api("GET", "/api/tableau?jour=" + jour + "&jours=" + nbJours).then(function (t) { dernier = t; rendre(t); })
+      .catch(function (e) { if ($("#tb")) $("#tb").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
+  }
+  function rendre(t) {
+    if (!$("#tb")) return;
+    var j = t.jour, v = t.veille, f = t.a_faire;
+    var dChoisi = dateDe(t.date);
+    $("#tbSous").textContent = dChoisi.toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " · " +
+      (t.aujourdhui ? L("ce qui s'est passé aujourd'hui", "what happened today") : L("ce qui s'est passé ce jour-là", "what happened that day"));
+    $("#jSuiv").disabled = t.aujourdhui;
+    function ecart(a, b) {
+      if (a === b) return '<span class="ecart">= ' + L("veille", "day before") + "</span>";
+      var plus = a > b;
+      return '<span class="ecart ' + (plus ? "plus" : "moins") + '">' + (plus ? "▲ +" : "▼ ") + (Math.round((a - b) * 100) / 100) + " " + L("vs veille", "vs day before") + "</span>";
+    }
+    function kpi(ic, val, brut, avant, l, coul) {
+      return '<div class="kpi" style="--k:' + coul + '"><div class="ic">' + ic + '</div><div class="v">' + val + '</div><div class="l">' + l + "</div>" + ecart(brut, avant) + "</div>";
+    }
+    function mini(ic, val, l) { return '<div class="mini"><span>' + ic + "</span><b>" + val + "</b><small>" + l + "</small></div>"; }
+    function af(lien, ic, l, n, coul) { return n ? '<a href="' + lien + '"><span>' + ic + "</span>" + l + '<span class="n" style="color:' + coul + '">' + n + "</span></a>" : ""; }
+    var afaire = af("#articles?statut=variante", "🎯", L("Variantes à choisir", "Variants to choose"), f.variante, "var(--orange)") +
+      af("#photos", "📸", L("Photos à faire", "Photos to do"), f.a_photographier, "var(--orange)") +
+      af("#articles?statut=prete", "🚀", L("Prêtes à publier", "Ready to publish"), f.prete, "var(--violet)") +
+      af("#articles?statut=echec", "⚠️", L("Échecs à regarder", "Failures to check"), f.echec, "var(--rouge)") +
+      af("#articles?statut=bloquee", "⛔", L("Sur un compte indisponible", "On an unavailable account"), f.bloquee, "var(--rouge)") +
+      af("#articles?statut=en_file", "⏳", L("En file Scalency", "In Scalency queue"), f.en_file, "var(--bleu)");
+    var total = 0, totalPub = 0; t.serie.forEach(function (s) { total += s.envoyees; totalPub += s.publiees; });
+    // Journal : filtres « tout / sur le site / automatique »
+    var evs = t.journal.filter(function (e) { return filtre === "tout" || (filtre === "site" ? e.qui !== "auto" : e.qui === "auto"); });
+    var journal = evs.map(function (e) {
+      var ev = EVENEMENTS[e.quoi] || ["•", e.quoi, e.quoi, "var(--doux)"];
+      var lien = e.annonce_id ? "#article/" + e.annonce_id : "";
+      var quoi = '<span class="pt" style="background:' + ev[3] + '"></span><b>' + esc(L(ev[1], ev[2])) + "</b>" + (e.detail && e.quoi !== "photo" ? ' <span class="m">· ' + esc(e.detail) + "</span>" : "");
+      return "<" + (lien ? 'a href="' + lien + '"' : "div") + ' class="jl">' +
+        '<span class="hr">' + heure(e.quand) + "</span>" +
+        '<span class="ic">' + ev[0] + "</span>" +
+        '<div style="min-width:0"><div class="q">' + quoi + "</div>" +
+        (e.titre ? '<div class="m t1">' + esc(e.titre) + (e.login ? " · " + esc(e.login) : "") + (e.prix ? " · " + euros(e.prix) : "") + "</div>" : "") + "</div>" +
+        '<span class="qui q-' + esc(e.qui) + '">' + esc(quiLibelle(e.qui, e.distance)) + "</span>" +
+        (e.image ? '<img src="' + esc(e.image) + '" referrerpolicy="no-referrer" loading="lazy">' : '<span class="vignette"></span>') +
+        "</" + (lien ? "a" : "div") + ">";
+    }).join("");
+    var ancien = !t.journal.length && t.activite.length;
+    var blocJournal = journal ? '<div class="journal">' + journal + "</div>" :
+      ancien ? '<p class="aide">' + L("Le journal détaillé existe depuis la version 4.2 : pour ce jour-là, voici les annonces touchées.", "The detailed log exists since version 4.2: for that day, here are the listings that changed.") + '</p><div class="activite">' + t.activite.map(function (a) {
+        return '<a class="ev" href="#article/' + a.id + '">' + (a.image ? '<img src="' + esc(a.image) + '" referrerpolicy="no-referrer" loading="lazy">' : '<span class="vignette"></span>') +
+          '<div style="min-width:0"><div class="t">' + esc(a.titre) + '</div><div class="m">' + heure(a.maj) + " · " + esc(a.login || a.compte_id) + (a.prix ? " · " + euros(a.prix) : "") + "</div></div>" + badge(a.statut) + "</a>";
+      }).join("") + "</div>" :
+      '<p class="vide">' + L("Rien ce jour-là.", "Nothing that day.") + "</p>";
+    var equipe = (t.equipe || []).map(function (q) {
+      return '<div class="ev" style="grid-template-columns:1fr auto"><div><div class="t">' + esc(quiLibelle(q.qui, q.distance)) + '</div><div class="m">' +
+        L("de ", "from ") + heure(q.debut) + L(" à ", " to ") + heure(q.fin) + "</div></div><b>" + q.n + " " + L("actions", "actions") + "</b></div>";
+    }).join("");
+    $("#tb").innerHTML =
+      '<div class="grille4" style="margin-bottom:14px">' +
+      kpi("📤", j.envoyees, j.envoyees, v.envoyees, L("annonces envoyées", "listings sent"), "var(--accent)") +
+      kpi("✅", j.publiees, j.publiees, v.publiees, L("passées en ligne", "went live"), "var(--vert)") +
+      kpi("🆕", j.ajoutes, j.ajoutes, v.ajoutes, L("produits ajoutés", "products added"), "var(--bleu)") +
+      kpi("📸", j.photos, j.photos, v.photos, L("photos faites", "photos made"), "var(--orange)") + "</div>" +
+      '<div class="minis">' + mini("💶", euros(j.valeur), L("valeur des annonces envoyées", "value of listings sent")) +
+      mini("🤖", euros(j.cout_ia), L("coût IA", "AI cost")) +
+      mini("🖱️", j.actions, L("actions sur le site", "actions on the site")) +
+      mini("⚠️", j.echecs, L("échecs", "failures")) + "</div>" +
+      '<div class="carte"><div class="ligne" style="align-items:flex-start"><div class="etire"><h2 style="margin:0">' + L("Annonces envoyées par jour", "Listings sent per day") + '</h2><p class="aide" style="margin:2px 0 0">' +
+      total + L(" envoyées et ", " sent and ") + totalPub + L(" en ligne sur les ", " live over the last ") + t.serie.length + L(" derniers jours · clique sur un jour pour voir son détail", " days · click a day to see its details") + "</p></div>" +
+      '<div class="segment">' + [14, 30, 90].map(function (n) { return '<button data-nb="' + n + '" class="' + (n === nbJours ? "actif" : "") + '">' + n + L(" j", " d") + "</button>"; }).join("") + "</div></div>" +
+      '<div class="graphe-boite">' + grapheJours(t.serie, t.date) + '<div class="bulle" id="bulle"></div></div></div>' +
+      '<div class="grille2"><div>' +
+      '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Journal de la journée", "Day log") + ' <span class="aide">(' + evs.length + ")</span></h2>" +
+      '<div class="segment">' + [["tout", L("Tout", "All")], ["site", L("Actions sur le site", "Site actions")], ["auto", L("Automatique", "Automatic")]].map(function (x) {
+        return '<button data-filtre="' + x[0] + '" class="' + (x[0] === filtre ? "actif" : "") + '">' + esc(x[1]) + "</button>";
+      }).join("") + "</div></div>" + blocJournal + "</div>" +
+      "</div><div>" +
+      '<div class="carte"><h2>' + L("Qui a travaillé", "Who worked") + "</h2>" + (equipe ? '<div class="activite">' + equipe + "</div>" : '<p class="vide">' + L("Aucune action sur le site ce jour-là.", "No action on the site that day.") + "</p>") + "</div>" +
+      '<div class="carte"><h2>' + L("À faire maintenant", "To do now") + "</h2>" + (afaire ? '<div class="afaire">' + afaire + "</div>" : '<p class="vide">🎉 ' + L("Rien à faire : tout est à jour.", "Nothing to do: all caught up.") + "</p>") + "</div>" +
+      '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Comptes", "Accounts") + '</h2><a class="bouton petit" href="#comptes">' + L("Gérer", "Manage") + "</a></div>" +
+      '<div class="activite" style="margin-top:8px">' + (t.comptes || []).map(function (c) {
+        return '<div class="ev" style="grid-template-columns:1fr auto auto"><div><div class="t">' + esc(c.login) + '</div><div class="m">' + (c.publiees || 0) + L(" en ligne · ", " live · ") + (c.en_file || 0) + L(" en file · ", " queued · ") + (c.a_faire || 0) + L(" à faire", " to do") + "</div></div><span></span>" + badgeCompte(c.statut || "ok") + "</div>";
+      }).join("") + "</div></div>" +
+      "</div></div>";
+    $$("[data-nb]").forEach(function (b) { b.onclick = function () { nbJours = +b.dataset.nb; try { localStorage.setItem("va_tb_jours", nbJours); } catch (e) { /* rien */ } charger(); }; });
+    $$("[data-filtre]").forEach(function (b) { b.onclick = function () { filtre = b.dataset.filtre; rendre(dernier); }; });
+    var bulle = $("#bulle"), boite = $(".graphe-boite");
+    $$(".graphe .barre").forEach(function (g) {
+      g.onclick = function () { aller(g.dataset.jour); };
+      g.onmousemove = function (ev) {
+        var p = g.dataset.info.split("|"), r = boite.getBoundingClientRect();
+        bulle.innerHTML = "<b>" + esc(p[0]) + "</b><br>📤 " + p[1] + L(" envoyées", " sent") + "<br>✅ " + p[2] + L(" en ligne", " live") + "<br>🆕 " + p[3] + L(" produits ajoutés", " products added") + "<br>📸 " + p[4] + L(" photos", " photos");
+        bulle.style.display = "block";
+        var x = ev.clientX - r.left + 14; if (x + 190 > r.width) x = ev.clientX - r.left - 190;
+        bulle.style.left = x + "px"; bulle.style.top = Math.max(0, ev.clientY - r.top - 40) + "px";
+      };
+      g.onmouseleave = function () { bulle.style.display = "none"; };
+    });
   }
   charger();
-  ETAT.minuteur = setInterval(function () { rafraichirEtat().then(function () { rendreMenu("accueil"); charger(); }); }, 15000);
+  ETAT.minuteur = setInterval(function () { rafraichirEtat().then(function () { rendreMenu("accueil"); if (jour === dateIso(new Date())) charger(); }); }, 15000);
 }
 
 // ------------------------------------------------------------ page : nouvelle annonce
