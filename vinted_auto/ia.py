@@ -216,6 +216,14 @@ def resume_fiche(d: dict) -> dict:
     if d.get("variante_vendue"):
         # La déclinaison réellement achetée (taille / couleur / modèle) : le texte doit décrire CELLE-CI
         r["variante_vendue"] = d["variante_vendue"]
+        if d.get("autres_variantes"):
+            r["autres_variantes_non_vendues"] = d["autres_variantes"]
+        r["attention"] = (
+            "Ce produit existe en plusieurs versions et on vend UNIQUEMENT la variante_vendue. Le nom, la description et "
+            "certaines photos de la boutique décrivent souvent une autre version (la plus grande, ou plusieurs modèles "
+            "ensemble). Le titre et la description doivent décrire cette variante-là seulement (sa taille, ses dimensions, "
+            "son nombre de niveaux / de pièces, son modèle), jamais les autres versions."
+            + (" La 1re photo jointe est celle de la variante vendue : fie-toi à elle." if d.get("photo_variante") else ""))
     return r
 
 
@@ -386,6 +394,39 @@ def trier_photos(images: list):
         ids = json.loads(texte).get("photos_article") or []
     except ValueError:
         raise ErreurIA("Réponse illisible pour le tri des photos.")
+    return [i for i in ids if isinstance(i, int) and 0 <= i < len(images)]
+
+
+def photos_de_la_variante(reference, images: list, variante: str, autres: list):
+    """reference = (octets, type) de la photo propre à la variante achetée, ou None ; images = [(octets, type)] de la fiche.
+    -> indices des photos qui montrent UNIQUEMENT la variante achetée (même version, seule sur la photo)."""
+    import base64
+    b64 = lambda o: base64.b64encode(o).decode()
+    contenu = [{"type": "text", "text": (
+        "PHOTOS_VARIANTE. Un produit de boutique en ligne existe en plusieurs versions. On vend UNIQUEMENT la variante "
+        f"{variante}. Autres versions qui existent : {'; '.join(autres) or 'inconnues'}.")}]
+    if reference:
+        contenu.append({"type": "text", "text": "Photo de RÉFÉRENCE de la variante vendue (fournie par la boutique pour cette variante) :"})
+        contenu.append({"type": "image", "source": {"type": "base64", "media_type": reference[1], "data": b64(reference[0])}})
+    for i, (octets, typ) in enumerate(images):
+        contenu.append({"type": "text", "text": f"Photo {i} :"})
+        contenu.append({"type": "image", "source": {"type": "base64", "media_type": typ, "data": b64(octets)}})
+    contenu.append({"type": "text", "text": (
+        "Donne les numéros des photos qui montrent la variante vendue ET RIEN D'AUTRE : même forme, même taille, même nombre "
+        "de niveaux / d'étages / de pièces, même motif, même couleur que la référence (ou que la description de la variante). "
+        "EXCLUS toute photo qui montre une autre version, ou plusieurs versions ensemble (ex. un cadre soleil à côté d'un cadre "
+        "lune alors qu'on vend la lune ; une étagère 4 niveaux alors qu'on vend celle à 2 niveaux), toute photo où on ne peut pas "
+        "être sûr que c'est bien cette version, tout tableau des tailles et toute image surtout faite de texte. "
+        "Dans le doute, exclus : mieux vaut peu de photos justes que des photos trompeuses.")})
+    schema = {"type": "object", "additionalProperties": False, "required": ["photos_variante"],
+              "properties": {"photos_variante": {"type": "array", "items": {"type": "integer"}}}}
+    texte, usd = _appel("tri des photos de la variante", max_tokens=3000,
+                        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+                        messages=[{"role": "user", "content": contenu}])
+    try:
+        ids = json.loads(texte).get("photos_variante") or []
+    except ValueError:
+        raise ErreurIA("Réponse illisible pour le tri des photos de la variante.")
     return [i for i in ids if isinstance(i, int) and 0 <= i < len(images)]
 
 

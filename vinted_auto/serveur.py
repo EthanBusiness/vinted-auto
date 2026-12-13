@@ -43,7 +43,7 @@ def json_annonce(a: dict, detail=False) -> dict:
         "id": a["id"], "produit_id": a["produit_id"], "statut": a["statut"], "etape": atelier.ETAPES.get(a["statut"], a["statut"]),
         "erreur": a["erreur"], "titre": a["titre"] or fiche.get("titre") or p.get("lien", ""), "prix": a["prix"],
         "taille": a["taille"], "compte_id": a["compte_id"], "compte": c.get("login") or a["compte_id"],
-        "image": (fiche.get("images") or [""])[0], "photo_face": a["photo_face"], "photo_dos": a["photo_dos"],
+        "image": atelier.image_principale(fiche, atelier.demande_du_produit(p)) if p else "", "photo_face": a["photo_face"], "photo_dos": a["photo_dos"],
         "job_info": a["job_info"], "job_statut": a["job_statut"], "vinted_id": a["vinted_id"],
         "lien": fiche.get("lien") or p.get("lien", ""), "cree": a["cree"], "maj": a["maj"],
         "lecture_erreur": p.get("erreur", ""),
@@ -80,7 +80,7 @@ def json_annonce(a: dict, detail=False) -> dict:
             "fond_compte": atelier.utilise_fond_compte(analyse),
             "fond_compte_manuel": bool(analyse.get("fond_compte_manuel")),
             "vues": atelier.VUES[atelier.style_de(analyse)],
-            "images_article": atelier.images_article(fiche),
+            "images_article": atelier.images_article(fiche, atelier.demande_du_produit(p)) if p else [],
         })
         cp = atelier.compte_photos(analyse, c)    # le fond du compte pour CE type d'article
         d.update({

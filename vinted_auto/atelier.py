@@ -202,7 +202,8 @@ def nettoyer_fiche(d: dict) -> dict:
             image = s(v.get("image"), 400)
             variantes.append({"nom": nom, "prix": lire_prix(v.get("prix")),
                               "stock": int(stock) if stock.isdigit() else None, "id": s(v.get("id"), 40),
-                              "image": image if image.startswith("https://") else ""})
+                              "image": image if image.startswith("https://") else "",
+                              "mesures": s(v.get("mesures"), 300).strip()})
     fiche["variantes"] = variantes
     choisie = s(d.get("variante_choisie"), 60).strip()
     fiche["variante_choisie"] = choisie if choisie in vus else ""
@@ -241,6 +242,54 @@ def variante_de(fiche: dict, demande: str = ""):
         if mots and len({v["prix"] for v in mots}) == 1:
             return mots[0]
     return vs[0] if len(vs) == 1 else None
+
+
+def variante_vendue(fiche: dict, demande: str = ""):
+    """La variante achetée, seulement quand le produit en a plusieurs (sinon rien à distinguer)."""
+    if len(fiche.get("variantes") or []) < 2:
+        return None
+    return variante_de(fiche, demande)
+
+
+def mesures_variante(fiche: dict, v: dict) -> str:
+    """Dimensions de la variante : celles lues sur la boutique, sinon celles du guide des tailles du même nom."""
+    if v.get("mesures"):
+        return v["mesures"]
+    for t in fiche.get("tailles") or []:
+        if _norm(t.get("taille")) == _norm(v["nom"]) and t.get("mesures"):
+            return ", ".join(f"{k} : {x}" for k, x in t["mesures"].items())
+    return ""
+
+
+def texte_variante(fiche: dict, v: dict) -> str:
+    """« B (Longueur : 40 cm, …) à 14,82 € » : de quoi distinguer la variante vendue des autres."""
+    t = f"« {v['nom']} »"
+    m = mesures_variante(fiche, v)
+    if m:
+        t += f" ({m})"
+    if v.get("prix"):
+        t += f" à {v['prix']:.2f} €".replace(".", ",")
+    return t
+
+
+def version_vendue(fiche: dict, demande: str = ""):
+    """Ce qui distingue l'article vendu des autres versions du même produit : la variante achetée (taille, modèle…)
+    et/ou la couleur / le modèle de la page (Shein : une page par couleur, ex. cadre soleil OU cadre lune).
+    -> {nom, image, texte, autres} ou None si le produit n'existe qu'en une version."""
+    v = variante_vendue(fiche, demande)
+    couleurs = [c["nom"] for c in fiche.get("couleurs_dispo") or []]
+    coul = fiche.get("couleur") if len(couleurs) > 1 and fiche.get("couleur") else ""
+    if not v and not coul:
+        return None
+    textes, autres = [], []
+    if v:
+        textes.append(texte_variante(fiche, v))
+        autres += [texte_variante(fiche, x) for x in fiche["variantes"] if x is not v][:15]
+    if coul:
+        textes.append(f"couleur / modèle « {coul} »")
+        autres += [f"couleur / modèle « {c} »" for c in couleurs if _norm(c) != _norm(coul)][:15]
+    return {"nom": ((v or {}).get("nom") or "") + "|" + coul, "image": (v or {}).get("image") or "",
+            "texte": ", ".join(textes), "autres": autres}
 
 
 def taille_de_variante(fiche: dict, demande: str) -> str:
@@ -383,8 +432,14 @@ def generer(produit_id: int, annonce_ids=None):
             except scalency.ErreurScalency:
                 cats = []
             vendue = variante_de(fiche, demande_du_produit(p))
-            fiche_ia = dict(fiche, variante_vendue=vendue["nom"]) if vendue and len(fiche.get("variantes") or []) > 1 else fiche
-            photos_ia = photos_pour_ia(fiche)
+            fiche_ia = fiche
+            version = version_vendue(fiche, demande_du_produit(p))
+            if version:
+                # Le nom et le texte de la boutique décrivent souvent la plus grande version (« 3 niveaux ») ou plusieurs
+                # modèles : l'IA doit décrire LA version achetée, d'après sa photo et ses dimensions.
+                fiche_ia = dict(fiche, variante_vendue=version["texte"], autres_variantes=version["autres"],
+                                photo_variante=bool(version["image"]))
+            photos_ia = photos_pour_ia(fiche, demande=demande_du_produit(p))
             res, usd = ia.analyser(fiche_ia, len(annonces), cats, famille, photos_ia)
             # 2e passage, rien que pour la catégorie Vinted (c'est là que l'IA se trompait le plus)
             if cats:
@@ -405,11 +460,16 @@ def generer(produit_id: int, annonce_ids=None):
             return
         try:
             trier_photos(produit_id)
-            p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
-            fiche = json.loads(p["donnees"] or "{}")
         except Exception as e:  # noqa : le tri est un plus, jamais bloquant
             if not isinstance(e, ia.ErreurIA):
                 log_erreur("tri des photos", e)
+        try:
+            trier_photos_variante(produit_id)
+        except Exception as e:  # noqa : sans ce tri, on n'envoie que la photo propre à la variante
+            if not isinstance(e, ia.ErreurIA):
+                log_erreur("tri des photos de la variante", e)
+        p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+        fiche = json.loads(p["donnees"] or "{}")
         analyse = {k: res.get(k) for k in ("description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
                                             "mise_en_situation", "second_angle", "presentation", "porteur")}
         analyse["famille"] = famille
@@ -608,10 +668,14 @@ def refaire_prompts(annonce_id: int):
     analyse = json.loads(p["analyse"] or "{}")
     fiche = json.loads(p["donnees"] or "{}")
     face, dos = construire_prompts(analyse, fiche, c, (a.get("variation") or 0) * 7 + annonce_id)
-    v = variante_de(fiche, demande_du_produit(p))
-    if v and len(fiche.get("variantes") or []) > 1:
-        ligne = (f"\n\nVARIANTE VENDUE : « {v['nom']} ». Si les photos du site montrent plusieurs couleurs, tailles ou modèles, "
-                 "montre EXACTEMENT cette variante-là (sa couleur, sa taille, son nombre de pièces), aucune autre.")
+    v = version_vendue(fiche, demande_du_produit(p))
+    if v:
+        ligne = (f"\n\nVARIANTE VENDUE : {v['texte']}. Montre EXACTEMENT cette variante-là (sa forme, sa taille, "
+                 "son nombre de niveaux / de pièces, sa couleur, son motif), aucune autre version du produit, jamais plusieurs "
+                 "modèles côte à côte.")
+        if v.get("image"):
+            ligne += (" La photo de l'article jointe est celle de CETTE variante : reproduis-la fidèlement ; ignore les flèches, "
+                      "cotes, chiffres et textes éventuellement dessinés dessus (ils ne font pas partie de l'objet).")
         face, dos = face + ligne, dos + ligne
     db.maj("annonces", annonce_id, prompt_face=face, prompt_dos=dos)
 
@@ -625,28 +689,46 @@ CADRAGE = ("CADRAGE SERRÉ, pour que l'article saute aux yeux : photo verticale 
            "chevilles. Le décor n'apparaît qu'autour de la silhouette, légèrement flou.")
 
 
-def images_candidates(fiche: dict) -> list:
+def images_candidates(fiche: dict, demande: str = "") -> list:
     imgs = fiche.get("images") or []
     nb = fiche.get("nb_photos_couleur")
     if isinstance(nb, int) and nb >= 2:
         imgs = imgs[:nb]          # seulement les photos de la couleur (le tableau des tailles est souvent après)
-    v = variante_de(fiche, fiche.get("variante_choisie") or fiche.get("taille_choisie") or "")
-    if v and v.get("image") and len(fiche.get("variantes") or []) > 1:
+    v = variante_vendue(fiche, demande)
+    if v and v.get("image"):
         imgs = [v["image"]] + [u for u in imgs if u != v["image"]]   # la photo de LA variante choisie en premier
     return [u for u in imgs if not re.search(r"size|chart|taille|guide", u, re.I)]
 
 
-def images_article(fiche: dict) -> list:
-    """Photos de l'article à joindre dans Gemini : sans le tableau des tailles (tri par l'IA) ni celles retirées à la main."""
+def images_article(fiche: dict, demande: str = "") -> list:
+    """Photos de l'article à joindre pour les photos auto : sans le tableau des tailles (tri par l'IA) ni celles retirées à la main.
+    Produit à plusieurs variantes : UNIQUEMENT la photo de la variante achetée, car les photos générales de la fiche
+    montrent souvent une autre version (ex. étagère 3 niveaux alors qu'on vend celle à 1 niveau)."""
+    v = version_vendue(fiche, demande)
     exclues = set(fiche.get("images_exclues") or [])
-    return [u for u in images_candidates(fiche) if u not in exclues][:NB_IMAGES_ARTICLE]
+    verifiees = fiche.get("photos_variante") or {}
+    if v and verifiees.get("nom") == v["nom"]:
+        # Photos vérifiées par l'IA : elles montrent cette version seule (pas l'autre taille, pas 2 modèles côte à côte)
+        sures = [u for u in verifiees.get("urls") or [] if u not in exclues]
+        imgs = ([v["image"]] if v.get("image") and v["image"] not in exclues else []) + sures
+        # Aucune photo sûre : on n'envoie rien plutôt qu'une photo d'une autre version (photos auto bloquées)
+        return imgs[:NB_IMAGES_ARTICLE]
+    if v and v.get("image") and v["image"] not in exclues:
+        return [v["image"]]
+    return [u for u in images_candidates(fiche, demande) if u not in exclues][:NB_IMAGES_ARTICLE]
 
 
-def photos_pour_ia(fiche: dict, n: int = 3) -> list:
-    """Les premières photos du produit [(octets, type)] pour que Claude décrive ce qu'il voit. Jamais bloquant."""
+def image_principale(fiche: dict, demande: str = "") -> str:
+    v = variante_vendue(fiche, demande)
+    return (v or {}).get("image") or (fiche.get("images") or [""])[0]
+
+
+def photos_pour_ia(fiche: dict, n: int = 3, demande: str = "") -> list:
+    """Les premières photos du produit [(octets, type)] pour que Claude décrive ce qu'il voit. Jamais bloquant.
+    Si la variante achetée a sa photo, c'est la 1re (les suivantes peuvent montrer une autre version)."""
     from . import paquet
     res = []
-    for u in images_candidates(fiche)[:n]:
+    for u in images_candidates(fiche, demande)[:n]:
         try:
             octets = paquet._image_shein(u)
         except RuntimeError:
@@ -684,6 +766,38 @@ def trier_photos(produit_id: int):
     db.maj("produits", produit_id, donnees=fiche)
 
 
+def trier_photos_variante(produit_id: int):
+    """Produit à plusieurs variantes : l'IA compare chaque photo de la fiche à la variante achetée (sa photo à elle,
+    ses dimensions) et ne garde que celles qui montrent CETTE version seule. Le résultat est gardé par variante."""
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+    fiche = json.loads(p["donnees"] or "{}")
+    v = version_vendue(fiche, demande_du_produit(p))
+    if not v:
+        return
+    deja = fiche.get("photos_variante") or {}
+    if deja.get("nom") == v["nom"]:
+        return
+    from . import paquet
+    charger = lambda u: (lambda o: (o, "image/png" if o[:4] == b"\x89PNG" else "image/webp" if o[8:12] == b"WEBP" else "image/jpeg"))(
+        paquet._image_shein(u))
+    reference = None
+    if v.get("image"):
+        try:
+            reference = charger(v["image"])
+        except RuntimeError:
+            reference = None
+    urls, images = [], []
+    for u in [x for x in images_candidates(fiche) if x != v.get("image")][:10]:
+        try:
+            images.append(charger(u))
+            urls.append(u)
+        except RuntimeError:
+            continue
+    gardees = ia.photos_de_la_variante(reference, images, v["texte"], v["autres"]) if images else []
+    fiche["photos_variante"] = {"nom": v["nom"], "urls": [urls[i] for i in gardees]}
+    db.maj("produits", produit_id, donnees=fiche)
+
+
 def retirer_image(produit_id: int, url: str, remettre=False):
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     if not p:
@@ -693,7 +807,7 @@ def retirer_image(produit_id: int, url: str, remettre=False):
     if remettre:
         exclues.discard(url)
     else:
-        if url not in (fiche.get("images") or []):
+        if url not in (fiche.get("images") or []) + [v.get("image") for v in fiche.get("variantes") or []]:
             raise ValueError("Image inconnue.")
         exclues.add(url)
     fiche["images_exclues"] = sorted(exclues)
@@ -1197,7 +1311,7 @@ def creer_photos_auto(annonce_id: int):
                 return
             if a["photo_face"] and a["photo_dos"]:
                 return
-            _, fichiers = paquet.contenu(annonce_id, "tout")
+            _, fichiers = paquet.contenu(annonce_id, "tout", strict=True)
             images = [(o, gemini.type_image(o)) for _, o in fichiers]
             cout = 0.0
             if a["photo_face"] and (IMAGES / a["photo_face"]).is_file():
@@ -1299,9 +1413,14 @@ def choisir_variante(produit_id: int, nom: str) -> list:
     if nom not in noms:
         raise ValueError("Variante inconnue : relis la fiche produit.")
     ancienne = fiche.get("variante_choisie")
+    avant = (variante_de(fiche, demande_du_produit(p)) or {}).get("nom")    # celle sur laquelle les annonces ont été faites
     fiche["variante_choisie"] = nom
     fiche.pop("photos_triees", None) if noms[nom].get("image") else None
     db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:60], prix_achat_manuel=0)
+    if avant and avant != nom:
+        # Autre variante = autre article (taille, nombre de niveaux, modèle) : texte, prix ET photos se refont entièrement
+        db.ex("UPDATE annonces SET statut = 'variante', photo_face = '', photo_dos = '', photos_en_ligne = '[]', maj = ? "
+              "WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'echec')", (time.time(), produit_id))
     # Annonces qui attendaient ce choix : la rédaction démarre maintenant
     en_attente = db.q("SELECT id FROM annonces WHERE produit_id = ? AND statut = 'variante'", (produit_id,))
     if en_attente:

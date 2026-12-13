@@ -42,7 +42,7 @@ def _court(texte: str, n=40) -> str:
     return re.sub(r"\s+", " ", t)[:n].strip() or "article"
 
 
-def contenu(annonce_id: int, quoi: str = "tout"):
+def contenu(annonce_id: int, quoi: str = "tout", strict: bool = False):
     """-> (nom du dossier, [(nom de fichier, octets)]) dans l'ordre attendu par le prompt."""
     a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
     if not a:
@@ -52,7 +52,7 @@ def contenu(annonce_id: int, quoi: str = "tout"):
     fiche = json.loads(p["donnees"] or "{}")
     fichiers = []
     n = 1
-    from .atelier import compte_photos
+    from .atelier import compte_photos, demande_du_produit
     analyse = json.loads(p["analyse"] or "{}")
     c = compte_photos(analyse, c)    # le fond du compte qui correspond au type (vêtement, objet, bijou)
     if not c and quoi == "scene":
@@ -68,7 +68,12 @@ def contenu(annonce_id: int, quoi: str = "tout"):
                 fichiers.append((f"{n} - {nom}.{ext}", (IMAGES / c[cle]).read_bytes()))
                 n += 1
     if quoi != "scene":
-        for url in images_article(fiche):
+        urls = images_article(fiche, demande_du_produit(p))
+        if not urls and strict:
+            # Photos auto : jamais à partir d'une photo qui montre une autre version de l'article
+            raise ValueError("Aucune photo de la fiche ne montre seulement la variante achetée (les autres montrent une autre "
+                             "version ou plusieurs modèles ensemble) : fais les photos à la main avec ta propre photo de l'article.")
+        for url in urls:
             fichiers.append((f"{n} - article.jpg", _image_shein(url)))
             n += 1
     if not fichiers:
