@@ -91,6 +91,9 @@ def reponse_claude(corps):
         photos = [b for b in corps["messages"][0]["content"] if b.get("type") == "image"]
         garder = [i for i, b in enumerate(photos) if b"guide02" not in base64.b64decode(b["source"]["data"])]
         texte = json.dumps({"photos_article": garder})
+    elif fmt and "PHOTOS_VARIANTE" in texte_user:
+        nb = sum(1 for b in corps["messages"][0]["content"] if b.get("type") == "text" and b.get("text", "").startswith("Photo "))
+        texte = json.dumps({"photos_variante": list(range(nb))[:1]})
     elif fmt and "TYPE_PRODUIT" in texte_user:
         lampe = "Lampe" in texte_user
         texte = json.dumps({"famille": "maison_deco" if lampe else "vetement", "univers": 1918 if lampe else 1904})
