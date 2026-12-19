@@ -46,13 +46,92 @@ def taille_lettre(t: str) -> str:
     return CURVE.get(t, t)
 
 
-def choisir_taille(taille: str, details_catalogue: dict):
-    """Trouve le size_id Vinted pour une taille Shein. Renvoie (size_id, libellé) ou (None, '')."""
+def _nombres(t: str) -> list:
+    """« 30*50cm » -> [30.0, 50.0] ; « 14,1 mm » -> [14.1]."""
+    return [float(x.replace(",", ".")) for x in re.findall(r"\d+(?:[.,]\d+)?", t or "")]
+
+
+def _est_unique(t: str) -> bool:
+    u = sans_accents(t).upper()
+    return u in UNIQUE or "UNIQUE" in u or "ONE SIZE" in u or "ONESIZE" in u or "FREE SIZE" in u
+
+
+def _toutes_tailles(details_catalogue: dict) -> list:
+    return [s for g in (details_catalogue or {}).get("size_groups") or [] for s in g.get("sizes") or []]
+
+
+def _premiere(sizes, *mots):
+    """Première option dont le titre est (ou contient) un des mots : « Taille unique », « Ajustable », « Autre »."""
+    for mot in mots:
+        for s in sizes:
+            t = sans_accents(s.get("title", ""))
+            if t == mot or (mot == "taille unique" and _est_unique(s.get("title", ""))):
+                return s["id"], s["title"]
+    return None
+
+
+def _par_nombres(taille: str, sizes: list, mesures: str = ""):
+    """Correspondances par les chiffres, pour les catégories dont les tailles ne sont pas des lettres."""
+    brut = re.sub(r"(?i)\b\d+\s*(pc|pcs|pi[eè]ces?|paires?|pairs?|set|lot)\b", " ", taille or "")
+    n = _nombres(brut)
+    titres = [(s, sans_accents(s.get("title", ""))) for s in sizes]
+    # 1) dimensions « 30*50 » / « 30x50cm » -> « 30 x 50 cm » (dans un sens ou dans l'autre)
+    if len(n) >= 2 and re.search(r"\d\s*[*xX×]\s*\d", brut):
+        for s, t in titres:
+            m = _nombres(t)
+            if len(m) >= 2 and sorted(m[:2]) == sorted(n[:2]) and "x" in t:
+                return s["id"], s["title"]
+    # 2) bagues en mm : taille US (« Size 11 »), tour de doigt (mm) ou diamètre (mm) -> diamètre le plus proche
+    en_mm = [(s, _nombres(t)[0]) for s, t in titres if "mm" in t and _nombres(t)]
+    if en_mm and n:
+        v = n[0]
+        diam = 11.63 + 0.8128 * v if v <= 13.5 else (v / 3.1416 if v >= 40 else v)
+        s, _ = min(en_mm, key=lambda x: abs(x[1] - diam))
+        return s["id"], s["title"]
+    # 3) tranches « Jusqu'à 149 cm », « 150 cm - 199 cm », « 300 cm et plus » : la plus grande dimension (longueur)
+    tranches = []
+    for s, t in titres:
+        m = _nombres(t)
+        if not m or "cm" not in t:
+            continue
+        if t.startswith("jusqu"):
+            tranches.append((s, 0, m[0]))
+        elif "plus" in t:
+            tranches.append((s, m[0], 1e9))
+        elif len(m) == 2 and "x" not in t:
+            tranches.append((s, m[0], m[1] + 0.999))
+    if tranches:
+        valeurs = n or _nombres(mesures)
+        if valeurs:
+            v = max(valeurs)
+            for s, lo, hi in tranches:
+                if lo <= v <= hi:
+                    return s["id"], s["title"]
+    # 4) pointure / taille chiffrée seule (« EUR36-37 », « 38 », « CN46-47 ») : le premier nombre, en taille entière
+    if n and not re.search(r"\d\s*[*xX×]\s*\d", brut):
+        v = n[0]
+        if re.search(r"(?i)\bCN", brut) and v >= 30:
+            v -= 1          # pointures chinoises : environ 1 pointure au-dessus de la pointure européenne
+        for s, t in titres:
+            if re.fullmatch(r"(eu |fr )?\d+([.,]5)?", t) and _nombres(t)[0] == v:
+                return s["id"], s["title"]
+    return None
+
+
+def choisir_taille(taille: str, details_catalogue: dict, mesures: str = ""):
+    """Trouve le size_id Vinted pour une taille Shein. Renvoie (size_id, libellé) ou (None, '').
+    Ne renvoie jamais autre chose qu'une option du formulaire Vinted de la catégorie."""
     if not taille:
         return None, ""
     groupes = (details_catalogue or {}).get("size_groups") or []
+    sizes = _toutes_tailles(details_catalogue)
     lettre = taille_lettre(taille)
     brut = taille.strip()
+    # 0) « Taille unique » / « One size fits all » : Taille unique, sinon Ajustable (bagues), sinon Autre
+    if _est_unique(brut) or lettre == "Taille unique":
+        r = _premiere(sizes, "taille unique", "ajustable", "autre")
+        if r:
+            return r
     # 1) groupe « S / 36 / 8 » (le plus courant chez Vinted)
     for g in groupes:
         for s in g.get("sizes", []):
@@ -73,30 +152,40 @@ def choisir_taille(taille: str, details_catalogue: dict):
                 for s in g.get("sizes", []):
                     if s.get("title", "").upper() == prefixe + num:
                         return s["id"], s["title"]
+    # 4) dimensions, bagues, tranches de longueur, pointures en fourchette
+    r = _par_nombres(brut, sizes, mesures)
+    if r:
+        return r
     return None, ""
 
 
-def taille_par_defaut(details_catalogue: dict, famille: str = ""):
+def taille_par_defaut(details_catalogue: dict, famille: str = "", mesures: str = ""):
     """Taille Vinted à mettre quand la « taille » Shein n'en est pas une (ex. « Noir » pour un bonnet).
     Toujours une option du formulaire Vinted, sinon Vinted bloque l'annonce. Renvoie (size_id, libellé) ou (None, '')."""
-    sizes = [s for g in (details_catalogue or {}).get("size_groups") or [] for s in g.get("sizes") or []]
+    sizes = _toutes_tailles(details_catalogue)
     if not sizes:
         return None, ""
-    # 1) « Taille unique » si la catégorie la propose (bonnets, gants, écharpes…)
-    for s in sizes:
-        t = sans_accents(s.get("title", "")).upper()
-        if t in UNIQUE or "UNIQUE" in t or "ONE SIZE" in t:
-            return s["id"], s["title"]
+    # 1) « Taille unique », sinon « Ajustable » (bagues)
+    r = _premiere(sizes, "taille unique", "ajustable")
+    if r:
+        return r
     # 2) une seule taille possible : c'est elle
     if len(sizes) == 1:
         return sizes[0]["id"], sizes[0]["title"]
-    # 3) accessoire / objet sans taille réelle : la taille moyenne (M), jamais pour un vêtement ou des chaussures
-    if famille not in ("vetement", "chaussures"):
+    if famille in ("vetement", "chaussures"):
+        return None, ""
+    # 3) objets : d'après les dimensions de la fiche (longueur d'un rideau…), sinon « Autre »
+    r = _par_nombres("", sizes, mesures) if mesures else None
+    if r:
+        return r
+    r = _premiere(sizes, "autre")
+    if r:
+        return r
+    # 4) accessoire porté sans taille réelle : la taille moyenne (M)
+    if famille == "bijou_accessoire":
         for s in sizes:
             if s.get("title", "").split("/")[0].strip().upper() == "M":
                 return s["id"], s["title"]
-        milieu = sizes[len(sizes) // 2]
-        return milieu["id"], milieu["title"]
     return None, ""
 
 

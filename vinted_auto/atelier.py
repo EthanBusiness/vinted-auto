@@ -616,7 +616,9 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
         except scalency.ErreurScalency:
             details = {}
     famille = json.loads(p["analyse"] or "{}").get("famille") or "vetement"
-    size_id, libelle = choisir_taille(taille, details or {}) if taille else (None, "")
+    v_mes = variante_de(fiche, demande_du_produit(p))
+    mesures = (mesures_variante(fiche, v_mes) if v_mes else "")
+    size_id, libelle = choisir_taille(taille, details or {}, mesures) if taille else (None, "")
     lettre = taille_lettre(taille) if taille else ""
     if details:
         requise = bool(details.get("size_groups"))
@@ -626,7 +628,7 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
     sans_vraie_taille = famille not in ("vetement", "chaussures") or len(fiche.get("tailles") or []) <= 1
     if requise and details and not size_id and sans_vraie_taille:
         # La « taille » Shein n'existe pas dans le formulaire Vinted (« Noir », « 1pc »…) : on met une taille qui y est
-        size_id, libelle = taille_par_defaut(details, famille)
+        size_id, libelle = taille_par_defaut(details, famille, mesures)
         defaut = bool(size_id)
         if defaut:
             lettre = "Taille unique" if "UNIQUE" in libelle.upper() else libelle.split("/")[0].strip()
@@ -636,6 +638,8 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
             titre = f"{titre} taille {lettre}" if lettre != "Taille unique" else f"{titre} taille unique"
         nom_taille, nom_mesures = "Taille", f"Mesures de la taille {lettre}"
     elif famille == "chaussures":
+        if size_id and libelle and not defaut:
+            lettre = libelle.split("/")[0].strip()     # « EUR36-37 » -> « 36 » (la pointure du formulaire Vinted)
         if lettre and lettre != "Taille unique":
             titre = f"{titre} pointure {lettre}"
         nom_taille, nom_mesures = "Pointure", "Mesures"
@@ -643,6 +647,8 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
         nom_taille, nom_mesures = "Taille / modèle", "Dimensions"
         if defaut:
             nom_taille = "Taille"
+        elif lettre and size_id:
+            lettre = taille.strip()
         elif lettre and not size_id:
             lettre = taille.strip()
             if re.fullmatch(r"(?i)\d+\s*(pc|pcs|pi[eè]ces?|set|lot)", lettre):
@@ -1912,8 +1918,21 @@ def boucle_suivi(stop: threading.Event, intervalle=90):
             log_erreur("suivi", e)
 
 
+def reparer_tailles_en_attente():
+    """Au démarrage (donc juste après une mise à jour) : les annonces pas encore envoyées qui n'ont pas de taille
+    Vinted valide la reçoivent tout de suite, et l'ancien message « taille à choisir » disparaît s'il n'a plus lieu d'être."""
+    for a in db.q("SELECT * FROM annonces WHERE (size_id IS NULL OR size_id = 0) "
+                  "AND statut IN ('a_photographier', 'prete', 'echec', 'annulee', 'bloquee')"):
+        a = reparer_taille(a)
+        if a["statut"] == "echec" and (a["erreur"] or "").startswith("À compléter") and not verifier(a):
+            db.maj("annonces", a["id"], statut="prete", erreur="")
+        elif a["statut"] == "echec" and (a["erreur"] or "").startswith("À compléter"):
+            db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
+
+
 def reprendre_au_demarrage():
     """Si le site a été fermé pendant une rédaction, on la relance."""
+    lancer(reparer_tailles_en_attente)
     for p in db.q("SELECT DISTINCT produit_id FROM annonces WHERE statut = 'generation'"):
         lancer(generer, p["produit_id"])
     db.ex("UPDATE annonces SET statut = 'echec', erreur = 'Envoi interrompu (site fermé) : relance la publication.' WHERE statut = 'envoi'")
