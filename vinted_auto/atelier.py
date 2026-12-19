@@ -8,7 +8,7 @@ import urllib.parse
 
 from . import db, ia, photos, scalency
 from .config import IMAGES
-from .vinted import (choisir_taille, couleurs_ids, lire_prix, matieres_ids, prix_vente, taille_lettre)
+from .vinted import (choisir_taille, couleurs_ids, lire_prix, matieres_ids, prix_vente, taille_lettre, taille_par_defaut)
 
 # Étapes d'une annonce (affichées dans le site)
 ETAPES = {
@@ -622,6 +622,14 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
         requise = bool(details.get("size_groups"))
     else:
         requise = famille in ("vetement", "chaussures")
+    defaut = False
+    sans_vraie_taille = famille not in ("vetement", "chaussures") or len(fiche.get("tailles") or []) <= 1
+    if requise and details and not size_id and sans_vraie_taille:
+        # La « taille » Shein n'existe pas dans le formulaire Vinted (« Noir », « 1pc »…) : on met une taille qui y est
+        size_id, libelle = taille_par_defaut(details, famille)
+        defaut = bool(size_id)
+        if defaut:
+            lettre = "Taille unique" if "UNIQUE" in libelle.upper() else libelle.split("/")[0].strip()
     titre = a["titre_base"]
     if famille == "vetement":
         if lettre:
@@ -633,7 +641,9 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
         nom_taille, nom_mesures = "Pointure", "Mesures"
     else:   # objet, sac, bijou : la taille Shein est souvent un modèle ou des dimensions, pas une taille de vêtement
         nom_taille, nom_mesures = "Taille / modèle", "Dimensions"
-        if lettre and not size_id:
+        if defaut:
+            nom_taille = "Taille"
+        elif lettre and not size_id:
             lettre = taille.strip()
             if re.fullmatch(r"(?i)\d+\s*(pc|pcs|pi[eè]ces?|set|lot)", lettre):
                 nom_taille = ""    # « 1pc » n'apprend rien à l'acheteur : seules les dimensions sont ajoutées
@@ -1388,6 +1398,18 @@ def sku_de(p: dict) -> str:
     return prefixe + (p.get("sku") or p.get("goods_id") or f"P{p['id']}")
 
 
+def reparer_taille(a: dict) -> dict:
+    """Annonce faite avant la correction (taille « Noir » refusée par Vinted) : on remet une taille du formulaire Vinted."""
+    if a["size_id"] or not a.get("taille_requise", 1) or not a["catalog_id"] or not a["titre_base"] \
+            or a["statut"] in ("envoi", "en_file", "publiee"):
+        return a
+    try:
+        appliquer_taille(a["id"], a["taille"] or "")
+    except Exception as e:  # noqa : jamais bloquant, la vérification dira « taille à choisir »
+        log_erreur(f"taille {a['id']}", e)
+    return db.q1("SELECT * FROM annonces WHERE id = ?", (a["id"],))
+
+
 def verifier(a: dict) -> list:
     pb = []
     if not a["titre"] or len(a["titre"]) < 5:
@@ -1745,6 +1767,7 @@ def urls_photos(a: dict) -> list:
 def essai(annonce_id: int) -> str:
     a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
     p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
+    a = reparer_taille(a)
     pb = verifier(a)
     if pb:
         raise ValueError("À compléter : " + ", ".join(pb))
@@ -1773,6 +1796,7 @@ def publier_plusieurs(ids: list, ignorer_doublon=False):
             if not a or a["statut"] not in ("prete", "echec", "a_photographier", "annulee", "bloquee"):
                 continue
             p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
+            a = reparer_taille(a)
             pb = verifier(a)
             if pb:
                 db.maj("annonces", i, statut="echec" if a["statut"] not in ("a_photographier", "bloquee") else a["statut"],

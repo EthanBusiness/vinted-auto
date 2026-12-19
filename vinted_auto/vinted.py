@@ -76,6 +76,30 @@ def choisir_taille(taille: str, details_catalogue: dict):
     return None, ""
 
 
+def taille_par_defaut(details_catalogue: dict, famille: str = ""):
+    """Taille Vinted à mettre quand la « taille » Shein n'en est pas une (ex. « Noir » pour un bonnet).
+    Toujours une option du formulaire Vinted, sinon Vinted bloque l'annonce. Renvoie (size_id, libellé) ou (None, '')."""
+    sizes = [s for g in (details_catalogue or {}).get("size_groups") or [] for s in g.get("sizes") or []]
+    if not sizes:
+        return None, ""
+    # 1) « Taille unique » si la catégorie la propose (bonnets, gants, écharpes…)
+    for s in sizes:
+        t = sans_accents(s.get("title", "")).upper()
+        if t in UNIQUE or "UNIQUE" in t or "ONE SIZE" in t:
+            return s["id"], s["title"]
+    # 2) une seule taille possible : c'est elle
+    if len(sizes) == 1:
+        return sizes[0]["id"], sizes[0]["title"]
+    # 3) accessoire / objet sans taille réelle : la taille moyenne (M), jamais pour un vêtement ou des chaussures
+    if famille not in ("vetement", "chaussures"):
+        for s in sizes:
+            if s.get("title", "").split("/")[0].strip().upper() == "M":
+                return s["id"], s["title"]
+        milieu = sizes[len(sizes) // 2]
+        return milieu["id"], milieu["title"]
+    return None, ""
+
+
 def couleurs_ids(noms) -> list:
     ids = []
     index = {sans_accents(k): v for k, v in COULEURS.items()}
