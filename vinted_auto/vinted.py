@@ -132,6 +132,11 @@ def choisir_taille(taille: str, details_catalogue: dict, mesures: str = ""):
         r = _premiere(sizes, "taille unique", "ajustable", "autre")
         if r:
             return r
+    # 0 bis) bague ouverte / réglable : « Ajustable » si la catégorie le propose
+    if re.search(r"(?i)\b(open|ouverte?|r[ée]glable|adjustable|ajustable|resizable)\b", brut):
+        r = _premiere(sizes, "ajustable")
+        if r:
+            return r
     # 1) groupe « S / 36 / 8 » (le plus courant chez Vinted)
     for g in groupes:
         for s in g.get("sizes", []):
