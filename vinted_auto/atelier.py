@@ -1563,9 +1563,39 @@ def changer_prix_achat(produit_id: int, prix: float):
     db.maj("produits", produit_id, prix_achat_manuel=round(prix, 2))
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     regl = db.reglages()
-    for a in db.q("SELECT id FROM annonces WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'echec', 'annulee', 'bloquee')",
-                  (produit_id,)):
-        db.maj("annonces", a["id"], prix=prix_vente(prix_achat_produit(p), regl))
+    for a in db.q("SELECT id FROM annonces WHERE produit_id = ? AND statut IN (%s)" % ", ".join("?" * len(STATUTS_PRIX_MODIFIABLE)),
+                  (produit_id, *STATUTS_PRIX_MODIFIABLE)):
+        db.maj("annonces", a["id"], prix=prix_vente(prix_achat_produit(p), regl), prix_manuel=0)
+
+
+STATUTS_PRIX_MODIFIABLE = ('a_photographier', 'prete', 'echec', 'annulee', 'bloquee')
+
+
+def recalculer_prix() -> int:
+    """Applique la règle de prix actuelle aux annonces pas encore envoyées à Scalency.
+    Les annonces déjà en ligne gardent leur prix (on ne touche pas à Vinted sans qu'Ethan le demande),
+    et un prix tapé à la main n'est pas écrasé."""
+    regl = db.reglages()
+    n = 0
+    for a in db.q("SELECT a.id, a.prix, a.produit_id FROM annonces a WHERE a.prix_manuel = 0 AND a.statut IN (%s)"
+                  % ", ".join("?" * len(STATUTS_PRIX_MODIFIABLE)), STATUTS_PRIX_MODIFIABLE):
+        p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
+        if not p:
+            continue
+        nouveau = prix_vente(prix_achat_produit(p), regl)
+        if abs((a["prix"] or 0) - nouveau) > 0.004:
+            db.maj("annonces", a["id"], prix=nouveau)
+            n += 1
+    return n
+
+
+def recalculer_prix_si_migration():
+    """Une seule fois après la mise à jour « x3 après négociation »."""
+    if db.reglage("migration_prix_x3") == "a_recalculer":
+        try:
+            recalculer_prix()
+        finally:
+            db.set_reglage("migration_prix_x3", "1")
 
 
 def changer_compte(annonce_id: int, compte_id: str):

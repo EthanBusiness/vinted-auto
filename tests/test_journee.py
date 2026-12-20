@@ -48,7 +48,7 @@ for n in (1, 2):
     for vue in ("face", "dos"):
         (IMAGES / f"a{{n}}-{{vue}}.png").write_bytes({PNG!r})
     db.ex("INSERT INTO annonces(produit_id, compte_id, statut, titre, description, prix, catalog_id, size_id, taille_requise, "
-          "photo_face, photo_dos, prompt_face, prompt_dos, cree, maj) VALUES (?, 'c1', 'prete', ?, 'Joli sac en bon état', 14.9, 1, 1, 0, ?, ?, 'p', 'p', ?, ?)",
+          "photo_face, photo_dos, prompt_face, prompt_dos, prix_manuel, cree, maj) VALUES (?, 'c1', 'prete', ?, 'Joli sac en bon état', 14.9, 1, 1, 0, ?, ?, 'p', 'p', 1, ?, ?)",
           (pid, f"Sac bandoulière {{n}}", f"a{{n}}-face.png", f"a{{n}}-dos.png", time.time(), time.time()))
 """
     r = subprocess.run([sys.executable, "-c", code], cwd=str(RACINE), capture_output=True, text=True,

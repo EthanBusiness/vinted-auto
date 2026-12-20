@@ -24,7 +24,7 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
   Les comptes bloqués, en pause ou éteints dans Scalency ne peuvent pas être cochés.
 - **Variante** : s'il y a plusieurs tailles / couleurs / modèles, l'article attend ton choix. Les photos, le prix et le texte
   se font sur la variante choisie (jamais sur l'annonce générique).
-- **Prix** : prix d'achat de moins de 5 € → x3 + 5 € ; 5 € et plus → x2,5 + 5 € ; arrondi en ,90 (modifiable dans Réglages).
+- **Prix** : tu touches au moins 3 × le prix d'achat **après** la négociation de Scalency. Prix affiché = le plus grand de « objectif ÷ 0,80 » (offres acceptées jusqu'à -20 %) et « objectif + 5 € » (offre aux likes), arrondi au ,90 au-dessus. Ex. : Shein 10 € → 37,90 €. Remise max et offre aux likes modifiables dans Réglages.
 - **Photos** : interrupteur en haut de la page. « Manuel » = images et prompt à copier dans Gemini ; « API » = Gemini ou
   ChatGPT les crée tout seul.
 - **Publication** : interrupteur en haut. « Manuelle » = bouton « Publier » ; « Auto » = l'annonce part dès que ses photos sont faites.
