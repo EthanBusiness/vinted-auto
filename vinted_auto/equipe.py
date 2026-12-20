@@ -66,7 +66,7 @@ def nb_a_verifier() -> int:
 def carte_verif(a: dict) -> dict:
     """Tout ce qu'il faut pour comparer : photos du site, photos créées, et ce qui sera écrit sur Vinted."""
     d = json_annonce(a, detail=True)
-    p = db.q1("SELECT donnees, taille_demandee FROM produits WHERE id = ?", (a["produit_id"],)) or {}
+    p = db.q1("SELECT donnees, taille_demandee, variante_auto_faite FROM produits WHERE id = ?", (a["produit_id"],)) or {}
     fiche = json.loads(p.get("donnees") or "{}")
     v = atelier.variante_de(fiche, atelier.demande_du_produit(p)) if p else None
     mesures = atelier.mesures_variante(fiche, v) if v else ""
@@ -74,6 +74,7 @@ def carte_verif(a: dict) -> dict:
               "photo_dos", "images_article", "lien", "catalogue", "prix_achat", "variante", "verif", "verif_note",
               "erreur", "attributs_libelles", "color_ids")
     r = {k: d.get(k) for k in garder}
+    r["variante_auto"] = (p.get("variante_auto_faite") or "") if p else ""
     r["mesures"] = mesures
     r["photos_auto_en_cours"] = a["id"] in atelier.PHOTOS_EN_COURS
     return r
@@ -135,6 +136,7 @@ def journee(role: str) -> dict:
         "role": role, "verification_active": actif,
         "a_verifier": [carte_verif(a) for a in a_verif], "nb_a_verifier": nb_a_verifier(),
         "photos_en_preparation": en_cours,
+        "preparation": atelier.etat_preparation(),
         "signalees": [carte_verif(a) for a in signalees],
         "remises": remises(),
         "objectif_sourcing": objectif,
@@ -179,8 +181,8 @@ def decider(annonce_id: int, decision: str, raison: str = "", note: str = "") ->
                verif_le=time.time(), verif_par=qui, erreur="")
         db.noter("verif_photos", r[1] if r else note, annonce_id=annonce_id, produit_id=a["produit_id"])
         if atelier.photos_auto_actives():
-            atelier.PHOTOS_EN_COURS.add(annonce_id)
-            atelier.lancer(atelier.creer_photos_auto, annonce_id)
+            atelier.ESSAIS_PHOTOS.pop(annonce_id, None)
+            atelier.programmer_photos(annonce_id)
             return "Nouvelles photos en cours, avec ta correction. L'annonce reviendra ici pour être vérifiée."
         return "Photos à refaire : l'annonce est retournée dans « Photos »."
     if decision == "signaler":

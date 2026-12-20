@@ -103,9 +103,19 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
 
     // ---- Nouvelle annonce
     await page.goto(URL_SITE + "#ajouter");
+    await page.waitForSelector("#nbComptes");
+    await page.fill("#lien", "https://fr.shein.com/exemple-p-1.html\nhttps://fr.shein.com/exemple-p-2.html");
+    await page.press("#lien", "Enter");
+    await page.screenshot({ path: path.join(SORTIE, "3a-ajouter-nombre.png") });
+    await page.click('[data-retirer="0"]');
+    await page.click('[data-retirer="0"]');
+    await page.click('[name="mode"][value="cocher"]');
     await page.waitForSelector(".cc");
     if (await page.$('.cc[value="vt-9"]')) throw new Error("le compte banni est proposé");
-    await page.fill("#liens", `http://fr.shein.com:${FAUX}/SHEIN-LUNE-Robe-p-24616628.html?src=x`);
+    await page.fill("#lien", `http://fr.shein.com:${FAUX}/SHEIN-LUNE-Robe-p-24616628.html?src=x`);
+    await page.press("#lien", "Enter");
+    if ((await page.textContent("#nbLiens")).trim() !== "1") throw new Error("le lien collé + Entrée n'est pas compté");
+    await page.uncheck("#varAuto");      // ce scénario vérifie l'attente du choix de la variante
     await page.click('[data-type="vetement"]');
     await page.click('.cc[value="vt-1"]');
     await page.click('.cc[value="vt-2"]');

@@ -121,11 +121,16 @@ COLONNES_AJOUTEES = {
                  # Vérification par l'employée (onglet « Ma journée ») : '' = à vérifier, ok, signalee (à voir par Ethan)
                  "verif": "TEXT DEFAULT ''", "verif_note": "TEXT DEFAULT ''", "verif_le": "REAL DEFAULT 0",
                  "verif_par": "TEXT DEFAULT ''",
-                 "consigne_photos": "TEXT DEFAULT ''"},   # correction demandée à la vérification, ajoutée aux prompts
+                 "consigne_photos": "TEXT DEFAULT ''",    # correction demandée à la vérification, ajoutée aux prompts
+                 # 1 = photos API demandées et pas encore finies : relancées toutes seules si le serveur redémarre
+                 "photos_attente": "INTEGER DEFAULT 0"},
     "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise
                  "type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
                  "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)
-                 "prix_achat_manuel": "REAL DEFAULT 0"},  # prix d'achat corrigé à la main (0 = celui de la variante)
+                 "prix_achat_manuel": "REAL DEFAULT 0",   # prix d'achat corrigé à la main (0 = celui de la variante)
+                 # 1 = si plusieurs variantes et aucune précisée, le logiciel en choisit une tout seul (ajout en masse)
+                 "variante_auto": "INTEGER DEFAULT 0",
+                 "variante_auto_faite": "TEXT DEFAULT ''"},  # variante choisie toute seule (montrée à la vérification)
 }
 COLONNES_AJOUTEES["comptes"].update({
     # État réel du compte, lu dans Scalency : ok / pause / bloque / eteint / non_relie
