@@ -43,6 +43,9 @@ DETAIL = {
 }
 ITEMS_EXISTANTS = {"vt-2": [{"id": "999", "account_id": "vt-2", "title": "Robe déjà en ligne", "sku": "SHEIN-sz2310071691901000", "status": "active"}]}
 
+# Ventes (GET /orders), au format réel de Scalency (champs raccourcis) : onglet « Best-sellers »
+COMMANDES = []
+
 
 def gb_raw_data(goods_id="24616628", sn="sz2310071691901000"):
     # Structure copiée d'une vraie fiche fr.shein.com (novembre 2026), contenu raccourci
@@ -259,7 +262,15 @@ class H(BaseHTTPRequestHandler):
                 cid = int(p.rsplit("/", 1)[1])
                 return self.rep(200, dict(DETAIL_LAMPE if cid == 1934 else DETAIL, id=cid))
             if p == "/items":
+                if not q.get("account_id"):     # toutes les annonces (en ligne) de tous les comptes
+                    tout = [a for l in ITEMS_EXISTANTS.values() for a in l if a.get("status") == q.get("status", a.get("status"))]
+                    return self.rep(200, {"data": tout, "has_more": False, "next_cursor": None})
                 return self.rep(200, {"data": ITEMS_EXISTANTS.get(q.get("account_id"), []), "has_more": False, "next_cursor": None})
+            if p == "/orders":
+                o = int(q.get("cursor") or 0)
+                page = COMMANDES[o:o + 2]          # petites pages : on vérifie que toutes sont lues
+                plus = o + 2 < len(COMMANDES)
+                return self.rep(200, {"data": page, "has_more": plus, "next_cursor": str(o + 2) if plus else None, "total": len(COMMANDES)})
             if p == "/jobs":
                 if q.get("ids"):
                     JOURNAL["jobs_lus"] += 1

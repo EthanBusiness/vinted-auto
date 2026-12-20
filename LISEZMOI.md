@@ -35,6 +35,19 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 - Les annonces en file sur un compte devenu bloqué passent en « Compte indisponible » : déplace-les vers un autre compte.
 - Mode sombre et anglais (boutons en bas à gauche). En anglais, ce qui part sur Vinted reste en français.
 
+## Best-sellers : tes propres ventes
+
+Onglet **🏆 Best-sellers**. Toutes tes ventes lues dans Scalency (relues toutes les 15 minutes quand tu ouvres l'onglet,
+ou avec **🔄 Actualiser**), regroupées par article, sur 7 jours, 30 jours, 90 jours ou depuis le début :
+
+- combien de ventes, le chiffre d'affaires, le prix moyen, les annulations, et la marge quand Vinted Auto connaît le prix Shein ;
+- sur quels comptes l'article s'est vendu, sur lesquels il est en ligne en ce moment ;
+- **Mettre sur ces comptes** : coche les comptes libres, l'article repart dans le circuit normal (texte et photos propres
+  à chaque compte). S'il n'est jamais passé par Vinted Auto, la fiche Shein est relue depuis le lien connu de Scalency.
+- un tableau des ventes par compte (clique sur un compte pour ne voir que ses ventes).
+
+Le même compte qu'une vente n'est pas proposé : la remise en vente sur le même compte, c'est le Restocker de Scalency.
+
 ## Niches : ce qui se vend le mieux sur Vinted
 
 Onglet **📈 Niches**. Tant que le site est ouvert, il regarde chaque jour **toutes les catégories Vinted** (vêtements,
@@ -88,5 +101,6 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Serveur : Python (bibliothèque standard + `anthropic`), base SQLite, pages HTML/JS sans framework.
 - Test de bout en bout (Chromium + extension + faux services) : `node tests/e2e.js` (variable `PY` = Python avec `anthropic`).
 - Test du traqueur de niches (faux Vinted) : `python tests/test_niches.py`.
+- Test de l'onglet Best-sellers (faux Scalency) : `python tests/test_bestsellers.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.

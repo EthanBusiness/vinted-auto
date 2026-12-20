@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency, transfert
+from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency, transfert, ventes
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -1258,6 +1258,7 @@ ROUTES = [
     ("POST", r"/api/donnees", r_import, PATRON),
 ]
 ROUTES += niches.ROUTES   # traqueur de niches Vinted (onglet « Niches »)
+ROUTES += ventes.ROUTES   # tes ventes Scalency regroupées par article (onglet « Best-sellers »)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
 ACTIONS_NOTEES = {

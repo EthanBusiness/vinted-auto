@@ -1,0 +1,130 @@
+"""Onglet « Best-sellers » : ventes Scalency regroupées par article, comptes, remise sur d'autres comptes.
+Faux Scalency (aucune requête vers le vrai site), avec des commandes au format réel (relevé le 2026-12-20).
+
+Lancement : python tests/test_bestsellers.py
+"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RACINE))
+sys.path.insert(0, str(RACINE / "tests"))
+
+import faux_services  # noqa: E402
+
+serveur = ThreadingHTTPServer(("127.0.0.1", 0), faux_services.H)
+threading.Thread(target=serveur.serve_forever, daemon=True).start()
+PORT = serveur.server_address[1]
+
+os.environ.update({
+    "VINTED_AUTO_DONNEES": tempfile.mkdtemp(prefix="va-best-"),
+    "SCALENCY_BASE_URL": f"http://127.0.0.1:{PORT}/api/pub/public_api/v1",
+    "SCALENCY_API_KEY": "scal_live_test", "ANTHROPIC_API_KEY": "",
+    "HTTP_PROXY": "", "HTTPS_PROXY": "", "http_proxy": "", "https_proxy": "", "NO_PROXY": "*",
+})
+
+from vinted_auto import atelier, db, ventes  # noqa: E402
+
+etape = 0
+
+
+def ok(msg):
+    global etape
+    etape += 1
+    print(f"  ✔ {etape}. {msg}")
+
+
+def iso(jours):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - jours * 86400))
+
+
+ROBE = "https://fr.shein.com/Robe-Midi-Noire-p-24616628.html"
+LAMPE = "https://fr.shein.com/Lampe-Champignon-p-777777.html"
+
+
+def commande(n, compte, titre, prix, jours, sku="", lien="", vinted_id="", annulee=False):
+    return {"id": f"ag-{n}", "order_date": iso(jours), "title": titre, "account": compte, "subtotal": f"{prix:.2f}",
+            "state": "cancelled" if annulee else "to_order", "normalized_status": "cancelled" if annulee else "label_sent",
+            "items": [{"id": f"ag-{n}", "sku": sku or None, "title": titre, "thumbnail": f"https://images1.vinted.net/{n}.jpeg",
+                       "selling_price": f"{prix:.2f}", "purchase_price": None, "supplier_link": lien or None,
+                       "vinted_id": vinted_id or None, "product": {"purchase_price": None}}]}
+
+
+faux_services.COMMANDES[:] = [
+    commande(1, "compte_un", "Robe midi noire", 30, 1, sku="SHEIN-sz2310071691901000", lien=ROBE),
+    commande(2, "compte_un", "Robe midi noire manches bouffantes", 28, 3, sku="SHEIN-sz2310071691901000"),   # SKU seul
+    commande(3, "compte_deux", "Robe noire", 29.9, 5, vinted_id="111"),                                    # numéro Vinted seul
+    commande(4, "compte_un", "Robe midi noire", 30, 2, sku="SHEIN-sz2310071691901000", annulee=True),
+    commande(5, "compte_deux", "Lampe champignon", 15, 4, lien=LAMPE),
+    commande(6, "compte_deux", "Pull ancien", 20, 200, lien="https://fr.shein.com/Pull-p-555555.html"),
+]
+
+db.init()
+atelier.synchroniser_comptes()
+now = time.time()
+fiche = {"titre": "Robe midi", "prix": 8.0, "variantes": [], "goods_id": "24616628", "sku": "sz2310071691901000"}
+pid = db.ex("INSERT INTO produits(lien, goods_id, sku, statut, donnees, cree, maj) VALUES (?, ?, ?, 'lu', ?, ?, ?)",
+            (ROBE, "24616628", "sz2310071691901000", json.dumps(fiche), now, now))
+db.ex("INSERT INTO annonces(produit_id, compte_id, statut, vinted_id, titre_base, cree, maj) VALUES (?, 'vt-1', 'publiee', '111', 'Robe', ?, ?)",
+      (pid, now, now))
+
+# 1) lecture de Scalency : toutes les pages de commandes + les annonces en ligne
+assert ventes.classement()["pret"] is False
+ventes.rafraichir()
+assert not ventes.ETAT["erreur"], ventes.ETAT
+assert len(db.cache_get("ventes_commandes", 999)) == 6
+ok("toutes les pages de commandes sont lues (6 commandes)")
+
+# 2) 30 derniers jours : la robe regroupe lien, SKU seul et numéro Vinted seul
+r = ventes.classement(30)
+assert r["total"] == {"ventes": 4, "ca": 102.9, "annulees": 1, "articles": 2}, r["total"]
+robe = r["lignes"][0]
+assert robe["cle"] == "g24616628", robe["cle"]
+assert (robe["ventes"], robe["annulees"], robe["ca"]) == (3, 1, 87.9), robe
+assert robe["produit_id"] == pid and robe["prix_achat"] == 8.0 and robe["marge"] == 21.3, robe
+assert robe["vendu_sur"] == [{"login": "compte_un", "id": "vt-1", "n": 2}, {"login": "compte_deux", "id": "vt-2", "n": 1}], robe["vendu_sur"]
+ok("la robe : 3 ventes (lien, SKU seul, n° Vinted seul), 1 annulée, marge 29,30 − 8 = 21,30 €")
+
+# 3) comptes : en ligne sur compte_deux (annonce Scalency), déjà dans Vinted Auto sur compte_un -> aucun compte libre
+assert robe["en_ligne_sur"] == ["compte_deux"], robe["en_ligne_sur"]
+assert robe["libres"] == [], robe["libres"]
+lampe = r["lignes"][1]
+assert lampe["produit_id"] is None and lampe["marge"] is None
+assert [c["login"] for c in lampe["libres"]] == ["compte_deux", "compte_un"], lampe["libres"]
+ok("comptes libres : jamais un compte bloqué, ni un compte où l'article est déjà")
+
+# 4) période et filtre par compte
+assert ventes.classement(0)["total"]["ventes"] == 5
+assert ventes.classement(30, "compte_deux")["total"] == {"ventes": 2, "ca": 44.9, "annulees": 0, "articles": 2}
+st = {c["login"]: c for c in r["comptes"]}
+assert st["compte_un"]["ventes"] == 2 and st["compte_un"]["annulees"] == 1 and st["compte_deux"]["en_ligne"] == 1, st
+ok("filtres 30 j / tout / par compte, et tableau des ventes par compte")
+
+# 5) mettre la lampe (pas dans Vinted Auto) sur compte_un : la fiche part en lecture par l'extension
+res = ventes.remettre("g777777", ["vt-1", "vt-9"])       # vt-9 est bloqué : ignoré
+p2 = db.q1("SELECT * FROM produits WHERE id = ?", (res["produit_id"],))
+assert p2["lien"] == LAMPE and p2["statut"] == "lecture" and res["produits"][0]["lien"] == LAMPE
+assert [a["compte_id"] for a in db.q("SELECT compte_id FROM annonces WHERE produit_id = ?", (p2["id"],))] == ["vt-1"]
+ok("article jamais passé par Vinted Auto : créé depuis le lien Shein, compte bloqué écarté")
+
+# 6) la robe sur un compte où elle a déjà une annonce : refusé ; un nouveau compte : annonce créée
+try:
+    ventes.remettre("g24616628", ["vt-1"])
+    raise AssertionError("aurait dû refuser")
+except ValueError as e:
+    assert "déjà une annonce" in str(e), e
+db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES ('vt-5', 'compte_cinq', 1, 1, 'ok')")
+assert [c["id"] for c in ventes.classement(30)["lignes"][0]["libres"]] == ["vt-5"]
+res = ventes.remettre("g24616628", ["vt-5"])
+nouv = db.q1("SELECT * FROM annonces WHERE produit_id = ? AND compte_id = 'vt-5'", (pid,))
+assert res["produit_id"] == pid and nouv and nouv["variation"] == 1, (res, nouv)
+assert "vt-5" not in [c["id"] for c in ventes.classement(30)["lignes"][0]["libres"]]
+ok("article déjà dans Vinted Auto : nouvelle annonce du même produit sur le compte choisi")
+
+print("\nTout est bon ✔")
