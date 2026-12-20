@@ -486,12 +486,12 @@ function pageAjouter(h) {
   var mode = localStorage.getItem("ajout_mode") || "nombre";
   var nb = parseInt(localStorage.getItem("ajout_nb") || "3", 10) || 3;
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Nouvelles annonces", "New listings") + '</h1><p class="sous-titre">' +
-    L("Colle tes liens, choisis sur combien de comptes, clique sur Lancer : tu peux ensuite fermer le site, tout continue sur le serveur.", "Paste your links, choose how many accounts, click Start: you can then close the site, everything carries on on the server.") + "</p></div></div>" +
+    L("Colle tes liens, choisis la variante de chacun, puis les comptes, et clique sur Lancer : tu peux ensuite fermer le site, tout continue sur le serveur.", "Paste your links, pick each one's variant, then the accounts, and click Start: you can then close the site, everything carries on on the server.") + "</p></div></div>" +
     (h.q.erreur ? '<div class="alerte rouge">' + esc(h.q.erreur) + "</div>" : "") +
     '<div id="voyant"></div>' +
     '<div class="carte"><h2><span class="etape-num">1</span>' + L("Liens Shein ou Temu", "Shein or Temu links") + ' <span class="badge sans" id="nbLiens">0</span></h2>' +
     '<div class="ligne"><input id="lien" autocomplete="off" style="flex:1;min-width:0;width:auto" placeholder="' + L("Colle un lien puis appuie sur Entrée", "Paste a link then press Enter") + '"><button id="ajLien">＋ ' + L("Ajouter", "Add") + "</button></div>" +
-    '<p class="aide">' + L("Colle un lien, appuie sur Entrée, colle le suivant, Entrée… Tu peux aussi coller toute une liste d'un coup. Pour une taille précise, écris-la après le lien (ex : « …-p-123.html M »).", "Paste a link, press Enter, paste the next one, Enter… You can also paste a whole list at once. For a specific size, write it after the link (e.g. “…-p-123.html M”).") + "</p>" +
+    '<p class="aide">' + L("Colle un lien et appuie sur Entrée : la fiche est lue, puis tu cliques sur la variante que tu veux vendre (taille, modèle, couleur). Pendant la lecture, tu peux déjà coller le lien suivant.", "Paste a link and press Enter: the page is read, then you click the variant you want to sell (size, model, colour). While it reads, you can already paste the next link.") + "</p>" +
     '<div id="listeLiens" class="liste-liens"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">2</span>' + L("Type d'annonce", "Listing type") + "</h2>" + choixTypes("", true) +
     '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p></div>" +
@@ -500,9 +500,7 @@ function pageAjouter(h) {
     '<div id="modeNombre"><div class="ligne"><input type="number" id="nbComptes" min="1" max="50" value="' + nb + '" style="width:90px"><span id="nbDispo" class="aide"></span></div>' +
     '<p class="aide">' + L("Chaque produit part sur ce nombre de comptes, en priorité ceux qui ont le moins d'annonces en ce moment, et jamais sur un compte qui a déjà ce produit. Les comptes bloqués, en pause ou éteints sont laissés de côté.", "Each product goes on this many accounts, starting with those with the fewest listings right now, and never on an account that already has it. Banned, paused or switched-off accounts are skipped.") + "</p></div>" +
     '<div id="modeCocher"><div id="comptes">…</div><p class="aide">' + L("Plusieurs comptes = le même produit, mais une annonce différente sur chacun (photos, titre et description).", "Several accounts = the same product, but a different listing on each one (photos, title and description).") + "</p></div>" +
-    '<label style="margin-top:10px"><input type="checkbox" id="varAuto" style="width:auto"' + (localStorage.getItem("ajout_var_auto") === "0" ? "" : " checked") + "> " +
-    L("S'il y a plusieurs tailles ou modèles, choisir tout seul (taille M, sinon le 1er en stock)", "If there are several sizes or models, choose by itself (size M, otherwise the 1st in stock)") + "</label>" +
-    '<p class="aide">' + L("Décoché : l'article attend que quelqu'un choisisse la variante. Coché : rien ne bloque, et ton employée voit la variante choisie au moment de vérifier.", "Unticked: the item waits for someone to choose the variant. Ticked: nothing blocks, and your employee sees the chosen variant when checking.") + "</p></div>" +
+    "</div>" +
     '<div class="ligne"><button class="principal gros" id="go">🚀 ' + L("Lancer", "Start") + ' <span id="goNb"></span></button>' +
     (ext && extensionAncienne() ? '<span class="erreur">' + L("Extension à mettre à jour : chrome://extensions › ↻ sur « Vinted Auto ».", "Extension needs updating: chrome://extensions › ↻ on “Vinted Auto”.") + "</span>" :
       ext ? '<span class="aide ok">✔ ' + L("Extension Shein / Temu prête dans ce Chrome", "Shein / Temu extension ready in this Chrome") + "</span>" : '<span class="aide">' + L("Pas d'extension dans ce navigateur : la lecture se fera sur un autre PC qui l'a (MONEYMAKER). ", "No extension in this browser: reading will happen on another PC that has it (MONEYMAKER). ") + '<a href="#extension">' + L("L'installer ici", "Install it here") + "</a></span>") +
@@ -510,35 +508,98 @@ function pageAjouter(h) {
     '<div class="carte plate" style="margin-top:18px"><h2>💡 ' + L("Autre façon, depuis Shein ou Temu", "Another way, from Shein or Temu") + '</h2><p class="aide">' +
     L("Sur une fiche Shein ou Temu, choisis la taille / couleur puis clique sur l'icône de l'extension Vinted Auto (en haut à droite de Chrome) : la fiche arrive ici avec la variante déjà choisie.", "On a Shein or Temu page, choose the size / colour then click the Vinted Auto extension icon (top right of Chrome): the page arrives here with the variant already chosen.") + "</p></div>";
 
+  // Liens préparés : [{id, lien, variante}] gardés dans ce navigateur (la liste revient si on ferme la page)
+  try { liens = JSON.parse(localStorage.getItem("ajout_liens") || "[]").filter(function (l) { return l && l.id; }); } catch (e) { liens = []; }
+  var etats = {}, signature = "";
+  function garder() { localStorage.setItem("ajout_liens", JSON.stringify(liens.map(function (l) { return { id: l.id, lien: l.lien, variante: l.variante || "" }; }))); }
+  function court(u) { u = String(u || "").replace(/^https?:\/\/(www\.|fr\.|m\.)?/i, ""); return u.length > 80 ? u.slice(0, 77) + "…" : u; }
+  function manqueVariante(l) { var e = etats[l.id]; return e && e.statut === "lu" && (e.variantes || []).length > 1 && !l.variante; }
   function rendreListe() {
     $("#nbLiens").textContent = liens.length;
     $("#goNb").textContent = liens.length ? "(" + liens.length + ")" : "";
     $("#listeLiens").innerHTML = liens.map(function (l, i) {
-      var court = l.replace(/^https?:\/\/(www\.|fr\.|m\.)?/i, "");
-      return '<div class="lien-ligne"><span class="n">' + (i + 1) + '</span><span class="etire" title="' + esc(l) + '">' + esc(court.length > 90 ? court.slice(0, 87) + "…" : court) + '</span><button class="petit" data-retirer="' + i + '" title="' + L("Retirer", "Remove") + '">✕</button></div>';
+      var e = etats[l.id] || { statut: "lecture" };
+      var h = '<div class="lien-prep' + (manqueVariante(l) ? " a-choisir" : "") + '" id="lp' + l.id + '"><div class="ligne"><span class="n">' + (i + 1) + "</span>";
+      if (e.statut === "lu") {
+        h += (e.image ? '<img class="mini" src="' + esc(e.image) + '" referrerpolicy="no-referrer">' : "") +
+          '<span class="etire"><b>' + esc(e.titre) + '</b><br><span class="aide">' + (e.couleur ? esc(e.couleur) + " · " : "") + euros(e.prix) +
+          (e.deja_sur ? ' · <span style="color:var(--orange)">' + L("déjà sur ", "already on ") + e.deja_sur + L(" compte(s)", " account(s)") + "</span>" : "") + "</span></span>";
+      } else if (e.statut === "erreur") {
+        h += '<span class="etire"><span class="erreur">⚠️ ' + esc(e.erreur || L("Lecture impossible", "Could not read")) + '</span><br><span class="aide">' + esc(court(l.lien)) + '</span></span><button class="petit" data-relire="' + l.id + '">🔄 ' + L("Relire", "Read again") + "</button>";
+      } else {
+        h += '<span class="etire">⏳ ' + L("Lecture de la fiche…", "Reading the page…") + '<br><span class="aide">' + esc(court(l.lien)) + "</span></span>";
+      }
+      h += '<button class="petit" data-retirer="' + l.id + '" title="' + L("Retirer", "Remove") + '">✕</button></div>';
+      if (e.statut === "lu") {
+        if ((e.couleurs_dispo || []).length > 1) {
+          h += '<div class="couleurs">' + e.couleurs_dispo.map(function (c) {
+            var actif = c.nom === e.couleur;
+            return '<button type="button" class="petit' + (actif ? " actif" : "") + '" data-couleur="' + l.id + '" data-lien="' + esc(c.lien) + '"' + (actif ? " disabled" : "") + ">" +
+              (c.image ? '<img src="' + esc(c.image) + '" referrerpolicy="no-referrer">' : "") + esc(c.nom) + "</button>";
+          }).join("") + "</div>";
+        }
+        if ((e.variantes || []).length > 1) {
+          h += '<p class="aide" style="margin:8px 0 4px">' + (l.variante ? "🎯 " + L("Variante choisie : ", "Chosen variant: ") + "<b>" + esc(l.variante) + "</b>" : '<b style="color:var(--orange)">🎯 ' + L("Clique sur la variante que tu veux vendre :", "Click the variant you want to sell:") + "</b>") + "</p>" +
+            grilleVariantes(e.variantes, l.variante).replace(/data-variante=/g, 'data-pid="' + l.id + '" data-variante=');
+        }
+      }
+      return h + "</div>";
     }).join("");
-    $$("[data-retirer]").forEach(function (b) { b.onclick = function () { liens.splice(+b.dataset.retirer, 1); rendreListe(); }; });
+    $$("[data-retirer]").forEach(function (b) { b.onclick = function () {
+      var id = +b.dataset.retirer;
+      liens = liens.filter(function (x) { return x.id !== id; }); garder(); rendreListe();
+      api("DELETE", "/api/preparer/" + id).catch(function () { /* rien */ });
+    }; });
+    $$("[data-relire]").forEach(function (b) { b.onclick = function () {
+      api("POST", "/api/produits/" + b.dataset.relire + "/relire").then(function () { etats[b.dataset.relire].statut = "lecture"; rendreListe(); actualiser(); envoyerAExtension([{ id: +b.dataset.relire, lien: etats[b.dataset.relire].lien }]); }).catch(function (e) { toast(e.message); });
+    }; });
+    $$("[data-couleur]").forEach(function (b) { b.onclick = function () {
+      var id = +b.dataset.couleur;
+      api("POST", "/api/preparer/" + id + "/couleur", { lien: b.dataset.lien }).then(function () {
+        liens.forEach(function (x) { if (x.id === id) { x.lien = b.dataset.lien; x.variante = ""; } }); garder();
+        etats[id] = { statut: "lecture" }; rendreListe(); envoyerAExtension([{ id: id, lien: b.dataset.lien }]);
+      }).catch(function (e) { toast(e.message); });
+    }; });
+    $$("[data-pid]").forEach(function (b) { b.onclick = function () {
+      var id = +b.dataset.pid;
+      liens.forEach(function (x) { if (x.id === id) x.variante = b.dataset.variante; }); garder(); rendreListe();
+      if (!liens.some(manqueVariante)) $("#res").innerHTML = "";
+    }; });
+  }
+  function actualiser() {
+    if (!liens.length) { rendreListe(); return Promise.resolve(); }
+    return api("GET", "/api/preparer?ids=" + liens.map(function (l) { return l.id; }).join(",")).then(function (r) {
+      var vus = {};
+      (r.liens || []).forEach(function (e) {
+        vus[e.id] = 1; etats[e.id] = e;
+        liens.forEach(function (l) {
+          // La variante sélectionnée sur la page Shein (bouton de l'extension) est proposée d'office
+          if (l.id === e.id && !l.variante && e.variante_choisie && (e.variantes || []).length > 1) l.variante = e.variante_choisie;
+        });
+      });
+      // Liens déjà lancés ou effacés : retirés de la liste
+      liens = liens.filter(function (l) { return vus[l.id] && !etats[l.id].lance; }); garder();
+      var sig = JSON.stringify([liens, etats]);
+      if (sig !== signature && $("#listeLiens")) { signature = sig; rendreListe(); }
+    }).catch(function () { /* on réessaiera */ });
   }
   function ajouterTexte(texte) {
-    // Une ligne = un lien (+ taille éventuelle après le lien)
-    var nouveaux = 0, doublons = 0;
-    String(texte || "").split(/\n+/).forEach(function (ligne) {
-      var morceaux = ligne.trim().split(/\s+/);
-      var i = morceaux.findIndex(function (m) { return /^https?:\/\//i.test(m); });
-      if (i < 0) return;
-      // plusieurs liens collés sur la même ligne : chacun séparément
-      var autres = morceaux.slice(i + 1);
-      if (autres.some(function (m) { return /^https?:\/\//i.test(m); })) { lireLiens(ligne).forEach(function (u) { if (liens.indexOf(u) < 0) { liens.push(u); nouveaux++; } else doublons++; }); return; }
-      var l = (morceaux[i] + (autres.length ? " " + autres.join(" ") : "")).trim();
-      if (liens.some(function (x) { return x.split(/\s+/)[0] === morceaux[i]; })) { doublons++; return; }
-      liens.push(l); nouveaux++;
+    texte = String(texte || "").trim();
+    if (!texte) return;
+    // Lien déjà dans la liste : on ne le relit pas
+    var nouveaux = texte.split(/\n+/).filter(function (ligne) {
+      var u = lireLiens(ligne)[0];
+      return u && !liens.some(function (l) { return l.lien.split("?")[0] === u.split("?")[0]; });
     });
-    rendreListe();
-    if (doublons) toast(doublons + L(" lien(s) déjà dans la liste", " link(s) already in the list"));
-    return nouveaux;
+    if (!nouveaux.length) { toast(lireLiens(texte).length ? L("Ce lien est déjà dans la liste.", "This link is already in the list.") : L("Ce n'est pas un lien.", "That's not a link.")); return; }
+    api("POST", "/api/preparer", { liens: nouveaux.join("\n") }).then(function (r) {
+      r.liens.forEach(function (l) { liens.push({ id: l.id, lien: l.lien, variante: "" }); etats[l.id] = { statut: "lecture" }; });
+      garder(); rendreListe();
+      envoyerAExtension(r.liens.slice(0, 5));      // ce Chrome a l'extension : lecture tout de suite
+    }).catch(function (e) { toast(e.message, 6000); });
   }
   $("#lien").onkeydown = function (ev) {
-    if (ev.key === "Enter") { ev.preventDefault(); if (!ajouterTexte(this.value) && this.value.trim() && !lireLiens(this.value).length) toast(L("Ce n'est pas un lien.", "That's not a link.")); this.value = ""; }
+    if (ev.key === "Enter") { ev.preventDefault(); ajouterTexte(this.value); this.value = ""; }
   };
   $("#lien").onpaste = function (ev) {
     // Liste de plusieurs lignes collée d'un coup : tout est ajouté directement
@@ -547,6 +608,8 @@ function pageAjouter(h) {
   };
   $("#ajLien").onclick = function () { ajouterTexte($("#lien").value); $("#lien").value = ""; $("#lien").focus(); };
   $("#lien").focus();
+  rendreListe();
+  actualiser();
 
   function majMode() {
     mode = ($$("[name=mode]").filter(function (r) { return r.checked; })[0] || {}).value || "nombre";
@@ -571,13 +634,18 @@ function pageAjouter(h) {
     api("GET", "/api/preparation").then(function (p) { if ($("#voyant")) $("#voyant").innerHTML = voyantPreparation(p); }).catch(function () { /* rien */ });
   }
   voyant();
-  ETAT.minuteur = setInterval(voyant, 15000);
+  var tic = 0;
+  ETAT.minuteur = setInterval(function () { tic++; actualiser(); if (tic % 5 === 0) voyant(); }, 3000);
 
   $("#go").onclick = function () {
-    if ($("#lien").value.trim()) { ajouterTexte($("#lien").value); $("#lien").value = ""; }
     if (!liens.length) { $("#res").innerHTML = '<span class="erreur">' + L("Ajoute au moins un lien.", "Add at least one link.") + "</span>"; return; }
-    var corps = { liens: liens.join("\n"), type: type, variante_auto: $("#varAuto").checked };
-    localStorage.setItem("ajout_var_auto", $("#varAuto").checked ? "1" : "0");
+    var manque = liens.filter(manqueVariante);
+    if (manque.length) {
+      $("#res").innerHTML = '<span class="erreur">' + L("Choisis la variante de chaque article (encadrés en orange).", "Choose the variant of each item (framed in orange).") + "</span>";
+      var el = $("#lp" + manque[0].id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "" }; }), type: type };
     if (mode === "nombre") {
       var n = parseInt($("#nbComptes").value, 10);
       if (!(n >= 1)) { $("#res").innerHTML = '<span class="erreur">' + L("Mets un nombre de comptes.", "Enter a number of accounts.") + "</span>"; return; }
@@ -585,11 +653,10 @@ function pageAjouter(h) {
       corps.nb_comptes = n;
     } else corps.comptes = comptesCoches();
     var b = this; b.disabled = true;
-    api("POST", "/api/importer", corps).then(function (r) {
-      // Peu de liens : ce Chrome les lit tout de suite. Beaucoup : le serveur les distribue 5 par 5 aux Chrome qui lisent.
-      if (r.produits.length <= 5) envoyerAExtension(r.produits);
-      var nbAnnonces = r.produits.reduce(function (t, p) { return t + (p.comptes || 0); }, 0);
-      toast(r.produits.length + L(" produit(s) lancé(s), ", " product(s) started, ") + nbAnnonces + L(" annonce(s) à créer. Tu peux fermer le site : tout continue sur le serveur.", " listing(s) to create. You can close the site: everything carries on on the server.") +
+    api("POST", "/api/lancer", corps).then(function (r) {
+      liens = []; garder();
+      toast(r.produits.length + L(" produit(s) lancé(s), ", " product(s) started, ") + r.annonces + L(" annonce(s) à créer. Tu peux fermer le site : tout continue sur le serveur.", " listing(s) to create. You can close the site: everything carries on on the server.") +
+        (r.en_lecture ? " " + r.en_lecture + L(" pas encore lu(s) : sa variante sera à choisir dans Articles.", " not read yet: its variant will have to be chosen in Items.") : "") +
         (r.ignores && r.ignores.length ? " " + r.ignores.length + L(" lien(s) ignoré(s) : déjà sur tous les comptes.", " link(s) skipped: already on every account.") : ""), 9000);
       location.hash = r.produits.length === 1 ? "#articles?produit=" + r.produits[0].id : "#articles";
     }).catch(function (e) { $("#res").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; b.disabled = false; });

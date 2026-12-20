@@ -319,8 +319,16 @@ details summary { cursor: pointer; font-weight: 600; }
 .jr-zoom img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
 @media (max-width: 900px) { .jr-etapes, .jr-compare { grid-template-columns: 1fr; } }
 
-/* Nouvelles annonces : liste des liens ajoutés un par un (coller + Entrée) */
-.liste-liens { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 340px; overflow: auto; }
-.lien-ligne { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; background: var(--gris-doux); font-size: 13px; }
-.lien-ligne .n { min-width: 22px; font-weight: 700; color: var(--doux); }
-.lien-ligne .etire { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Nouvelles annonces : liens préparés un par un (coller + Entrée), lus puis variante choisie */
+.liste-liens { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.lien-prep { padding: 8px 10px; border-radius: 12px; background: var(--gris-doux); border: 1px solid transparent; font-size: 13px; }
+.lien-prep.a-choisir { border-color: var(--orange); }
+.lien-prep .n { min-width: 22px; font-weight: 700; color: var(--doux); }
+.lien-prep .mini { width: 44px; height: 58px; object-fit: cover; border-radius: 6px; flex: none; }
+.lien-prep .etire { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lien-prep .variantes { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.lien-prep .variante img { height: 90px; }
+.lien-prep .couleurs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lien-prep .couleurs button { gap: 6px; }
+.lien-prep .couleurs button.actif { border-color: var(--accent); background: var(--accent-doux); opacity: 1; }
+.lien-prep .couleurs img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }

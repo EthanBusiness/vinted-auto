@@ -274,6 +274,9 @@ class Handler(BaseHTTPRequestHandler):
                 nb = d.get("nb_comptes") or len(d.get("comptes") or [])
                 detail = f"{len(atelier.analyser_lignes(d.get('liens') or ''))} lien(s), {nb} compte(s)" + \
                     (" chacun (choisis tout seuls)" if d.get("nb_comptes") else "")
+            elif nom == "r_lancer":
+                nb = d.get("nb_comptes") or len(d.get("comptes") or [])
+                detail = f"{len(d.get('liens') or [])} lien(s), {nb} compte(s)" + (" chacun" if d.get("nb_comptes") else "")
             elif nom == "r_variante":
                 detail = str(d.get("variante") or d.get("nom") or "")
             elif nom in ("r_supprimer_plusieurs", "r_publier"):
@@ -798,6 +801,44 @@ def r_importer(h):
     h.json({"produits": produits, "ignores": ignores})
 
 
+def r_preparer(h):
+    try:
+        h.json({"liens": atelier.preparer_liens(str(h.corps_json().get("liens") or ""))})
+    except ValueError as e:
+        raise Refus(str(e))
+
+
+def r_preparer_etat(h):
+    ids = [int(x) for x in re.findall(r"\d+", h.params.get("ids") or "")]
+    h.json({"liens": atelier.etat_liens(ids)})
+
+
+def r_preparer_couleur(h, pid):
+    try:
+        atelier.changer_couleur_lien(int(pid), str(h.corps_json().get("lien") or ""))
+    except ValueError as e:
+        raise Refus(str(e))
+    h.json({"ok": True})
+
+
+def r_preparer_supprimer(h, pid):
+    try:
+        atelier.supprimer_lien(int(pid))
+    except ValueError:
+        pass            # déjà lancé ou déjà supprimé : rien à faire
+    h.json({"ok": True})
+
+
+def r_lancer(h):
+    d = h.corps_json()
+    try:
+        r = atelier.lancer_liens(d.get("liens") or [], d.get("comptes") or [], int(d.get("nb_comptes") or 0),
+                                 str(d.get("type") or ""))
+    except (TypeError, ValueError) as e:
+        raise Refus(str(e))
+    h.json(r)
+
+
 def r_preparation(h):
     h.json(atelier.etat_preparation())
 
@@ -1262,6 +1303,11 @@ ROUTES = [
     ("POST", r"/api/importer", r_importer, ADMIN),
     ("GET", r"/api/a-lire", r_a_lire, ADMIN),
     ("GET", r"/api/preparation", r_preparation, TOUS),
+    ("POST", r"/api/preparer", r_preparer, ADMIN),
+    ("GET", r"/api/preparer", r_preparer_etat, ADMIN),
+    ("POST", rf"/api/preparer/{N}/couleur", r_preparer_couleur, ADMIN),
+    ("DELETE", rf"/api/preparer/{N}", r_preparer_supprimer, ADMIN),
+    ("POST", r"/api/lancer", r_lancer, ADMIN),
     ("POST", rf"/api/shein/{N}", r_fiche, ADMIN),
     ("POST", rf"/api/produits/{N}/relire", r_relire, ADMIN),
     ("POST", rf"/api/produits/{N}/retirer-image", r_retirer_image, TOUS),
@@ -1298,7 +1344,7 @@ ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
 ACTIONS_NOTEES = {
-    "r_importer": "liens_ajoutes", "r_brouillon_valider": "liens_ajoutes", "r_publier": "publication_lancee",
+    "r_importer": "liens_ajoutes", "r_brouillon_valider": "liens_ajoutes", "r_lancer": "liens_ajoutes", "r_publier": "publication_lancee",
     "r_photo": "photo_main", "r_photos_auto": "photos_auto", "r_valider_photos": "photos_validees",
     "r_variante": "variante_choisie", "r_annonce_modifier": "annonce_modifiee", "r_refaire": "photos_refaites",
     "r_regenerer": "texte_refait", "r_annuler": "retiree_file", "r_retirer_vinted": "supprimee_vinted",

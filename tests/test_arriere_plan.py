@@ -133,6 +133,51 @@ def main():
             assert a["photos_attente"] == 0 and "à la main" in a["erreur"], a["erreur"]
     ok("Échec passager des photos : 2 nouveaux essais tout seuls, puis message « fais-les à la main »")
 
+    # --- Nouvelle annonce : lien collé + Entrée -> lu -> variante choisie par l'employée -> Lancer
+    prep = atelier.preparer_liens("https://fr.shein.com/robe-p-201.html")
+    bid = prep[0]["id"]
+    assert db.q1("SELECT brouillon, statut FROM produits WHERE id = ?", (bid,)) == {"brouillon": 1, "statut": "lecture"}
+    LANCES.clear()
+    f201 = fiche([v("S", 9.0), v("M", 12.4), v("L", 12.4)], "201")
+    f201["couleurs_dispo"] = [{"nom": "Noir", "lien": "https://fr.shein.com/robe-p-201.html"},
+                              {"nom": "Rouge", "lien": "https://fr.shein.com/robe-p-202.html"}]
+    atelier.recevoir_fiche(bid, f201)
+    e = atelier.etat_liens([bid])[0]
+    assert e["statut"] == "lu" and [x["nom"] for x in e["variantes"]] == ["S", "M", "L"] and not e["lance"], e
+    assert not LANCES and not db.q("SELECT id FROM annonces WHERE produit_id = ?", (bid,)), "rien ne doit démarrer avant Lancer"
+    ok("Lien collé + Entrée : fiche lue, variantes proposées, rien de rédigé tant qu'on n'a pas lancé")
+
+    try:
+        atelier.lancer_liens([{"id": bid}], [], nb_comptes=2)
+        raise AssertionError("aurait dû demander la variante")
+    except ValueError as err:
+        assert "Choisis la variante" in str(err) and "Robe" in str(err), err
+    assert not db.q("SELECT id FROM annonces WHERE produit_id = ?", (bid,))
+    r = atelier.lancer_liens([{"id": bid, "variante": "M"}], [], nb_comptes=2)
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (bid,))
+    assert r["annonces"] == 2 and p["brouillon"] == 0 and p["taille_demandee"] == "M", (r, dict(p))
+    assert json.loads(p["donnees"])["variante_choisie"] == "M" and atelier.prix_achat_produit(p) == 12.4
+    assert {a["statut"] for a in db.q("SELECT statut FROM annonces WHERE produit_id = ?", (bid,))} == {"generation"}
+    assert LANCES and LANCES[-1][0] == "generer"
+    assert atelier.etat_liens([bid])[0]["lance"]
+    ok("Lancer sans variante : refusé ; avec la variante M : prix 12,40 € et annonces rédigées sur M, jamais au hasard")
+
+    # Autre couleur (une page Shein par couleur) : la page de cette couleur est relue
+    b2 = atelier.preparer_liens("https://fr.shein.com/robe-p-201.html")[0]["id"]
+    atelier.recevoir_fiche(b2, f201)
+    atelier.changer_couleur_lien(b2, "https://fr.shein.com/robe-p-202.html")
+    p2 = db.q1("SELECT * FROM produits WHERE id = ?", (b2,))
+    assert p2["statut"] == "lecture" and p2["lien"].endswith("p-202.html") and p2["donnees"] in ("{}", "", None), dict(p2)
+    # Pas encore lu au moment de Lancer : les annonces attendent la lecture, puis le choix (pas de choix au hasard)
+    atelier.lancer_liens([{"id": b2}], ["c1"])
+    assert {a["statut"] for a in db.q("SELECT statut FROM annonces WHERE produit_id = ?", (b2,))} == {"lecture"}
+    atelier.recevoir_fiche(b2, fiche([v("S"), v("M")], "202"))
+    assert {a["statut"] for a in db.q("SELECT statut FROM annonces WHERE produit_id = ?", (b2,))} == {"variante"}
+    b3 = atelier.preparer_liens("https://fr.shein.com/robe-p-203.html")[0]["id"]
+    atelier.supprimer_lien(b3)
+    assert not db.q1("SELECT id FROM produits WHERE id = ?", (b3,))
+    ok("Autre couleur = la page de cette couleur est relue ; lancé avant la lecture = variante à choisir ensuite ; ✕ efface")
+
     # --- voyant du lecteur Shein
     e = atelier.etat_preparation()
     assert not e["lecteur_actif"] and e["a_lire"] >= 3, e
