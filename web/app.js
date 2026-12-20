@@ -70,7 +70,7 @@ function api(methode, chemin, corps, brut) {
   else if (corps !== undefined) { opts.body = JSON.stringify(corps); opts.headers["Content-Type"] = "application/json"; }
   return fetch(chemin, opts).then(function (r) {
     return r.text().then(function (t) {
-      var j = {}; try { j = t ? JSON.parse(t) : {}; } catch (e) { j = { erreur: L("Réponse illisible du site.", "Unreadable answer from the site.") }; }
+      var j = {}; try { j = t ? JSON.parse(t) : {}; } catch (e) { j = { erreur: L("Réponse illisible du site", "Unreadable answer from the site") + " (" + r.status + ")." }; }
       if (r.status === 401) { ETAT.role = null; afficherConnexion(); throw new Error(j.erreur || L("Connecte-toi.", "Please sign in.")); }
       if (!r.ok) throw new Error(j.erreur || ("Erreur " + r.status));
       return j;
@@ -211,6 +211,7 @@ function rafraichirEtat() {
       if (!e.cles.ANTHROPIC_API_KEY) manque.push(L("clé Claude", "Claude key"));
       if (!e.cles.SCALENCY_API_KEY) manque.push(L("clé Scalency", "Scalency key"));
       if (!e.cles.SUPABASE_URL || !e.cles.SUPABASE_KEY) manque.push(L("Supabase (photos)", "Supabase (photos)"));
+      if (e.volume_manquant && e.role === "admin") b += '<div class="alerte rouge">' + L("Pas de volume chez Railway : tes données seront effacées à chaque mise à jour. Dans Railway : ton service › Settings › Volumes › ajoute un volume avec « Mount path » = <code>/data</code>.", "No volume on Railway: your data will be wiped at every update. In Railway: your service › Settings › Volumes › add a volume with “Mount path” = <code>/data</code>.") + "</div>";
       if (manque.length && e.role === "admin") b += '<div class="alerte orange">' + L("À faire une seule fois : remplir ", "One-time setup: fill in ") + esc(manque.join(", ")) + L(" dans ", " in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</div>";
       var surCePC = e.local || e.en_ligne;
       if (surCePC && !extensionPresente()) b += '<div class="alerte orange">' + L("L'extension « lecteur Shein et Temu » n'est pas installée dans ce navigateur : ", "The “Shein and Temu reader” extension is not installed in this browser: ") + '<a href="#extension">' + L("l'installer (2 minutes)", "install it (2 minutes)") + "</a>.</div>";
@@ -1144,9 +1145,19 @@ function pageReglages() {
       var f = $("#fichierImport").files[0], b = this;
       if (!f) return toast(L("Choisis d'abord le fichier.", "Pick the file first."));
       if (!confirm(L("Remplacer les données du site par celles de ce fichier ?", "Replace the site's data with this file?"))) return;
-      b.disabled = true; b.textContent = L("Envoi…", "Uploading…");
-      api("POST", "/api/donnees", undefined, f).then(function (r) { toast(r.message, 9000); attendreRedemarrage(); })
-        .catch(function (e) { toast(e.message, 9000); b.disabled = false; b.textContent = "⬆️ " + L("Importer", "Import"); });
+      b.disabled = true;
+      // Par morceaux de 32 Mo : l'hébergeur refuse les gros fichiers envoyés d'un coup
+      var MORCEAU = 32 * 1024 * 1024;
+      function envoyerDepuis(debut) {
+        b.textContent = L("Envoi… ", "Uploading… ") + Math.floor(100 * debut / f.size) + " %";
+        var bout = f.slice(debut, Math.min(debut + MORCEAU, f.size), "application/octet-stream");
+        return api("POST", "/api/donnees?debut=" + debut + "&total=" + f.size, undefined, bout).then(function (r) {
+          if (r.fini) return r;
+          return envoyerDepuis(r.recu);
+        });
+      }
+      envoyerDepuis(0).then(function (r) { b.textContent = "✔"; toast(r.message, 9000); attendreRedemarrage(); })
+        .catch(function (e) { toast(e.message, 12000); b.disabled = false; b.textContent = "⬆️ " + L("Importer", "Import"); });
     };
     $("#sauverR").onclick = $("#sauverR2").onclick = $("#sauverA").onclick = function () {
       var r = {}; $$("[data-r]").forEach(function (i) { r[i.dataset.r] = i.type === "checkbox" ? (i.checked ? "1" : "0") : i.value; });
