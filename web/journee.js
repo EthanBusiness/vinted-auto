@@ -49,19 +49,10 @@ function pageJournee() {
       h += '<p class="aide">' + L("La vérification est coupée : les annonces partent sans être vérifiées. ", "Checking is off: listings go out without being checked. ") +
         (admin ? L("Tu peux la remettre dans ", "You can turn it back on in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>." : "") + "</p>";
     } else {
-      h += '<div class="alerte jr-regles"><b>' + L("Pour chaque annonce, compare les photos du site et les photos créées :", "For each listing, compare the site's photos with the created photos:") + "</b><ul>" +
-        "<li>" + L("<b>Même article</b> : même forme, mêmes détails, même couleur et même motif.", "<b>Same item</b>: same shape, same details, same colour and pattern.") + "</li>" +
-        "<li>" + L("<b>Bonne taille</b> : l'article a une taille réaliste (regarde les mesures), ni trop grand ni trop petit.", "<b>Right size</b>: the item has a realistic size (check the measurements), not too big or too small.") + "</li>" +
-        "<li>" + L("<b>Rien de trompeur</b> : le titre, la description, la taille et la matière disent vrai.", "<b>Nothing misleading</b>: the title, description, size and material are true.") + "</li>" +
-        "<li>" + L("<b>Photo réussie</b> : nette, naturelle, sans main ou visage bizarre, sans texte ajouté.", "<b>Good photo</b>: sharp, natural, no odd hands or face, no added text.") + "</li></ul>" +
-        L("Tout est bon → ✅. Photo à corriger → 🔁 (elle est refaite avec ta correction). Texte faux → ⚑ (Ethan corrige).", "All good → ✅. Photo to fix → 🔁 (it is remade with your correction). Wrong text → ⚑ (Ethan fixes it).") + "</div>";
-      if (!r.a_verifier.length) {
-        h += '<p class="vide">🎉 ' + L("Rien à vérifier pour le moment.", "Nothing to check right now.") +
-          (r.photos_en_preparation ? " " + r.photos_en_preparation + L(" annonce(s) attendent encore leurs photos : elles arriveront ici.", " listing(s) still waiting for photos: they will come here.") : "") + "</p>";
-      } else {
-        h += r.a_verifier.map(function (a) { return carteVerif(a, r, false); }).join("");
-        if (r.nb_a_verifier > r.a_verifier.length) h += '<p class="aide">' + L("… et ", "… and ") + (r.nb_a_verifier - r.a_verifier.length) + L(" autres après celles-ci.", " more after these.") + "</p>";
-      }
+      h += r.nb_a_verifier
+        ? '<p><b>' + r.nb_a_verifier + "</b> " + L("annonce(s) à vérifier, déjà contrôlées par l'IA.", "listing(s) to check, already reviewed by the AI.") + '</p><a class="bouton principal gros" href="#verification">🔎 ' + L("Commencer la vérification", "Start checking") + "</a>"
+        : '<p class="vide">🎉 ' + L("Rien à vérifier pour le moment.", "Nothing to check right now.") +
+          (r.photos_en_preparation ? " " + r.photos_en_preparation + L(" annonce(s) attendent encore leurs photos : elles arriveront dans « Vérification ».", " listing(s) still waiting for photos: they will come to “Checking”.") : "") + "</p>";
     }
     h += "</div>";
 

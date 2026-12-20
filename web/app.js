@@ -138,10 +138,12 @@ function formatOk(f) {
 function routes() {
   if (ETAT.role === "employee") return [["photos", "📸", L("Photos à faire", "Photos to do")]];
   var c = (ETAT.etat && ETAT.etat.compteurs) || {};
-  var journee = ETAT.role === "admin" ? ["journee", "👥", L("Équipe", "Team"), c.a_verifier || 0] : ["journee", "☀️", L("Ma journée", "My day"), c.a_verifier || 0];
+  var journee = ETAT.role === "admin" ? ["journee", "👥", L("Équipe", "Team")] : ["journee", "☀️", L("Ma journée", "My day")];
+  var verif = ["verification", "🔎", L("Vérification", "Checking"), c.a_verifier || 0];
   return (ETAT.role === "equipe" ? [journee] : []).concat([
     ["accueil", "📊", L("Tableau de bord", "Dashboard")],
     ["ajouter", "➕", L("Nouvelle annonce", "New listing")],
+    verif,
     ["articles", "🗂️", L("Articles", "Items"), (c.variante || 0) + (c.prete || 0)],
     ["photos", "📸", L("Photos", "Photos"), c.a_photographier || 0],
     ["bestsellers", "🏆", L("Best-sellers", "Best-sellers")],
@@ -166,7 +168,7 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, verification: pageVerification };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
   if (ETAT.role === "equipe" && h.page === "reglages") { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
@@ -293,6 +295,10 @@ var EVENEMENTS = {
   reglages: ["⚙️", "Réglages modifiés", "Settings changed", "var(--doux)"],
   mode: ["🎚️", "Mode changé", "Mode changed", "var(--doux)"],
   verif_ok: ["✅", "Annonce vérifiée", "Listing checked", "var(--vert)"],
+  verif_main: ["✋", "Photos refaites à la main", "Photos redone by hand", "var(--orange)"],
+  texte_corrige: ["✍️", "Texte corrigé (proposition de l'IA)", "Text fixed (AI suggestion)", "var(--doux)"],
+  controle_ok: ["🤖", "Contrôle IA : conforme", "AI review: OK", "var(--vert)"],
+  controle_alerte: ["🤖", "Contrôle IA : défaut signalé", "AI review: defect flagged", "var(--orange)"],
   verif_photos: ["🔁", "Photos à refaire (vérification)", "Photos to redo (check)", "var(--orange)"],
   verif_signalee: ["⚑", "Signalée à Ethan", "Flagged to Ethan", "var(--rouge)"],
   remise: ["🏆", "Best-seller remis", "Best-seller re-posted", "var(--violet)"]
@@ -1012,7 +1018,8 @@ function nomVue(v) {
     "Photo 1 : posé chez soi, de face": ["Photo 1 : posé chez soi, de face", "Photo 1: placed at home, from the front"] }[v];
   return m ? L(m[0], m[1]) : v;
 }
-function blocPhotos(a) {
+function blocPhotos(a, opts) {
+  opts = opts || {};
   var envoyee = ["envoi", "en_file", "publiee"].indexOf(a.statut) >= 0;
   var local = ETAT.etat && ETAT.etat.local;
   var vues = a.vues || { face: "Photo de FACE", dos: "Photo de DOS" };
@@ -1048,7 +1055,7 @@ function blocPhotos(a) {
   }
   var auto = "";
   if (a.photos_auto_en_cours) auto = '<div class="alerte bleu" id="auto-encours-' + a.id + '">🤖 ' + L("Les photos se créent toutes seules (1 à 3 minutes)… La page se met à jour toute seule.", "The photos are being made (1 to 3 minutes)… The page updates by itself.") + "</div>";
-  else if (!envoyee && !(a.photo_face && a.photo_dos) && (modeApi || cle)) {
+  else if (!envoyee && !opts.manuel && !(a.photo_face && a.photo_dos) && (modeApi || cle)) {
     auto = '<div class="ligne" style="margin-bottom:10px"><button class="' + (modeApi ? "principal" : "") + '" data-auto="1">🤖 ' + L("Créer les photos par l'API", "Make the photos with the API") + "</button>" +
       (modeApi ? "" : '<span class="aide">' + L("ou fais-les à la main ci-dessous (mode manuel)", "or make them by hand below (manual mode)") + "</span>") + "</div>";
   }
@@ -1069,7 +1076,7 @@ function blocPhotos(a) {
       ((a.photo_face || a.photo_dos) ? '<div class="ligne"><button class="petit" data-act="refaire">🔁 ' + L("Refaire les photos", "Redo the photos") + "</button></div>" : ""));
   return '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">📸 ' + L("Photos", "Photos") + '</h2><span class="badge sans">' + (modeApi ? "🤖 API" : "✋ " + L("manuel", "manual")) + "</span></div>" +
     '<div style="margin-top:10px">' + auto + manque + info + "</div>" +
-    (modeApi && !(a.photo_face || a.photo_dos) && !envoyee ? "<details><summary class=\"aide\">" + L("Faire les photos à la main quand même", "Make the photos by hand anyway") + "</summary>" + manuel + "</details>" : manuel) + "</div>";
+    (modeApi && !opts.manuel && !(a.photo_face || a.photo_dos) && !envoyee ? "<details><summary class=\"aide\">" + L("Faire les photos à la main quand même", "Make the photos by hand anyway") + "</summary>" + manuel + "</details>" : manuel) + "</div>";
 }
 
 function brancherPhotos(a, recharger, racine) {
@@ -1288,7 +1295,7 @@ function pageReglages() {
       '<label><input type="checkbox" data-r="photos_auto" style="width:auto"' + (g.photos_auto === "1" ? " checked" : "") + "> 🤖 " + L("Photos par l'API (sinon mode manuel : prompt à copier dans Gemini)", "Photos with the API (otherwise manual mode: prompt to copy into Gemini)") + "</label>" +
       '<label><input type="checkbox" data-r="publier_auto" style="width:auto"' + (g.publier_auto === "1" ? " checked" : "") + "> 🚀 " + L("Publier automatiquement dès que les photos sont faites (sinon bouton « Publier »)", "Publish automatically as soon as the photos are done (otherwise “Publish” button)") + "</label>" +
       '<p class="aide">' + L("Ces 2 réglages sont aussi en haut de chaque page.", "These 2 settings are also at the top of every page.") + "</p>" +
-      '<label><input type="checkbox" data-r="verification" style="width:auto"' + (g.verification !== "0" ? " checked" : "") + "> 🔎 " + L("Vérification avant publication : une annonce ne part sur Vinted qu'après le « C'est bon » de ton employée (onglet « Ma journée »)", "Check before publishing: a listing only goes to Vinted after your employee's “Looks good” (“My day” tab)") + "</label>" +
+      '<label><input type="checkbox" data-r="verification" style="width:auto"' + (g.verification !== "0" ? " checked" : "") + "> 🔎 " + L("Vérification avant publication : une annonce ne part sur Vinted qu'après la validation de ton employée (onglet « Vérification », avec contrôle de l'IA avant : environ 0,001 € par annonce)", "Check before publishing: a listing only goes to Vinted after your employee approves it (“Checking” tab, with an AI review first: about €0.001 per listing)") + "</label>" +
       '<div class="grille2"><div><label>' + L("Qui fait les photos ?", "Who makes the photos?") + "</label>" + sel("photos_moteur", [["gemini", "Gemini (Google)"], ["openai", "ChatGPT (OpenAI)"]], "gemini") + "</div>" +
       "<div><label>" + L("Modèle Gemini", "Gemini model") + "</label>" + sel("gemini_modele", [["gemini-3-pro-image", "Nano Banana Pro (≈ 0,13 $)"], ["gemini-nano-banana-2.1", "Nano Banana 2.1 (≈ 0,05 $)"]], "gemini-3-pro-image") + "</div>" +
       "<div><label>" + L("Modèle ChatGPT", "ChatGPT model") + "</label>" + sel("openai_modele", [["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst"], ["gpt-image-2.6-flare", "GPT Image 2.6 Flare"], ["gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst"]], "gpt-image-2.6-sunburst") + "</div>" +

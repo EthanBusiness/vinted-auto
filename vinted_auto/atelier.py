@@ -1628,7 +1628,8 @@ def enregistrer_photo(annonce_id: int, vue: str, contenu: bytes, ext: str):
         raise ValueError("Cette annonce est déjà envoyée : impossible de changer ses photos.")
     nom = f"annonce{annonce_id}-{vue}-{int(time.time())}.{ext}"
     (IMAGES / nom).write_bytes(contenu)
-    db.maj("annonces", annonce_id, **{f"photo_{vue}": nom, "photos_en_ligne": [], "verif": ""})   # nouvelle photo = à revérifier
+    # nouvelle photo = à revérifier (contrôle IA puis employée)
+    db.maj("annonces", annonce_id, **{f"photo_{vue}": nom, "photos_en_ligne": [], "verif": "", "controle_etat": ""})
     if vue == "face":
         photo_zoom(nom)                                  # photo 2 : zoom de la photo 1, sans API
     a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
@@ -1642,6 +1643,9 @@ def valider_photos(annonce_id: int):
         raise ValueError("Il faut les 2 photos.")
     if a["statut"] in ("a_photographier", "echec", "prete"):
         db.maj("annonces", annonce_id, statut="prete", erreur="")
+    from . import controle
+    if controle.actif() and a.get("verif") != "ok":
+        controle.programmer(annonce_id)        # l'IA vérifie d'abord, puis l'annonce arrive chez l'employée
     # Vérification active : l'annonce attend le « C'est bon » de l'employée (qui la publie alors, si publication auto)
     if db.reglage("publier_auto") == "1" and not attend_verification(a):
         lancer(publier_plusieurs, [annonce_id], False)
@@ -1655,7 +1659,7 @@ def attend_verification(a: dict) -> bool:
     return verification_active() and (a.get("verif") or "") != "ok"
 
 
-ATTENTE_VERIF = "En attente de vérification (onglet « Ma journée »)"
+ATTENTE_VERIF = "En attente de vérification (onglet « Vérification »)"
 
 
 _verrou_photos = threading.Lock()   # une photo Gemini à la fois (évite les refus « trop de demandes »)
@@ -1689,7 +1693,7 @@ def programmer_photos(annonce_id: int):
     if annonce_id in PHOTOS_EN_COURS:
         return
     PHOTOS_EN_COURS.add(annonce_id)      # affiché tout de suite « photos en cours » dans le site
-    db.maj("annonces", annonce_id, photos_attente=1)
+    db.maj("annonces", annonce_id, photos_attente=1, photos_main=0)
     lancer(creer_photos_auto, annonce_id)
 
 
@@ -2457,4 +2461,6 @@ def reprendre_au_demarrage():
         log_erreur("nouveaux prompts", e)
     lancer(relancer_photos_en_attente)          # photos API coupées par le redémarrage : elles reprennent
     lancer(nettoyer_brouillons)
+    from . import controle
+    lancer(controle.reprendre)                  # contrôles IA coupés par le redémarrage : ils reprennent
     db.ex("UPDATE annonces SET statut = 'echec', erreur = 'Envoi interrompu (site fermé) : relance la publication.' WHERE statut = 'envoi'")

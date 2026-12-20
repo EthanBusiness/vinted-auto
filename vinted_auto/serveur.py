@@ -710,12 +710,12 @@ def r_publier(h):
         raise Refus("Aucune annonce choisie.")
     attente = [i for i in ids if (a := db.q1("SELECT * FROM annonces WHERE id = ?", (i,))) and atelier.attend_verification(a)]
     if attente and len(attente) == len(ids):
-        raise Refus("Pas encore vérifiée : valide-la d'abord dans « Ma journée » (ou clique « C'est bon » ici)."
+        raise Refus("Pas encore vérifiée : valide-la d'abord dans « Vérification » (ou clique « C'est bon » ici)."
                     if len(ids) == 1 else "Ces annonces ne sont pas encore vérifiées (onglet « Ma journée »).")
     atelier.lancer(atelier.publier_plusieurs, ids, bool(d.get("ignorer_doublon")))
     msg = f"{len(ids) - len(attente)} annonce(s) envoyée(s) à Scalency. Suis leur état dans la liste."
     if attente:
-        msg += f" {len(attente)} attendent encore la vérification (onglet « Ma journée »)."
+        msg += f" {len(attente)} attendent encore la vérification (onglet « Vérification »)."
     h.json({"ok": True, "message": msg})
 
 

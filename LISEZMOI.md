@@ -55,6 +55,19 @@ Quand ton employée se connecte, elle arrive sur **☀️ Ma journée**, avec 3 
 2. **Remettre les best-sellers** vendus ces 30 derniers jours sur les comptes où ils ne sont pas encore.
 3. **Trouver des articles** : objectif du jour (20 par défaut, réglable par toi), avec une barre de progression.
 
+## Vérification : chaque annonce contrôlée avant Vinted
+
+1. Dès que les photos d'une annonce sont faites, **Claude Haiku la contrôle une seule fois** (≈ 0,001 € par annonce,
+   compté dans le coût IA) : même article que sur Shein (variante vendue), taille réaliste, photo sans défaut, texte sans
+   rien de faux. **Rien n'est refait tout seul** : les photos coûtent, c'est l'employée qui décide.
+2. Onglet **🔎 Vérification** : une annonce à la fois, l'annonce Vinted (3 photos, titre, prix, taille, variante,
+   description) à gauche, la fiche Shein (photos, variante, mesures, caractéristiques) à droite, l'avis de l'IA en haut.
+   - ✅ **Valider** (touche Entrée) → l'annonce peut partir ;
+   - 🔁 **Refaire par l'IA** (R) → un clic sur la raison (ou « le défaut trouvé par l'IA ») : nouvelles photos API ;
+   - ✋ **Refaire moi-même** (M) → images à télécharger, prompts à copier dans Gemini ou ChatGPT, zones où déposer les
+     photos ; l'annonce repasse au contrôle puis revient à vérifier ;
+   - ✍️ **Appliquer le texte corrigé** proposé par l'IA, ⚑ **Signaler à Ethan** (S), ⏭ **Passer** (→).
+
 Toi, tu as l'onglet **👥 Équipe** : la même page, plus ce qu'elle a fait aujourd'hui (heure par heure) et ce qu'elle
 t'a signalé. Sur la fiche d'une annonce pas encore vérifiée, un bouton « C'est bon » te permet de la valider toi-même.
 
