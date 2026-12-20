@@ -241,21 +241,33 @@ def _nombre(reglages: dict, cle: str, defaut: float) -> float:
         return defaut
 
 
-def coef_et_ajout(prix_achat: float, reglages: dict):
-    """Règle d'Ethan (décembre 2026) : petit prix d'achat (moins de 5 €) -> x3 + 5 € ; sinon x2,5 + 5 €.
-    Les petits articles gardent ainsi une marge correcte même après une négociation de Scalency."""
-    seuil = _nombre(reglages, "prix_seuil", 5)
-    if prix_achat and prix_achat < seuil:
-        return _nombre(reglages, "prix_coef_petit", 3), _nombre(reglages, "prix_ajout_petit", 5)
-    return _nombre(reglages, "prix_coef", 2.5), _nombre(reglages, "prix_ajout", 5)
+def detail_prix(prix_achat: float, reglages: dict) -> dict:
+    """Règle d'Ethan (décembre 2026) : toucher au moins « achat × objectif » (x3) APRÈS la négociation de Scalency.
+
+    Scalency peut faire baisser le prix de deux façons (réglages lus sur ses comptes le 20/12/2026) :
+    - une offre d'acheteur acceptée jusqu'à « prix_remise_max » % (20 %) -> il reste prix × 0,80 ;
+    - l'offre envoyée à ceux qui likent : « prix_offre_likes » € de moins (5 €), jamais sous
+      « prix_offre_likes_plancher » € (10 €).
+    Le prix affiché est le plus petit prix qui garde l'objectif dans ces deux cas, arrondi au ,90 au-dessus."""
+    coef = _nombre(reglages, "prix_coef", 3)
+    remise = min(max(_nombre(reglages, "prix_remise_max", 20), 0), 90) / 100
+    likes = max(_nombre(reglages, "prix_offre_likes", 5), 0)
+    plancher = max(_nombre(reglages, "prix_offre_likes_plancher", 10), 0)
+    mini = _nombre(reglages, "prix_min", 6)
+    objectif = round(prix_achat * coef, 2) if prix_achat else 0
+    besoin = objectif / (1 - remise) if objectif else 0
+    # Offre aux likes : prix - 5 €, mais jamais sous le plancher. Si le plancher couvre déjà l'objectif, rien à ajouter.
+    if likes and objectif > plancher:
+        besoin = max(besoin, objectif + likes)
+    besoin = max(besoin, mini)
+    prix = arrondi_psy(besoin, besoin)
+    pire_likes = max(prix - likes, plancher) if likes and prix > plancher else prix
+    pire = round(min(prix * (1 - remise), pire_likes), 2)
+    return {"objectif": objectif, "prix": prix, "pire": pire, "remise_pct": round(remise * 100, 2), "likes": likes}
 
 
 def prix_vente(prix_shein: float, reglages: dict) -> float:
-    mini = _nombre(reglages, "prix_min", 6)
-    if not prix_shein:
-        return arrondi_psy(mini, mini)
-    coef, ajout = coef_et_ajout(prix_shein, reglages)
-    return arrondi_psy(max(mini, prix_shein * coef + ajout), mini)
+    return detail_prix(prix_shein, reglages)["prix"]
 
 
 def lire_prix(texte) -> float:
