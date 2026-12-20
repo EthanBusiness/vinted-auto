@@ -88,6 +88,9 @@ function copierVieux(texte) {
   document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch (e) { /* rien */ } document.body.removeChild(t);
 }
 
+// admin = Ethan ; equipe = employée avec tout le site sauf Réglages ; employee = page Photos seulement
+function pleinAcces() { return ETAT.role === "admin" || ETAT.role === "equipe"; }
+function enLigne() { return !!(ETAT.etat && ETAT.etat.en_ligne); }
 function extensionPresente() { return !!document.documentElement.getAttribute("data-extension-vinted"); }
 function versionExtension() { return (document.documentElement.getAttribute("data-extension-vinted") || "").split(".").map(Number); }
 function extensionAncienne() { var v = versionExtension(); return !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < 2)); }
@@ -142,9 +145,8 @@ function routes() {
     ["articles", "🗂️", L("Articles", "Items"), (c.variante || 0) + (c.prete || 0)],
     ["photos", "📸", L("Photos", "Photos"), c.a_photographier || 0],
     ["comptes", "👤", L("Comptes", "Accounts")],
-    ["niches", "📈", L("Niches", "Niches")],
-    ["reglages", "⚙️", L("Réglages", "Settings")]
-  ];
+    ["niches", "📈", L("Niches", "Niches")]
+  ].concat(ETAT.role === "admin" ? [["reglages", "⚙️", L("Réglages", "Settings")]] : []);
 }
 function lireHash() {
   var h = location.hash.replace(/^#/, "") || (ETAT.role === "employee" ? "photos" : "accueil");
@@ -166,6 +168,7 @@ function naviguer() {
   var h = lireHash();
   var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, niches: pageNiches, niche: pageNiche };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
+  if (ETAT.role === "equipe" && h.page === "reglages") { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", niche: "niches", extension: "reglages" }[h.page] || h.page);
   rendreModes();
   (pages[h.page] || pageAccueil)(h);
@@ -175,7 +178,7 @@ function naviguer() {
 // Les 2 interrupteurs du haut : photos par l'API / à la main ; publication automatique / bouton « Publier »
 function rendreModes() {
   var e = ETAT.etat;
-  if (!e || e.role !== "admin") { $("#modes").innerHTML = ""; return; }
+  if (!e || !pleinAcces()) { $("#modes").innerHTML = ""; return; }
   var moteur = e.moteur === "openai" ? "ChatGPT" : "Gemini";
   $("#modes").innerHTML = '<span class="ligne">' +
     '<span class="inter ' + (e.photos_mode_api ? "on" : "") + '" id="modePhotos" title="' + esc(L("Photos créées par l'API (" + moteur + ") ou à la main (prompt à copier)", "Photos made by the API (" + moteur + ") or by hand (prompt to copy)")) + '"><span class="pastille"></span>' +
@@ -203,21 +206,22 @@ function rafraichirEtat() {
     $("#cout").textContent = e.role === "admin" ? L("IA : ", "AI: ") + eurosPrecis(e.cout_jour_eur) + L(" aujourd'hui", " today") : "";
     $("#version").textContent = "v" + e.version;
     var b = "";
-    if (e.role === "admin") {
+    if (pleinAcces()) {
       var manque = [];
       if (!e.cles.ANTHROPIC_API_KEY) manque.push(L("clé Claude", "Claude key"));
       if (!e.cles.SCALENCY_API_KEY) manque.push(L("clé Scalency", "Scalency key"));
       if (!e.cles.SUPABASE_URL || !e.cles.SUPABASE_KEY) manque.push(L("Supabase (photos)", "Supabase (photos)"));
-      if (manque.length) b += '<div class="alerte orange">' + L("À faire une seule fois : remplir ", "One-time setup: fill in ") + esc(manque.join(", ")) + L(" dans ", " in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</div>";
-      if (e.local && !extensionPresente()) b += '<div class="alerte orange">' + L("L'extension « lecteur Shein et Temu » n'est pas installée dans ce navigateur : ", "The “Shein and Temu reader” extension is not installed in this browser: ") + '<a href="#extension">' + L("l'installer (2 minutes)", "install it (2 minutes)") + "</a>.</div>";
-      else if (e.local && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour pour lire le prix de chaque variante : ouvre ", "Update the extension so it reads each variant's price: open ") + "<code>chrome://extensions</code>" + L(" et clique sur ↻ à côté de « Vinted Auto ».", " and click ↻ next to “Vinted Auto”.") + "</div>";
+      if (manque.length && e.role === "admin") b += '<div class="alerte orange">' + L("À faire une seule fois : remplir ", "One-time setup: fill in ") + esc(manque.join(", ")) + L(" dans ", " in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</div>";
+      var surCePC = e.local || e.en_ligne;
+      if (surCePC && !extensionPresente()) b += '<div class="alerte orange">' + L("L'extension « lecteur Shein et Temu » n'est pas installée dans ce navigateur : ", "The “Shein and Temu reader” extension is not installed in this browser: ") + '<a href="#extension">' + L("l'installer (2 minutes)", "install it (2 minutes)") + "</a>.</div>";
+      else if (surCePC && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour pour lire le prix de chaque variante : ouvre ", "Update the extension so it reads each variant's price: open ") + "<code>chrome://extensions</code>" + L(" et clique sur ↻ à côté de « Vinted Auto ».", " and click ↻ next to “Vinted Auto”.") + "</div>";
     }
     $("#bandeau").innerHTML = b;
     return e;
   });
 }
 function relancerLectures() {
-  if (ETAT.role !== "admin" || !extensionPresente()) return;
+  if (!pleinAcces() || !extensionPresente()) return;
   api("GET", "/api/a-lire").then(function (r) { envoyerAExtension(r.produits); }).catch(function () { /* rien */ });
 }
 
@@ -290,7 +294,7 @@ var EVENEMENTS = {
 };
 function quiLibelle(qui, distance) {
   if (qui === "auto") return L("Automatique", "Automatic");
-  if (qui === "employee") return L("Employée", "Employee") + (distance ? L(" (à distance)", " (remote)") : "");
+  if (qui === "employee" || qui === "equipe") return L("Employée", "Employee") + (distance ? L(" (à distance)", " (remote)") : "");
   return distance ? L("Admin à distance", "Admin (remote)") : L("Sur le PC", "On the PC");
 }
 function dateIso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
@@ -855,7 +859,7 @@ function blocPhotos(a) {
   }
   if (!a.photos_auto_en_cours && (a.erreur || "").indexOf("Photos auto") === 0) auto += '<div class="alerte rouge">' + esc(a.erreur) + "</div>";
   var manque = a.fond_manquant ? '<div class="alerte orange">' + L("Ce compte n'a pas encore de ", "This account has no ") + esc(nomFond[a.fond_manquant] || "") + L(" : le prompt utilise un fond par défaut, et les annonces du compte seront moins homogènes.", " yet: the prompt uses a default background, and the account's listings will be less consistent.") +
-    (ETAT.role === "admin" ? ' <a href="#comptes">' + L("→ l'ajouter ou le générer", "→ add or generate it") + "</a>" : "") + "</div>" : "";
+    (pleinAcces() ? ' <a href="#comptes">' + L("→ l'ajouter ou le générer", "→ add or generate it") + "</a>" : "") + "</div>" : "";
   var info = estObjet ? '<p class="aide">' + (a.fond_compte ? L("Photographié dans le décor du compte.", "Photographed in the account's setting.") : L("Photographié dans sa propre mise en situation (sans le décor du compte).", "Photographed in its own setting (without the account's background).")) +
     (envoyee ? "" : ' <button class="petit" data-fond-compte="' + (a.fond_compte ? "0" : "1") + '">' + (a.fond_compte ? L("Mise en situation propre", "Own setting") : L("Mettre dans le décor du compte", "Use the account's setting")) + "</button>") + "</p>" : "";
   if (a.style_photo === "autre" && a.porteur) info += '<p class="aide">' + L("Porté par ", "Worn by ") + esc(a.porteur) + "</p>";
@@ -1095,7 +1099,9 @@ function pageReglages() {
       "<div><label>" + L("Modèle ChatGPT", "ChatGPT model") + "</label>" + sel("openai_modele", [["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst"], ["gpt-image-2.6-flare", "GPT Image 2.6 Flare"], ["gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst"]], "gpt-image-2.6-sunburst") + "</div>" +
       "<div><label>" + L("Qualité ChatGPT", "ChatGPT quality") + "</label>" + sel("openai_qualite", [["low", L("Basse", "Low") + " · " + prixOA("low", "0,01")], ["medium", L("Moyenne", "Medium") + " · " + prixOA("medium", "0,05")], ["high", L("Haute", "High") + " · " + prixOA("high", "0,17")]], "medium") + "</div></div>" +
       '<div class="ligne" style="margin-top:14px"><button class="principal" id="sauverR2">💾 ' + L("Enregistrer", "Save") + "</button></div></div>" +
-      '<div class="carte"><h2>🔑 ' + L("Tes clés", "Your keys") + '</h2><p class="aide">' + L("Elles restent uniquement sur ce PC (fichier .env dans ", "They stay only on this PC (.env file in ") + "<code>" + esc(ETAT.etat.donnees) + "</code>)" + L(", jamais sur GitHub.", ", never on GitHub.") + "</p>" +
+      '<div class="carte"><h2>🔑 ' + L("Tes clés", "Your keys") + '</h2><p class="aide">' + (enLigne()
+        ? L("Elles restent sur le site en ligne, jamais sur GitHub. Ton employée ne peut pas les voir.", "They stay on the online site, never on GitHub. Your employee can't see them.")
+        : L("Elles restent uniquement sur ce PC (fichier .env dans ", "They stay only on this PC (.env file in ") + "<code>" + esc(ETAT.etat.donnees) + "</code>)" + L(", jamais sur GitHub.", ", never on GitHub.")) + "</p>" +
       cle("ANTHROPIC_API_KEY", L('Sur <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> › API Keys. Commence par <code>sk-ant-</code>.', 'On <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> › API Keys. Starts with <code>sk-ant-</code>.'), "anthropic") +
       cle("GEMINI_API_KEY", L('Sur <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>, puis active la facturation. Commence par <code>AIza</code>.', 'On <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>, then turn on billing. Starts with <code>AIza</code>.'), "gemini") +
       cle("OPENAI_API_KEY", L('Sur <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a>, avec du crédit dans Billing (ce n\'est pas l\'abonnement ChatGPT). Commence par <code>sk-</code>.', 'On <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a>, with credit in Billing (not the ChatGPT subscription). Starts with <code>sk-</code>.'), "openai") +
@@ -1103,17 +1109,27 @@ function pageReglages() {
       cle("SUPABASE_URL", L("Supabase › ton projet › Project Settings › Data API › « Project URL ».", "Supabase › your project › Project Settings › Data API › “Project URL”."), "") +
       cle("SUPABASE_KEY", L("Même endroit : API Keys › la clé <b>secret</b>. Elle sert à héberger les photos.", "Same place: API Keys › the <b>secret</b> key. It hosts the photos."), "supabase") +
       '<button class="principal" id="sauver">💾 ' + L("Enregistrer les clés", "Save the keys") + "</button></div>" +
-      '<div class="carte" id="carteAcces"><h2>👩‍💻 ' + L("Accès de ton employée", "Your employee's access") + '</h2><p class="aide">' + L("Elle ouvre le site avec un mot de passe et ne voit que la page Photos (elle peut passer le site en anglais).", "She opens the site with a password and only sees the Photos page (she can switch the site to English).") + "</p>" +
-      cle("EMPLOYEE_PASSWORD", L("La première fois, le site redémarre tout seul.", "The first time, the site restarts by itself."), "") +
-      '<details><summary class="aide">' + L("Un mot de passe pour toi aussi", "A password for you too") + "</summary>" + cle("ADMIN_PASSWORD", L("Toi, tu verras tout le site.", "You will see the whole site."), "") + "</details>" +
-      '<button class="principal" id="sauverM">💾 ' + L("Enregistrer", "Save") + '</button><div id="acces"></div></div>' +
-      '<div class="carte"><h2>🖥️ ' + L("Ouvrir Vinted Auto", "Opening Vinted Auto") + "</h2>" +
+      '<div class="carte" id="carteAcces"><h2>👩‍💻 ' + L("Accès de ton employée", "Your employee's access") + '</h2><p class="aide">' +
+        (enLigne() ? L("Elle ouvre ", "She opens ") + "<code>" + esc(location.origin) + '</code> <button class="petit" data-copier-lien="' + esc(location.origin) + '">📋</button>' + L(" dans Chrome, avec son mot de passe. Elle peut passer le site en anglais.", " in Chrome, with her password. She can switch the site to English.")
+          : L("Elle ouvre le site avec un mot de passe (elle peut passer le site en anglais).", "She opens the site with a password (she can switch the site to English).")) + "</p>" +
+      cle("EMPLOYEE_PASSWORD", enLigne() ? L("Choisis un mot de passe long : le site est sur internet.", "Pick a long password: the site is on the internet.") : L("La première fois, le site redémarre tout seul.", "The first time, the site restarts by itself."), "") +
+      (enLigne() ? "" : '<details><summary class="aide">' + L("Un mot de passe pour toi aussi", "A password for you too") + "</summary>" + cle("ADMIN_PASSWORD", L("Toi, tu verras tout le site.", "You will see the whole site."), "") + "</details>") +
+      '<button class="principal" id="sauverM">💾 ' + L("Enregistrer", "Save") + "</button>" +
+      "<label>" + L("Ce qu'elle peut faire", "What she can do") + "</label>" + sel("employe_acces", [["tout", L("Tout le site, sauf les Réglages (clés, mots de passe)", "The whole site, except Settings (keys, passwords)")], ["photos", L("Seulement la page Photos", "Only the Photos page")]], "tout") +
+      ' <button id="sauverA">💾 ' + L("Enregistrer", "Save") + '</button><div id="acces"></div></div>' +
+      (enLigne() ? "" : '<div class="carte"><h2>🖥️ ' + L("Ouvrir Vinted Auto", "Opening Vinted Auto") + "</h2>" +
       '<p class="aide">' + L("Icône « Vinted Auto » sur le Bureau, ou touche Windows › « vinted » › Entrée. Adresse : ", "“Vinted Auto” icon on the Desktop, or Windows key › “vinted” › Enter. Address: ") + "<code>http://localhost:8000</code></p>" +
       (d.profils_chrome && d.profils_chrome.length ? "<label>" + L("Ouvrir le site dans ce profil Chrome", "Open the site in this Chrome profile") + '</label><select id="profilChrome"><option value="">' + L("Navigateur par défaut de Windows", "Windows default browser") + "</option>" +
         d.profils_chrome.map(function (p) { return '<option value="' + esc(p.dossier) + '"' + (p.dossier === g.chrome_profil ? " selected" : "") + ">" + esc(p.nom + (p.email ? " (" + p.email + ")" : "")) + "</option>"; }).join("") + "</select>" : "") +
-      '<div id="demarrage"></div></div>' +
+      '<div id="demarrage"></div></div>') +
       '<div class="carte"><h2>🧩 ' + L("Extension Chrome", "Chrome extension") + '</h2><p><a href="#extension">' + L("Installer ou vérifier l'extension « lecteur Shein et Temu »", "Install or check the “Shein and Temu reader” extension") + "</a></p></div>" +
-      '<div class="carte"><h2>⬆️ ' + L("Mise à jour", "Update") + '</h2><p id="mv" class="aide">' + L("Version installée : ", "Installed version: ") + esc(ETAT.etat.version) + '</p><button id="maj">⬆️ ' + L("Mettre à jour maintenant", "Update now") + "</button></div>";
+      (enLigne()
+        ? '<div class="carte"><h2>⬆️ ' + L("Mise à jour", "Update") + '</h2><p class="aide">' + L("Version : ", "Version: ") + esc(ETAT.etat.version) + L(". Le site se met à jour tout seul, pour toi et ton employée, à chaque modification envoyée sur GitHub.", ". The site updates by itself, for you and your employee, every time a change is sent to GitHub.") + "</p></div>"
+        : '<div class="carte"><h2>⬆️ ' + L("Mise à jour", "Update") + '</h2><p id="mv" class="aide">' + L("Version installée : ", "Installed version: ") + esc(ETAT.etat.version) + '</p><button id="maj">⬆️ ' + L("Mettre à jour maintenant", "Update now") + "</button></div>") +
+      '<div class="carte"><h2>📦 ' + L("Tes données", "Your data") + '</h2><p class="aide">' + L("Comptes, articles, annonces, photos et clés, dans un seul fichier. Garde-le pour toi : il contient tes clés.", "Accounts, items, listings, photos and keys, in a single file. Keep it to yourself: it contains your keys.") + "</p>" +
+        '<p><a class="bouton" href="/api/donnees.zip" download>⬇️ ' + (enLigne() ? L("Télécharger une sauvegarde", "Download a backup") : L("Exporter mes données (pour la mise en ligne)", "Export my data (to go online)")) + "</a></p>" +
+        (enLigne() ? "<label>" + L("Importer les données d'un PC (fichier exporté depuis Vinted Auto sur ce PC)", "Import data from a PC (file exported from Vinted Auto on that PC)") + '</label><div class="ligne"><input type="file" id="fichierImport" accept=".zip" class="etire"><button id="importer">⬆️ ' + L("Importer", "Import") + '</button></div><p class="aide">' +
+          L("Cela remplace les articles, annonces et comptes du site par ceux du fichier (une copie de l'ancienne base est gardée). Les clés déjà réglées ici sont gardées.", "This replaces the site's items, listings and accounts with those in the file (a copy of the old base is kept). Keys already set here are kept.") + "</p>" : "") + "</div>";
     function enregistrerCles() {
       var cles = {}; $$("[data-cle]").forEach(function (i) { if (i.value.trim()) cles[i.dataset.cle] = i.value.trim(); });
       if (!Object.keys(cles).length) return toast(L("Rien à enregistrer : colle d'abord une clé.", "Nothing to save: paste a key first."));
@@ -1123,7 +1139,16 @@ function pageReglages() {
       }).catch(function (e) { toast(e.message); });
     }
     $("#sauver").onclick = enregistrerCles; $("#sauverM").onclick = enregistrerCles;
-    $("#sauverR").onclick = $("#sauverR2").onclick = function () {
+    $$("[data-copier-lien]", $("#carteAcces")).forEach(function (b) { b.onclick = function () { copier(b.dataset.copierLien, L("Lien", "Link")); }; });
+    if ($("#importer")) $("#importer").onclick = function () {
+      var f = $("#fichierImport").files[0], b = this;
+      if (!f) return toast(L("Choisis d'abord le fichier.", "Pick the file first."));
+      if (!confirm(L("Remplacer les données du site par celles de ce fichier ?", "Replace the site's data with this file?"))) return;
+      b.disabled = true; b.textContent = L("Envoi…", "Uploading…");
+      api("POST", "/api/donnees", undefined, f).then(function (r) { toast(r.message, 9000); attendreRedemarrage(); })
+        .catch(function (e) { toast(e.message, 9000); b.disabled = false; b.textContent = "⬆️ " + L("Importer", "Import"); });
+    };
+    $("#sauverR").onclick = $("#sauverR2").onclick = $("#sauverA").onclick = function () {
       var r = {}; $$("[data-r]").forEach(function (i) { r[i.dataset.r] = i.type === "checkbox" ? (i.checked ? "1" : "0") : i.value; });
       api("POST", "/api/reglages", { reglages: r }).then(function () { toast(L("Enregistré ✔", "Saved ✔")); rafraichirEtat().then(function () { rendreModes(); pageReglages(); }); }).catch(function (e) { toast(e.message); });
     };
@@ -1141,7 +1166,7 @@ function pageReglages() {
       var s = this;
       api("POST", "/api/chrome-profil", { profil: s.value }).then(function (r) { toast(r.chrome || !s.value ? L("✔ Enregistré", "✔ Saved") : L("Enregistré, mais Chrome est introuvable.", "Saved, but Chrome can't be found."), 7000); }).catch(function (e) { toast(e.message, 7000); });
     };
-    api("GET", "/api/acces").then(blocAcces).catch(function () { /* rien */ });
+    if (!enLigne()) api("GET", "/api/acces").then(blocAcces).catch(function () { /* rien */ });
     api("GET", "/api/demarrage-auto").then(function (s) {
       if (!s.disponible) return;
       $("#demarrage").innerHTML = '<label><input type="checkbox" id="demAuto" style="width:auto"' + (s.actif ? " checked" : "") + "> " + L("Lancer Vinted Auto tout seul quand j'allume le PC", "Start Vinted Auto by itself when the PC turns on") + "</label>";
@@ -1152,7 +1177,7 @@ function pageReglages() {
       };
     }).catch(function () { /* rien */ });
     api("GET", "/api/maj").then(function (m) { if (m.disponible) $("#mv").innerHTML = L("Version installée : ", "Installed version: ") + esc(m.version) + L(" · dernière : ", " · latest: ") + "<b>" + esc(m.disponible) + "</b>" + (m.disponible !== m.version ? ' <span class="ok">(' + L("nouvelle version disponible", "new version available") + ")</span>" : ""); }).catch(function () { /* rien */ });
-    $("#maj").onclick = function () {
+    if ($("#maj")) $("#maj").onclick = function () {
       var b = this; b.disabled = true; b.textContent = L("Téléchargement…", "Downloading…");
       api("POST", "/api/maj").then(function (r) { toast(r.message, 8000); attendreRedemarrage(); })
         .catch(function (e) { toast(e.message, 8000); b.disabled = false; b.textContent = "⬆️ " + L("Mettre à jour maintenant", "Update now"); });
@@ -1180,6 +1205,7 @@ function blocAcces(a) {
 
 // ------------------------------------------------------------ page : installer l'extension
 function pageExtension() {
+  if (!(ETAT.etat && ETAT.etat.local)) return pageExtensionADistance();
   var ok = extensionPresente();
   var dossier = (ETAT.etat && ETAT.etat.extension_dossier) || "";
   $("#page").innerHTML = '<div class="entete"><h1 class="etire">' + L("Extension « lecteur Shein et Temu »", "“Shein and Temu reader” extension") + "</h1></div>" +
@@ -1197,11 +1223,37 @@ function pageExtension() {
   $("#cpu").onclick = function () { copier("chrome://extensions", L("Adresse", "Address")); };
 }
 
+// L'extension Chrome ne voit pas la connexion du site : on lui donne un jeton pour ses envois (site en ligne ou à distance).
+function donnerJetonExtension() {
+  if (!extensionPresente() || !pleinAcces() || (ETAT.etat && ETAT.etat.local)) return;
+  api("GET", "/api/jeton-extension").then(function (r) {
+    window.postMessage({ source: "vinted-auto-site", type: "jeton", jeton: r.jeton }, location.origin);
+  }).catch(function () { /* rien */ });
+}
+
+// Site en ligne (ou ouvert depuis un autre PC) : l'extension se télécharge depuis le site, déjà réglée sur son adresse.
+function pageExtensionADistance() {
+  var ok = extensionPresente();
+  $("#page").innerHTML = '<div class="entete"><h1 class="etire">' + L("Extension « lecteur Shein et Temu »", "“Shein and Temu reader” extension") + "</h1></div>" +
+    (ok ? '<div class="alerte vert">✔ ' + L("L'extension est installée dans ce navigateur.", "The extension is installed in this browser.") + (extensionAncienne() ? " " + L("Elle est ancienne : refais les étapes ci-dessous.", "It is outdated: do the steps below again.") : "") + "</div>" : "") +
+    '<div class="carte"><p>' + L("Shein et Temu bloquent les robots. Cette extension lit les fiches <b>dans ce Chrome</b>, puis les envoie au site. À installer une seule fois sur chaque PC :", "Shein and Temu block robots. This extension reads the pages <b>in this Chrome</b>, then sends them to the site. Install it once on each PC:") + "</p>" +
+    '<ol class="etapes">' +
+    '<li><a class="bouton principal" href="/extension.zip" download>⬇️ ' + L("Télécharger l'extension", "Download the extension") + "</a></li>" +
+    "<li>" + L("Dans Téléchargements : clic droit sur <b>vinted-auto-extension.zip</b> › <b>Extraire tout…</b> › choisis par exemple <code>Documents</code> › <b>Extraire</b>.", "In Downloads: right-click <b>vinted-auto-extension.zip</b> › <b>Extract all…</b> › pick for example <code>Documents</code> › <b>Extract</b>.") + "</li>" +
+    "<li>" + L("Dans Chrome, ouvre ", "In Chrome, open ") + '<code>chrome://extensions</code> <button class="petit" id="cpu">📋</button></li>' +
+    "<li>" + L("Active <b>Mode développeur</b> (en haut à droite).", "Turn on <b>Developer mode</b> (top right).") + "</li>" +
+    "<li>" + L("S'il y a déjà une extension « Vinted Auto », clique sur <b>Supprimer</b>. Puis clique sur <b>Charger l'extension non empaquetée</b> et choisis le dossier <b>vinted-auto-extension</b> que tu viens d'extraire.", "If there is already a “Vinted Auto” extension, click <b>Remove</b>. Then click <b>Load unpacked</b> and pick the <b>vinted-auto-extension</b> folder you just extracted.") + "</li>" +
+    "<li>" + L("Reviens ici et appuie sur <b>F5</b>.", "Come back here and press <b>F5</b>.") + "</li></ol>" +
+    '<p class="aide">' + L("Ne supprime pas ce dossier ensuite : Chrome s'en sert.", "Don't delete this folder afterwards: Chrome uses it.") + "</p></div>";
+  $("#cpu").onclick = function () { copier("chrome://extensions", L("Adresse", "Address")); };
+}
+
 // ------------------------------------------------------------ démarrage
 function demarrer() {
   return rafraichirEtat().then(function () {
     window.postMessage({ source: "vinted-auto-site", type: "bonjour" }, location.origin);
-    if (ETAT.role === "admin") chargerComptes().catch(function () { /* rien */ });
+    donnerJetonExtension();
+    if (pleinAcces()) chargerComptes().catch(function () { /* rien */ });
     naviguer(); relancerLectures();
   }).catch(function (e) { if (ETAT.role === null && /Connecte|sign in/i.test(e.message)) return; $("#page").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
 }

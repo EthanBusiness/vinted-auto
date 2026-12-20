@@ -7,16 +7,32 @@ var dejaVus = {};
 
 function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+// Adresse du site : la dernière page Vinted Auto ouverte dans ce Chrome, sinon celle du ZIP téléchargé
+// depuis le site en ligne (site.json), sinon le site sur ce PC.
 async function site() {
   var d = await chrome.storage.local.get("site");
-  return d.site || "http://localhost:8000";
+  if (d.site) return d.site;
+  try {
+    var j = await (await fetch(chrome.runtime.getURL("site.json"))).json();
+    if (j && /^https?:\/\//.test(j.site || "")) return j.site;
+  } catch (e) { /* pas de site.json */ }
+  return "http://localhost:8000";
+}
+
+// Site en ligne : l'extension ne voit pas la connexion du site, elle joint le jeton que la page lui a donné.
+async function entetes(base, extra) {
+  var h = Object.assign({ "X-Vinted-Auto": "1" }, extra || {});
+  var d = await chrome.storage.local.get("jetons");
+  var jeton = (d.jetons || {})[base];
+  if (jeton) h["X-Vinted-Session"] = jeton;
+  return h;
 }
 
 async function envoyer(chemin, donnees) {
   var base = await site();
   var r = await fetch(base + chemin, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Vinted-Auto": "1" },
+    headers: await entetes(base, { "Content-Type": "application/json" }),
     body: JSON.stringify(donnees)
   });
   var t = await r.text();
@@ -125,7 +141,7 @@ async function traiter() {
 async function chercherALire() {
   try {
     var base = await site();
-    var r = await fetch(base + "/api/a-lire", { headers: { "X-Vinted-Auto": "1" } });
+    var r = await fetch(base + "/api/a-lire", { headers: await entetes(base) });
     if (!r.ok) return;
     var j = await r.json();
     (j.produits || []).forEach(function (p) {
@@ -137,7 +153,7 @@ async function chercherALire() {
 
 // Après installation ou mise à jour : on recharge les onglets du site (pour rebrancher le pont) et on regarde tout de suite
 chrome.runtime.onInstalled.addListener(function () {
-  chrome.tabs.query({ url: ["http://localhost/*", "http://127.0.0.1/*"] }, function (tabs) {
+  chrome.tabs.query({ url: ["http://localhost/*", "http://127.0.0.1/*", "https://*.up.railway.app/*"] }, function (tabs) {
     (tabs || []).forEach(function (t) { chrome.tabs.reload(t.id); });
   });
   chercherALire();
@@ -148,6 +164,13 @@ chrome.alarms.onAlarm.addListener(function (a) { if (a.name === "a-lire") cherch
 
 chrome.runtime.onMessage.addListener(function (msg, sender) {
   if (msg && msg.site) chrome.storage.local.set({ site: msg.site });
+  if (msg && msg.type === "jeton" && msg.site && msg.jeton) {
+    chrome.storage.local.get("jetons", function (d) {
+      var j = d.jetons || {};
+      j[msg.site] = msg.jeton;          // un jeton par site : il n'est jamais envoyé à un autre site
+      chrome.storage.local.set({ jetons: j });
+    });
+  }
   if (msg && msg.type === "lire") {
     (msg.produits || []).forEach(function (p) {
       if (p && p.id && p.lien && !dejaVus[p.id]) { dejaVus[p.id] = 1; file.push(p); }
@@ -172,6 +195,6 @@ chrome.action.onClicked.addListener(async function (tab) {
     var r = await envoyer("/api/shein/brouillon", fiche);
     chrome.tabs.create({ url: base + "/#ajouter?brouillon=" + r.id });
   } catch (e) {
-    chrome.tabs.create({ url: base + "/#ajouter?erreur=" + encodeURIComponent("Le site Vinted Auto ne répond pas : lance-le (raccourci sur le Bureau). " + e.message) });
+    chrome.tabs.create({ url: base + "/#ajouter?erreur=" + encodeURIComponent("Le site Vinted Auto ne répond pas (" + base + "). Ouvre le site une fois dans ce Chrome, puis réessaie. " + e.message) });
   }
 });

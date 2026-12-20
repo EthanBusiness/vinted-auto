@@ -747,7 +747,7 @@ def r_categories(h):
     h.json({"ok": True, "categories": n})
 
 
-ADMIN = ("admin",)
+ADMIN = ("admin", "equipe")   # equipe = employée avec accès complet
 ROUTES = [
     ("GET", r"/api/niches", r_niches, ADMIN),
     ("GET", r"/api/niches/(\d+)", r_niche, ADMIN),

@@ -92,6 +92,7 @@ REGLAGES_DEFAUT = {
     "openai_modele": "gpt-image-2.6-sunburst",
     "openai_qualite": "medium",  # low / medium / high (prix par photo très différent)
     "eur_par_usd": "0.92",
+    "employe_acces": "tout",     # « tout » : l'employée a tout le site sauf Réglages ; « photos » : page Photos seulement
 }
 
 

@@ -9,10 +9,14 @@ import os
 import threading
 from pathlib import Path
 
-VERSION = "4.2.2"
+VERSION = "4.3.0"
 DEPOT_GITHUB = "EthanBusiness/vinted-auto"
 
 CODE = Path(__file__).resolve().parent.parent
+
+# En ligne (hébergé chez Railway) : un seul site pour Ethan et son employée, ouvert à internet,
+# donc toujours protégé par mot de passe. Les mises à jour arrivent toutes seules à chaque envoi sur GitHub.
+EN_LIGNE = bool(os.environ.get("VINTED_AUTO_EN_LIGNE") or os.environ.get("RAILWAY_ENVIRONMENT"))
 
 
 def dossier_donnees() -> Path:

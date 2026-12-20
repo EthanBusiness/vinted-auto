@@ -16,8 +16,8 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, config, db, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency
-from .config import CODE, DONNEES, IMAGES, VERSION
+from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency, transfert
+from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
 EXTENSION_SOURCE = CODE / "extension"
@@ -25,6 +25,10 @@ EXTENSION_DOSSIER = DONNEES / "extension-chrome"
 TYPES_IMAGES = {"image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_UPLOAD = 20 * 1024 * 1024
 CODE_SORTIE = {"code": 0}
+
+
+ESSAIS_RATES = {}          # ip -> heures des mots de passe ratés (contre les essais au hasard)
+_verrou_essais = threading.Lock()
 
 
 class Refus(Exception):
@@ -201,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- sécurité
     def est_local(self) -> bool:
+        if EN_LIGNE:      # en ligne, tout le monde passe par le mot de passe
+            return False
         try:
             ip = ipaddress.ip_address(self.client_address[0])
         except ValueError:
@@ -209,12 +215,18 @@ class Handler(BaseHTTPRequestHandler):
         return ip.is_loopback and hote in ("localhost", "127.0.0.1", "::1")
 
     def role(self):
+        """admin (Ethan), equipe (employée avec tout le site sauf Réglages), employee (page Photos seulement)."""
         if self.est_local():
             return "admin"
+        jeton = self.headers.get("X-Vinted-Session") or ""      # extension Chrome installée sur le PC de l'employée
         jar = SimpleCookie(self.headers.get("Cookie") or "")
-        if "va_session" in jar:
-            s = db.q1("SELECT role FROM sessions WHERE jeton = ?", (jar["va_session"].value,))
+        if not jeton and "va_session" in jar:
+            jeton = jar["va_session"].value
+        if jeton:
+            s = db.q1("SELECT role FROM sessions WHERE jeton = ?", (jeton,))
             if s:
+                if s["role"] == "employee" and (db.reglage("employe_acces") or "tout") == "tout":
+                    return "equipe"
                 return s["role"]
         return None
 
@@ -264,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, AttributeError):
             pass
         db.noter(ACTIONS_NOTEES[nom], detail, annonce_id=int(m.group(1)) if m else None,
-                 produit_id=int(mp.group(1)) if mp else None, qui=(role, 0 if self.est_local() else 1))
+                 produit_id=int(mp.group(1)) if mp else None, qui=(role, 0 if (EN_LIGNE or self.est_local()) else 1))
 
     # ---- aiguillage
     def do_GET(self):
@@ -287,6 +299,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if chemin == "/api/ping":
                 return self.json({"ok": True, "app": "vinted-auto", "version": VERSION})
+            if chemin == "/extension.zip" and methode == "GET":
+                return self.envoyer_extension()
             if methode == "GET" and not chemin.startswith("/api/") and not chemin.startswith("/fichiers/"):
                 return self.statique(chemin)
             if methode != "GET":
@@ -308,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
                 if res:
                     if role not in roles:
                         raise Refus("Réservé à l'administrateur.", 403)
-                    db._local.qui = (role, 0 if self.est_local() else 1)
+                    db._local.qui = (role, 0 if (EN_LIGNE or self.est_local()) else 1)
                     try:
                         retour = fonction(self, *res.groups())
                     finally:
@@ -357,25 +371,56 @@ class Handler(BaseHTTPRequestHandler):
             return self.envoyer(204, b"", "image/x-icon")
         return self.fichier(WEB / "index.html")
 
+    def ip_client(self) -> str:
+        if EN_LIGNE:      # derrière le relais de l'hébergeur : il donne la vraie adresse (la dernière ajoutée)
+            reelle = (self.headers.get("X-Real-IP") or "").strip()
+            transmises = [x.strip() for x in (self.headers.get("X-Forwarded-For") or "").split(",") if x.strip()]
+            return reelle or (transmises[-1] if transmises else self.client_address[0])
+        return self.client_address[0]
+
+    def adresse_site(self) -> str:
+        """Adresse du site telle que ce navigateur l'a ouverte (ex : https://vinted-auto.up.railway.app)."""
+        hote = (self.headers.get("Host") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", hote):
+            raise Refus("Adresse du site illisible.")
+        https = EN_LIGNE or (self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
+        return ("https://" if https else "http://") + hote
+
+    def envoyer_extension(self):
+        """Extension Chrome avec l'adresse de ce site dedans (pour le PC de l'employée). Le code est déjà public."""
+        self.envoyer(200, extension_zip.creer(EXTENSION_SOURCE, self.adresse_site()), "application/zip",
+                     extra={"Content-Disposition": 'attachment; filename="vinted-auto-extension.zip"'})
+
     def connexion(self):
         d = self.corps_json()
         mdp = str(d.get("mot_de_passe") or "")
         admin = config.get("ADMIN_PASSWORD")
         employe = config.get("EMPLOYEE_PASSWORD")
         if not admin and not employe:
+            if EN_LIGNE:
+                raise Refus("Le site n'a pas encore de mot de passe : ajoute la variable ADMIN_PASSWORD chez l'hébergeur.", 403)
             raise Refus("L'accès à distance n'est pas encore activé : Ethan doit choisir les mots de passe dans Réglages.", 403)
+        ip = self.ip_client()
+        with _verrou_essais:
+            recents = [t for t in ESSAIS_RATES.get(ip, []) if time.time() - t < 900]
+            ESSAIS_RATES[ip] = recents
+        if len(recents) >= 10:
+            raise Refus("Trop d'essais ratés : réessaie dans 15 minutes.", 429)
         role = None
         if admin and hmac.compare_digest(mdp, admin):
             role = "admin"
         elif employe and hmac.compare_digest(mdp, employe):
             role = "employee"
         if not role:
+            with _verrou_essais:
+                ESSAIS_RATES.setdefault(ip, []).append(time.time())
             time.sleep(1)
             raise Refus("Mot de passe incorrect.", 401)
         jeton = secrets.token_urlsafe(32)
         db.ex("INSERT INTO sessions(jeton, role, quand) VALUES (?, ?, ?)", (jeton, role, time.time()))
+        securise = "; Secure" if EN_LIGNE else ""
         self.json({"ok": True, "role": role},
-                  extra={"Set-Cookie": f"va_session={jeton}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000"})
+                  extra={"Set-Cookie": f"va_session={jeton}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000{securise}"})
 
 
 # ------------------------------------------------------------------ routes
@@ -385,7 +430,7 @@ def r_etat(h):
     eur = float(db.reglage("eur_par_usd") or 0.92)
     compteurs = {r["statut"]: r["n"] for r in db.q("SELECT statut, COUNT(*) AS n FROM annonces GROUP BY statut")}
     h.json({
-        "role": h.role(), "local": h.est_local(), "version": VERSION, "cles": cles,
+        "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
         "cout_jour_eur": round(db.cout_du_jour_usd() * eur, 6), "cout_mois_eur": round(db.cout_du_mois_usd() * eur, 6),
         "compteurs": compteurs,
         "extension_dossier": str(EXTENSION_DOSSIER), "donnees": str(DONNEES),
@@ -1010,10 +1055,73 @@ def r_tester(h):
 
 
 def r_maj_info(h):
-    h.json({"version": VERSION, "disponible": maj.version_disponible()})
+    h.json({"version": VERSION, "disponible": "" if EN_LIGNE else maj.version_disponible(), "en_ligne": EN_LIGNE})
+
+
+def r_jeton_extension(h):
+    """Jeton que l'extension Chrome joint à ses envois (elle ne voit pas le cookie de connexion du site)."""
+    role_base = "admin" if h.role() == "admin" else "employee"
+    cle = "jeton_extension_" + role_base
+    jeton = db.reglage(cle)
+    if not jeton or not db.q1("SELECT 1 FROM sessions WHERE jeton = ?", (jeton,)):
+        jeton = secrets.token_urlsafe(32)
+        db.ex("INSERT INTO sessions(jeton, role, quand) VALUES (?, ?, ?)", (jeton, role_base, time.time()))
+        db.set_reglage(cle, jeton)
+    h.json({"jeton": jeton})
+
+
+def r_export(h):
+    """Toutes les données (base, images, clés) dans un ZIP : pour la mise en ligne ou une sauvegarde."""
+    chemin = transfert.exporter()
+    try:
+        taille = chemin.stat().st_size
+        h.send_response(200)
+        h.send_header("Content-Type", "application/zip")
+        h.send_header("Content-Length", str(taille))
+        h.send_header("Cache-Control", "no-store")
+        nom = "vinted-auto-donnees-" + time.strftime("%Y-%m-%d") + ".zip"
+        h.send_header("Content-Disposition", f'attachment; filename="{nom}"')
+        h.end_headers()
+        with open(chemin, "rb") as f:
+            shutil.copyfileobj(f, h.wfile, 1024 * 1024)
+    finally:
+        shutil.rmtree(chemin.parent, ignore_errors=True)
+
+
+def r_import(h):
+    """Reçoit l'export d'un autre PC, puis redémarre pour l'installer (la base actuelle est gardée en copie)."""
+    n = int(h.headers.get("Content-Length") or 0)
+    if n <= 0:
+        raise Refus("Fichier vide.")
+    if n > transfert.MAX_IMPORT:
+        h.close_connection = True
+        raise Refus("Fichier trop gros.", 413)
+    tmp = transfert.EN_ATTENTE.with_suffix(".partiel")
+    reste = n
+    with open(tmp, "wb") as f:
+        while reste:
+            bloc = h.rfile.read(min(reste, 1024 * 1024))
+            if not bloc:
+                break
+            f.write(bloc)
+            reste -= len(bloc)
+    h._corps = b""
+    if reste:
+        tmp.unlink()
+        raise Refus("Envoi interrompu : réessaie.")
+    try:
+        transfert.verifier(tmp)
+    except ValueError as e:
+        tmp.unlink()
+        raise Refus(str(e))
+    tmp.replace(transfert.EN_ATTENTE)
+    h.json({"ok": True, "message": "Données reçues : le site redémarre pour les installer (1 minute)."})
+    threading.Thread(target=_redemarrer, daemon=True).start()
 
 
 def r_maj(h):
+    if EN_LIGNE:
+        raise Refus("En ligne, le site se met à jour tout seul à chaque modification envoyée sur GitHub.")
     maj.installer()
     h.json({"ok": True, "message": "Mise à jour installée : le site redémarre, la page va se recharger."})
     threading.Thread(target=_redemarrer, daemon=True).start()
@@ -1063,8 +1171,9 @@ def r_ouvrir_extension(h):
     h.json({"dossier": str(EXTENSION_DOSSIER)})
 
 
-ADMIN = ("admin",)
-TOUS = ("admin", "employee")
+PATRON = ("admin",)                    # Ethan seulement : clés, mots de passe, mises à jour, données
+ADMIN = ("admin", "equipe")            # tout le travail (equipe = employée avec accès complet)
+TOUS = ("admin", "equipe", "employee")
 N = r"(\d+)"
 ROUTES = [
     ("GET", r"/api/etat", r_etat, TOUS),
@@ -1111,16 +1220,19 @@ ROUTES = [
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/prompt/(scene|objet|bijou)", r_compte_prompt, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/generer/(scene|objet|bijou)", r_compte_generer, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/copier", r_compte_copier, ADMIN),
-    ("GET", r"/api/reglages", r_reglages, ADMIN),
-    ("POST", r"/api/reglages", r_reglages_enregistrer, ADMIN),
-    ("POST", r"/api/tester", r_tester, ADMIN),
-    ("GET", r"/api/maj", r_maj_info, ADMIN),
-    ("POST", r"/api/maj", r_maj, ADMIN),
+    ("GET", r"/api/reglages", r_reglages, PATRON),
+    ("POST", r"/api/reglages", r_reglages_enregistrer, PATRON),
+    ("POST", r"/api/tester", r_tester, PATRON),
+    ("GET", r"/api/maj", r_maj_info, PATRON),
+    ("POST", r"/api/maj", r_maj, PATRON),
     ("POST", r"/api/extension/ouvrir", r_ouvrir_extension, ADMIN),
-    ("GET", r"/api/demarrage-auto", r_demarrage, ADMIN),
-    ("GET", r"/api/acces", r_acces, ADMIN),
-    ("POST", r"/api/chrome-profil", r_chrome_essayer, ADMIN),
-    ("POST", r"/api/demarrage-auto", r_demarrage_changer, ADMIN),
+    ("GET", r"/api/demarrage-auto", r_demarrage, PATRON),
+    ("GET", r"/api/acces", r_acces, PATRON),
+    ("POST", r"/api/chrome-profil", r_chrome_essayer, PATRON),
+    ("POST", r"/api/demarrage-auto", r_demarrage_changer, PATRON),
+    ("GET", r"/api/jeton-extension", r_jeton_extension, TOUS),
+    ("GET", r"/api/donnees.zip", r_export, PATRON),
+    ("POST", r"/api/donnees", r_import, PATRON),
 ]
 ROUTES += niches.ROUTES   # traqueur de niches Vinted (onglet « Niches »)
 
@@ -1139,13 +1251,15 @@ SERVEUR = {}
 
 
 def main():
+    if transfert.appliquer_si_en_attente():
+        print("  Données importées.")
     db.init()
     niches.init()
     copier_extension()
     port = int(config.get("PORT", "8000") or 8000)
     # Accès depuis un autre appareil seulement si un mot de passe est choisi (sinon : ce PC uniquement,
     # et Windows n'affiche pas d'alerte du pare-feu).
-    hote = "0.0.0.0" if (config.get("EMPLOYEE_PASSWORD") or config.get("ADMIN_PASSWORD")) else "127.0.0.1"
+    hote = "0.0.0.0" if (EN_LIGNE or config.get("EMPLOYEE_PASSWORD") or config.get("ADMIN_PASSWORD")) else "127.0.0.1"
     try:
         s = ThreadingHTTPServer((hote, port), Handler)
     except OSError:
@@ -1170,7 +1284,7 @@ def main():
     print("   Laisse cette fenêtre ouverte (tu peux la réduire).")
     print("   Pour arrêter le site : ferme cette fenêtre.")
     print("  ------------------------------------------------------------\n")
-    if not os.environ.get("VINTED_AUTO_SANS_NAVIGATEUR"):
+    if not os.environ.get("VINTED_AUTO_SANS_NAVIGATEUR") and not EN_LIGNE:
         threading.Timer(0.8, lambda: navigateur.ouvrir(adresse)).start()
     try:
         s.serve_forever(poll_interval=0.5)
