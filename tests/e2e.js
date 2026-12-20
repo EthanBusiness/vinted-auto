@@ -159,6 +159,13 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await jusqua(async () => (await apiGet("/api/annonces/" + a1.id)).statut === "prete", "prête");
     ok("Mode manuel : 2 photos déposées → « Prête à publier » (pas de publication automatique)");
     await page.goto(URL_SITE + "#article/" + a1.id);
+    // Vérification avant publication (onglet « Ma journée ») : « C'est bon » sur la fiche de l'annonce
+    await page.waitForSelector("#verifOk");
+    if (!(await apiGet("/api/annonces/" + a1.id)).attend_verif) throw new Error("annonce pas en attente de vérification");
+    await page.click("#verifOk");
+    await jusqua(async () => (await apiGet("/api/annonces/" + a1.id)).verif === "ok", "vérifiée");
+    ok("Annonce pas encore vérifiée : bouton « C'est bon » sur sa fiche");
+    await page.goto(URL_SITE + "#article/" + a1.id);
     await page.waitForSelector("#publier");
     await page.click("#publier");
     await jusqua(async () => (await apiGet("/api/annonces/" + a1.id)).statut === "en_file", "en file");

@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes
+from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -50,6 +50,9 @@ def json_annonce(a: dict, detail=False) -> dict:
         "taille": a["taille"], "compte_id": a["compte_id"], "compte": c.get("login") or a["compte_id"],
         "image": atelier.image_principale(fiche, atelier.demande_du_produit(p)) if p else "", "photo_face": a["photo_face"], "photo_dos": a["photo_dos"],
         "job_info": a["job_info"], "job_statut": a["job_statut"], "vinted_id": a["vinted_id"],
+        "verif": a.get("verif") or "", "verif_note": a.get("verif_note") or "",
+        "attend_verif": bool(a["photo_face"] and a["photo_dos"]) and a["statut"] in ("prete", "echec")
+                        and atelier.attend_verification(a),
         "lien": fiche.get("lien") or p.get("lien", ""), "cree": a["cree"], "maj": a["maj"],
         "lecture_erreur": p.get("erreur", ""),
         "type": atelier.type_du_produit(p) if p else "vetement",
@@ -430,6 +433,7 @@ def r_etat(h):
     cles = {k: bool(config.get(k)) for k in config.CLES}
     eur = float(db.reglage("eur_par_usd") or 0.92)
     compteurs = {r["statut"]: r["n"] for r in db.q(f"SELECT statut, COUNT(*) AS n FROM annonces WHERE {atelier.SQL_ANNONCE_VISIBLE} GROUP BY statut")}
+    compteurs["a_verifier"] = equipe.nb_a_verifier()
     h.json({
         "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
         "volume_manquant": transfert.volume_manquant(),
@@ -699,8 +703,15 @@ def r_publier(h):
     ids = [int(i) for i in d.get("ids") or []]
     if not ids:
         raise Refus("Aucune annonce choisie.")
+    attente = [i for i in ids if (a := db.q1("SELECT * FROM annonces WHERE id = ?", (i,))) and atelier.attend_verification(a)]
+    if attente and len(attente) == len(ids):
+        raise Refus("Pas encore vérifiée : valide-la d'abord dans « Ma journée » (ou clique « C'est bon » ici)."
+                    if len(ids) == 1 else "Ces annonces ne sont pas encore vérifiées (onglet « Ma journée »).")
     atelier.lancer(atelier.publier_plusieurs, ids, bool(d.get("ignorer_doublon")))
-    h.json({"ok": True, "message": f"{len(ids)} annonce(s) envoyée(s) à Scalency. Suis leur état dans la liste."})
+    msg = f"{len(ids) - len(attente)} annonce(s) envoyée(s) à Scalency. Suis leur état dans la liste."
+    if attente:
+        msg += f" {len(attente)} attendent encore la vérification (onglet « Ma journée »)."
+    h.json({"ok": True, "message": msg})
 
 
 def r_annuler(h, id_):
@@ -1269,6 +1280,8 @@ ROUTES = [
     ("POST", r"/api/donnees", r_import, PATRON),
 ]
 ROUTES += ventes.ROUTES   # tes ventes Scalency regroupées par article (onglet « Best-sellers »)
+equipe.json_annonce = json_annonce
+ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'employée (vérifier, remettre, sourcer)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
 ACTIONS_NOTEES = {
