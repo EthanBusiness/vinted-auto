@@ -13,7 +13,6 @@ var COLIS = { 1: "Petit", 2: "Moyen", 3: "Grand" };
 // ------------------------------------------------------------ langue
 var LANGUE = (function () { try { return localStorage.getItem("va_langue") || "fr"; } catch (e) { return "fr"; } })();
 function L(fr, en) { return LANGUE === "en" && en != null ? en : fr; }
-function T(fr) { return fr; }   // compatibilité (niches.js)
 function etape(st) {
   var e = {
     lecture: ["Lecture de la fiche…", "Reading the product page…"], variante: ["Variante à choisir", "Choose the variant"],
@@ -146,8 +145,7 @@ function routes() {
     ["articles", "🗂️", L("Articles", "Items"), (c.variante || 0) + (c.prete || 0)],
     ["photos", "📸", L("Photos", "Photos"), c.a_photographier || 0],
     ["bestsellers", "🏆", L("Best-sellers", "Best-sellers")],
-    ["comptes", "👤", L("Comptes", "Accounts")],
-    ["niches", "📈", L("Niches", "Niches")]
+    ["comptes", "👤", L("Comptes", "Accounts")]
   ]).concat(ETAT.role === "admin" ? [journee, ["reglages", "⚙️", L("Réglages", "Settings")]] : []);
 }
 function lireHash() {
@@ -168,10 +166,10 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, niches: pageNiches, niche: pageNiche, bestsellers: pageBestsellers, journee: pageJournee };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
   if (ETAT.role === "equipe" && h.page === "reglages") { location.hash = "#accueil"; return; }
-  rendreMenu({ article: "articles", niche: "niches", extension: "reglages" }[h.page] || h.page);
+  rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
   rendreModes();
   (pages[h.page] || pageAccueil)(h);
   window.scrollTo(0, 0);
@@ -374,7 +372,6 @@ function pageAccueil(h) {
       af("#photos", "📸", L("Photos à faire", "Photos to do"), f.a_photographier, "var(--orange)") +
       af("#articles?statut=prete", "🚀", L("Prêtes à publier", "Ready to publish"), f.prete, "var(--violet)") +
       af("#articles?statut=echec", "⚠️", L("Échecs à regarder", "Failures to check"), f.echec, "var(--rouge)") +
-      af("#articles?statut=bloquee", "⛔", L("Sur un compte indisponible", "On an unavailable account"), f.bloquee, "var(--rouge)") +
       af("#articles?statut=en_file", "⏳", L("En file Scalency", "In Scalency queue"), f.en_file, "var(--bleu)");
     var total = 0, totalPub = 0; t.serie.forEach(function (s) { total += s.envoyees; totalPub += s.publiees; });
     // Journal : filtres « tout / sur le site / automatique »
@@ -530,7 +527,7 @@ var FILTRES = { statut: "", compte: "" };
 function pageArticles(h) {
   if (h && h.q && h.q.statut != null) FILTRES.statut = h.q.statut;
   var seulProduit = h && h.q && h.q.produit;
-  var groupes = [["", L("Tout", "All")], ["variante", etape("variante")], ["lecture,generation", L("En préparation", "In progress")], ["a_photographier", etape("a_photographier")], ["prete", etape("prete")], ["en_file,envoi", etape("en_file")], ["publiee", etape("publiee")], ["echec", etape("echec")], ["bloquee", etape("bloquee")]];
+  var groupes = [["", L("Tout", "All")], ["variante", etape("variante")], ["lecture,generation", L("En préparation", "In progress")], ["a_photographier", etape("a_photographier")], ["prete", etape("prete")], ["en_file,envoi", etape("en_file")], ["publiee", etape("publiee")], ["echec", etape("echec")]];
   var cpt = (ETAT.etat && ETAT.etat.compteurs) || {};
   function n(g) { return g ? g.split(",").reduce(function (s, k) { return s + (cpt[k] || 0); }, 0) : ""; }
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Un produit = une annonce par compte.", "One product = one listing per account.") + '</p></div><a class="bouton principal" href="#ajouter">➕ ' + L("Nouvelle annonce", "New listing") + "</a></div>" +
@@ -998,11 +995,9 @@ function pageComptes() {
   };
   chargerComptes().then(function (cs) {
     if (!cs.length) { $("#lc").innerHTML = '<p class="vide">' + L("Aucun compte. Remplis ta clé Scalency dans ", "No account. Fill in your Scalency key in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</p>"; return; }
-    var ok = cs.filter(function (c) { return c.relie && c.statut !== "bloque"; }), ko = cs.filter(function (c) { return !c.relie || c.statut === "bloque"; });
-    $("#lc").innerHTML = ok.map(carteCompte).join("") +
-      (ko.length ? '<details class="carte"><summary>⛔ ' + ko.length + L(" compte(s) bloqué(s) ou non relié(s) : on ne peut pas publier dessus", " banned or unlinked account(s): you can't publish on them") + '</summary><div class="activite" style="margin-top:10px">' +
-        ko.map(function (c) { return '<div class="ev" style="grid-template-columns:1fr auto"><div><div class="t">' + esc(c.login) + '</div><div class="m">' + esc(c.statut_detail || "") + "</div></div>" + badgeCompte(c.statut) + "</div>"; }).join("") + "</div></details>" : "");
-    ok.forEach(brancherCompte);
+    // (les comptes bannis ne sont plus envoyés par le serveur : seuls ceux qui peuvent vendre s'affichent)
+    $("#lc").innerHTML = cs.map(carteCompte).join("");
+    cs.forEach(brancherCompte);
   });
 }
 

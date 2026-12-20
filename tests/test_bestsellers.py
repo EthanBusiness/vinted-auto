@@ -127,4 +127,27 @@ assert res["produit_id"] == pid and nouv and nouv["variation"] == 1, (res, nouv)
 assert "vt-5" not in [c["id"] for c in ventes.classement(30)["lignes"][0]["libres"]]
 ok("article déjà dans Vinted Auto : nouvelle annonce du même produit sur le compte choisi")
 
+# 7) comptes bannis : plus montrés nulle part (comptes, articles, compteurs), mais leurs ventes restent
+from vinted_auto import serveur  # noqa: E402
+assert "vt-9" not in [c["id"] for c in serveur.liste_comptes()] and "x-3" not in [c["id"] for c in serveur.liste_comptes()]
+db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (?, 'vt-9', 'bloquee', ?, ?)", (pid, now, now))
+visibles = db.q(f"SELECT compte_id FROM annonces WHERE {atelier.SQL_ANNONCE_VISIBLE}")
+assert "vt-9" not in [a["compte_id"] for a in visibles] and len(visibles) >= 2
+assert atelier.tableau_de_bord()["a_faire"]["bloquee"] == 0
+assert "vt-9" not in [c["id"] for c in atelier.tableau_de_bord()["comptes"]]
+faux_services.COMMANDES.append(commande(7, "compte_banni", "Robe midi noire", 31, 1, lien=ROBE))
+ventes.rafraichir()
+r = ventes.classement(30)
+banni = [c for c in r["comptes"] if c["login"] == "compte_banni"][0]
+assert banni["ventes"] == 1 and banni["statut"] == "", banni
+assert "compte_banni" in [c["login"] for c in r["lignes"][0]["vendu_sur"]]
+ok("comptes bannis cachés partout, leurs ventes gardées dans Best-sellers (sans badge)")
+
+# 8) onglet Niches retiré : ses anciennes données sont effacées au démarrage
+db.ex("CREATE TABLE IF NOT EXISTS niche_cats (id INTEGER)")
+db.set_reglage("niches_actif", "1")
+db.init()
+assert not db.q1("SELECT name FROM sqlite_master WHERE name = 'niche_cats'") and not db.q1("SELECT 1 FROM reglages WHERE cle = 'niches_actif'")
+ok("anciennes données de l'onglet Niches effacées")
+
 print("\nTout est bon ✔")

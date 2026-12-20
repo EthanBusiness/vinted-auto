@@ -243,7 +243,8 @@ def classement(jours: int = 30, compte: str = "") -> dict:
             "prix_achat": round(achat, 2) if achat else None,
             "marge": round(prix_moyen - achat, 2) if achat and g["ventes"] else None,
             "vendu_sur": [{"login": l, "id": login_vers_id.get(l.lower(), ""), "n": n} for l, n in g["comptes"].most_common()],
-            "en_ligne_sur": sorted((comptes.get(i) or {}).get("login") or i for i in ids_en_ligne),
+            "en_ligne_sur": sorted((comptes.get(i) or {}).get("login") or i for i in ids_en_ligne
+                                   if not atelier.compte_mort(comptes.get(i))),
             "en_cours_sur": sorted((comptes.get(i) or {}).get("login") or i for i in en_cours),
             "libres": [{"id": c["id"], "login": c["login"]} for c in sorted(libres, key=lambda c: c["login"] or "")],
         })
@@ -255,7 +256,8 @@ def classement(jours: int = 30, compte: str = "") -> dict:
         c = comptes.get(cid) or {}
         stats_comptes.append({"login": login, "id": cid, "ventes": s["ventes"], "ca": round(s["ca"], 2),
                               "annulees": s["annulees"], "en_ligne": annonces_par_compte.get(cid, 0),
-                              "statut": c.get("statut") or ("ok" if c.get("relie") else "non_relie")})
+                              # un compte banni garde ses ventes, sans badge (il n'est plus proposé nulle part)
+                              "statut": "" if atelier.compte_mort(c) else (c.get("statut") or "ok")})
     stats_comptes.sort(key=lambda s: (-s["ventes"], -s["ca"]))
     return {
         "pret": True, "age": int(age or 0), "jours": jours, "compte": compte,

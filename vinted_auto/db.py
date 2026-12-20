@@ -160,6 +160,11 @@ def init():
         # Annonces envoyées avant le journal : leur dernière mise à jour sert de date (meilleure estimation possible)
         cx().execute("UPDATE annonces SET envoyee_le = maj WHERE envoyee_le = 0 AND statut IN ('en_file', 'publiee')")
         cx().execute("UPDATE annonces SET publiee_le = maj WHERE publiee_le = 0 AND statut = 'publiee'")
+        # Onglet « Niches » retiré (décision d'Ethan du 2026-12-20) : on efface ses données
+        for t in ("niche_articles", "niche_jour", "niche_cats"):
+            cx().execute(f"DROP TABLE IF EXISTS {t}")
+        cx().execute("DELETE FROM reglages WHERE cle LIKE 'niches%'")
+        cx().execute("DELETE FROM cache WHERE cle LIKE 'niches%'")
         cx().commit()
 
 

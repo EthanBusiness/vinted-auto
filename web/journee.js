@@ -92,7 +92,7 @@ function pageJournee() {
       '<div class="jr-barre"><span style="width:' + pc + '%"></span></div>' +
       '<p><b>' + f.ajoutes + " / " + r.objectif_sourcing + "</b> " + L("articles ajoutés aujourd'hui", "items added today") + (fini3 ? " 🎉" : "") + "</p>" +
       '<p class="aide">' + L("Cherche sur Shein des articles qui ont l'air de bien se vendre (toutes catégories), puis ajoute-les avec le bouton de l'extension ou dans « Nouvelle annonce ». Idées : regarde ce qui marche dans ", "Look on Shein for items that seem to sell well (any category), then add them with the extension button or in “New listing”. Ideas: see what works in ") +
-      '<a href="#bestsellers">' + L("Best-sellers", "Best-sellers") + "</a>" + L(" et dans ", " and in ") + '<a href="#niches">' + L("Niches", "Niches") + "</a>.</p>" +
+      '<a href="#bestsellers">' + L("Best-sellers", "Best-sellers") + "</a>.</p>" +
       '<div class="ligne"><a class="bouton principal" href="#ajouter">➕ ' + L("Ajouter des articles", "Add items") + "</a>" +
       (admin ? '<span class="aide" style="margin-left:auto">' + L("Objectif par jour :", "Daily goal:") + '</span><input id="jrObj" type="number" min="0" max="500" value="' + r.objectif_sourcing + '" style="width:90px"><button id="jrObjOk">💾</button>' : "") +
       "</div></div>";
