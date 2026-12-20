@@ -74,8 +74,8 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await page.click("#sauver");
     await jusqua(async () => (await page.textContent("#r")).includes("✔ remplie"), "clés enregistrées");
     const regl = (await apiGet("/api/reglages")).reglages;
-    if (regl.prix_coef !== "2.5" || regl.prix_ajout !== "5" || regl.prix_coef_petit !== "3" || regl.prix_seuil !== "5") throw new Error("règle de prix : " + JSON.stringify(regl));
-    ok("Clés enregistrées ; règle de prix : x2,5 + 5 €, et x3 + 5 € sous 5 €");
+    if (regl.prix_coef !== "3" || regl.prix_remise_max !== "20" || regl.prix_offre_likes !== "5" || regl.prix_offre_likes_plancher !== "10") throw new Error("règle de prix : " + JSON.stringify(regl));
+    ok("Clés enregistrées ; règle de prix : x3 après négociation (remise max 20 %, offre aux likes -5 €)");
     await page.click('[data-test="scalency"]');
     await jusqua(async () => /^✔/.test(await page.textContent("#toast")), "test Scalency");
     ok("Test Scalency OK (comptes lus)");
@@ -123,17 +123,17 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await page.click('[data-variante="M"]');
     const d1 = await jusqua(async () => { const d = await apiGet("/api/annonces/" + a1.id); return d.statut === "a_photographier" ? d : null; }, "rédaction après choix");
     // 12,40 x 2,5 + 5 = 36 → 34,90 (arrondi « psychologique » en 4,90 / 9,90 à 2 € près)
-    if (d1.prix_achat !== 12.4 || Math.abs(d1.prix - 34.9) > 0.01) throw new Error("prix variante M : " + d1.prix_achat + " → " + d1.prix);
+    if (d1.prix_achat !== 12.4 || Math.abs(d1.prix - 46.9) > 0.01) throw new Error("prix variante M : " + d1.prix_achat + " → " + d1.prix);
     if (d1.taille !== "M" || !/taille M/.test(d1.titre) || !/VARIANTE VENDUE : « M »/.test(d1.prompt_face)) throw new Error("variante M non appliquée : " + d1.titre);
     if (d1.catalog_id !== 1065) throw new Error("catégorie (2e passage) non appliquée : " + d1.catalog_id);
-    ok("Variante M choisie : prix d'achat 12,40 € → 36 € → 34,90 € (x2,5 + 5, arrondi), taille M dans le titre, prompts sur la variante, catégorie vérifiée par un 2e passage");
+    ok("Variante M choisie : prix d'achat 12,40 € → objectif 37,20 € → 46,50 € (÷ 0,80) → 46,90 €, taille M dans le titre, prompts sur la variante, catégorie vérifiée par un 2e passage");
     await page.goto(URL_SITE + "#article/" + a1.id);
     await page.waitForSelector('[data-variante="S"]');
     await page.click('[data-variante="S"]');
     const d1b = await jusqua(async () => { const d = await apiGet("/api/annonces/" + a1.id); return d.variante === "S" && d.taille === "S" ? d : null; }, "variante S");
     // 3,20 < 5 € → x3 + 5 = 14,60 → 14,90
-    if (Math.abs(d1b.prix - 14.9) > 0.01) throw new Error("règle petit prix : " + d1b.prix);
-    ok("Changer pour la variante S (3,20 €) change vraiment le prix : x3 + 5 € → 14,90 €, et la taille du titre");
+    if (Math.abs(d1b.prix - 12.9) > 0.01) throw new Error("prix variante S : " + d1b.prix);
+    ok("Changer pour la variante S (3,20 €) change vraiment le prix : objectif 9,60 € → 12 € → 12,90 €, et la taille du titre");
     const d2 = await apiGet("/api/annonces/" + a2.id);
     if (d2.titre === d1b.titre || d2.description === d1b.description || d2.prompt_face === d1b.prompt_face) throw new Error("annonces identiques entre comptes");
     ok("2 comptes = 2 annonces différentes (titre, description et consignes photo)");
