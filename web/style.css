@@ -318,3 +318,9 @@ details summary { cursor: pointer; font-weight: 600; }
 .jr-zoom { position: fixed; inset: 0; background: rgba(0, 0, 0, .8); display: grid; place-items: center; z-index: 50; cursor: zoom-out; }
 .jr-zoom img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
 @media (max-width: 900px) { .jr-etapes, .jr-compare { grid-template-columns: 1fr; } }
+
+/* Nouvelles annonces : liste des liens ajoutés un par un (coller + Entrée) */
+.liste-liens { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 340px; overflow: auto; }
+.lien-ligne { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; background: var(--gris-doux); font-size: 13px; }
+.lien-ligne .n { min-width: 22px; font-weight: 700; color: var(--doux); }
+.lien-ligne .etire { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

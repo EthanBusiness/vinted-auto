@@ -1,5 +1,6 @@
 """Le circuit complet : lien Shein ou Temu -> fiche -> annonce + prompts -> photos -> publication Scalency."""
 import json
+import random
 import re
 import threading
 import time
@@ -121,14 +122,56 @@ def lien_propre(lien: str) -> str:
     return lien.split("#")[0].split("?")[0] if "shein." in lien else lien
 
 
-def importer(texte, comptes: list, tailles=None, type_produit: str = ""):
-    """texte = « lien [taille] » par ligne ; tailles = liste optionnelle (une par lien, choisie dans le site)."""
+def charge_comptes() -> dict:
+    """Nombre d'annonces faites ces 7 derniers jours (ou encore en cours) par compte : pour répartir sur les moins chargés."""
+    depuis = time.time() - 7 * 86400
+    return {r["compte_id"]: r["n"] for r in db.q(
+        "SELECT compte_id, COUNT(*) AS n FROM annonces WHERE cree >= ? OR statut NOT IN ('publiee', 'annulee') "
+        "GROUP BY compte_id", (depuis,))}
+
+
+def comptes_deja_pris(lien: str) -> set:
+    """Comptes qui ont déjà ce produit (même article Shein ou Temu) : on ne le remet pas dessus."""
+    gid = goods_id_de(lien)
+    if gid:
+        lignes = db.q("SELECT DISTINCT a.compte_id FROM annonces a JOIN produits p ON p.id = a.produit_id "
+                      "WHERE p.goods_id = ? AND p.brouillon = 0", (gid,))
+    else:
+        lignes = db.q("SELECT DISTINCT a.compte_id FROM annonces a JOIN produits p ON p.id = a.produit_id WHERE p.lien = ?",
+                      (lien,))
+    return {r["compte_id"] for r in lignes}
+
+
+def choisir_comptes(nb: int, lien: str, charge: dict) -> list:
+    """Les nb comptes les moins chargés qui peuvent publier et n'ont pas encore ce produit. charge est mis à jour,
+    pour que les liens suivants du même ajout aillent sur d'autres comptes (répartition équilibrée)."""
+    pris = comptes_deja_pris(lien)
+    libres = [c for c in db.q("SELECT * FROM comptes ORDER BY login") if compte_publiable(c) and c["id"] not in pris]
+    libres.sort(key=lambda c: (charge.get(c["id"], 0), random.random()))
+    choisis = [c["id"] for c in libres[:nb]]
+    for c in choisis:
+        charge[c] = charge.get(c, 0) + 1
+    return choisis
+
+
+def importer(texte, comptes: list, tailles=None, type_produit: str = "", nb_comptes: int = 0, variante_auto: bool = False,
+             ignores: list = None):
+    """texte = « lien [taille] » par ligne ; tailles = liste optionnelle (une par lien, choisie dans le site).
+    nb_comptes > 0 : le logiciel choisit lui-même nb comptes par lien, les moins chargés (au lieu de comptes cochés).
+    variante_auto : produit à plusieurs variantes sans variante précisée -> choisie toute seule (ajout en masse).
+    ignores : liste remplie avec les liens sautés car déjà sur tous les comptes qui peuvent publier."""
     lignes = analyser_lignes(texte)
     if not lignes:
         raise ValueError("Aucun lien trouvé. Colle un lien Shein ou Temu par ligne.")
-    if not comptes:
-        raise ValueError("Coche au moins un compte Vinted.")
-    comptes = comptes_publiables(comptes)
+    nb_comptes = max(0, int(nb_comptes or 0))
+    if nb_comptes:
+        disponibles = [c for c in db.q("SELECT * FROM comptes") if compte_publiable(c)]
+        if not disponibles:
+            raise ValueError("Aucun compte ne peut publier en ce moment (tous bloqués, en pause ou éteints dans Scalency).")
+    else:
+        if not comptes:
+            raise ValueError("Coche au moins un compte Vinted.")
+        comptes = comptes_publiables(comptes)
     if not all(boutique(l) for l, _ in lignes):
         raise ValueError("Seuls les liens Shein et Temu sont acceptés (un par ligne).")
     for l, _ in lignes:
@@ -137,19 +180,29 @@ def importer(texte, comptes: list, tailles=None, type_produit: str = ""):
                              "ouvre l'article sur Shein et copie son lien (il contient « -p- » suivi de chiffres).")
     tailles = list(tailles or [])
     ids = []
+    sautes = []
     now = time.time()
+    charge = charge_comptes() if nb_comptes else {}
     for i, (lien, taille) in enumerate(lignes):
         if i < len(tailles) and str(tailles[i] or "").strip():
             taille = str(tailles[i]).strip()[:20]
+        ses_comptes = choisir_comptes(nb_comptes, lien_propre(lien), charge) if nb_comptes else comptes
+        if not ses_comptes:
+            sautes.append(lien)       # déjà sur tous les comptes qui peuvent publier
+            continue
         manuel = type_produit in TYPES
-        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, type_produit, type_manuel, ajoute_par, cree, maj) "
-                    "VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?, ?)",
+        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, type_produit, type_manuel, ajoute_par, "
+                    "variante_auto, cree, maj) VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?, ?, ?)",
                     (lien_propre(lien), goods_id_de(lien_propre(lien)), taille, type_produit if manuel else "", 1 if manuel else 0,
-                     db.qui_actuel()[0], now, now))
-        for n, c in enumerate(comptes):
+                     db.qui_actuel()[0], 1 if variante_auto else 0, now, now))
+        for n, c in enumerate(ses_comptes):
             db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, 'lecture', ?, ?, ?)",
                   (pid, c, n, now, now))
-        ids.append({"id": pid, "lien": lien})
+        ids.append({"id": pid, "lien": lien, "comptes": len(ses_comptes)})
+    if not ids:
+        raise ValueError("Ces produits sont déjà sur tous les comptes qui peuvent publier : rien de nouveau à créer.")
+    if ignores is not None:
+        ignores.extend(sautes)
     return ids
 
 
@@ -184,16 +237,48 @@ _DISTRIBUES = {}   # produit -> heure où une extension l'a pris (2 PC peuvent a
 _verrou_distrib = threading.Lock()
 
 
+LECTEUR = {"vu": 0.0}     # dernier passage d'une extension Chrome (lecteur Shein / Temu) sur le site
+
+
 def produits_a_lire():
     """Fiches à lire par l'extension. Chaque fiche n'est donnée qu'à une extension à la fois (3 minutes pour la lire)."""
     maintenant = time.time()
+    LECTEUR["vu"] = maintenant
     res = []
     with _verrou_distrib:
         for p in db.q("SELECT id, lien FROM produits WHERE statut = 'lecture' ORDER BY id"):
+            # 5 fiches à la fois par extension : avec 100 liens collés d'un coup, chaque fiche est lue dans ses
+            # 3 minutes, et un 2e Chrome allumé (autre PC) ne relit pas les mêmes en double
+            if len(res) >= 5:
+                break
             if maintenant - _DISTRIBUES.get(p["id"], 0) > 180:
                 _DISTRIBUES[p["id"]] = maintenant
                 res.append(p)
     return res
+
+
+SQL_BLOQUE_VERIF = "statut = 'erreur' AND (erreur LIKE '%vérification%' OR erreur LIKE '%connecte%')"
+
+
+def etat_preparation() -> dict:
+    """Où en est le travail fait en arrière-plan, du lien collé jusqu'à la vérification (voyant « Lecteur Shein »)."""
+    vu = LECTEUR["vu"]
+    age = int(time.time() - vu) if vu else None
+    a_lire = db.q1("SELECT COUNT(*) AS n FROM produits WHERE statut = 'lecture' AND brouillon = 0")["n"]
+    bloques = db.q1(f"SELECT COUNT(*) AS n FROM produits WHERE {SQL_BLOQUE_VERIF}")["n"]
+    erreurs_lecture = db.q1(f"SELECT COUNT(*) AS n FROM produits WHERE statut = 'erreur' AND NOT ({SQL_BLOQUE_VERIF})")["n"]
+    visibles = f"AND {SQL_ANNONCE_VISIBLE}"
+    compte = lambda where: db.q1(f"SELECT COUNT(*) AS n FROM annonces WHERE {where} {visibles}")["n"]
+    return {
+        # Une extension passe toutes les 30 s environ : au-delà de 2 minutes sans nouvelles, aucun Chrome ne lit
+        "lecteur_actif": age is not None and age < 120, "lecteur_vu_il_y_a": age,
+        "a_lire": a_lire, "bloques_shein": bloques, "erreurs_lecture": erreurs_lecture,
+        "redaction": compte("statut = 'generation'"),
+        "variante": compte("statut = 'variante'"),
+        "photos": compte("statut = 'a_photographier' AND photos_attente = 1"),
+        "photos_a_faire": compte("statut = 'a_photographier' AND photos_attente = 0"),
+        "photos_auto": photos_auto_actives(),
+    }
 
 
 # ---------------------------------------------------------------- 2. Fiche reçue de l'extension
@@ -356,6 +441,28 @@ def variante_a_choisir(fiche: dict, demande: str = "") -> str:
     return texte + " : les photos, le prix et le texte se font sur cette variante."
 
 
+# Tailles « du milieu » préférées quand le logiciel choisit la variante tout seul (la plus vendue sur Vinted)
+TAILLES_PREFEREES = ("m", "38", "s", "l", "36", "40", "taille unique", "one size", "onesize")
+
+
+def choix_variante_auto(fiche: dict) -> str:
+    """Variante choisie toute seule (ajout en masse) : une taille du milieu (M) si les variantes sont des tailles,
+    sinon la première en stock (celle que Shein ou Temu propose d'abord)."""
+    vs = fiche.get("variantes") or []
+    en_stock = [v for v in vs if v.get("stock") != 0] or vs
+    if not en_stock:
+        return ""
+    for t in TAILLES_PREFEREES:
+        exact = [v for v in en_stock if _norm(v["nom"]) == t]
+        if exact:
+            return exact[0]["nom"]
+        # « Noir M », « Argent / M » : seulement si ces variantes ont toutes le même prix (sinon ce n'est pas qu'une taille)
+        mots = [v for v in en_stock if t in _norm(v["nom"]).replace("/", " ").replace("-", " ").split()]
+        if mots and len({v.get("prix") for v in mots}) == 1:
+            return mots[0]["nom"]
+    return en_stock[0]["nom"]
+
+
 def demande_du_produit(p: dict) -> str:
     fiche = json.loads(p.get("donnees") or "{}")
     return p.get("taille_demandee") or fiche.get("taille_choisie") or ""
@@ -365,6 +472,9 @@ def recevoir_fiche(produit_id: int, donnees: dict):
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     if not p:
         raise ValueError("Article introuvable.")
+    if p["statut"] not in ("lecture", "erreur"):
+        # Déjà lue (2 Chrome avec l'extension ont lu la même fiche) : on ne refait pas le travail en double
+        return
     if donnees.get("erreur"):
         db.maj("produits", produit_id, statut="erreur", erreur=str(donnees["erreur"])[:300])
         db.ex("UPDATE annonces SET statut = 'echec', erreur = ?, maj = ? WHERE produit_id = ? AND statut = 'lecture'",
@@ -378,6 +488,12 @@ def recevoir_fiche(produit_id: int, donnees: dict):
     db.maj("produits", produit_id, statut="lu", erreur="", donnees=fiche,
            goods_id=fiche["goods_id"] or p["goods_id"], sku=fiche["sku"])
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
+    if besoin_variante(fiche, demande_du_produit(p)) and p.get("variante_auto"):
+        nom = choix_variante_auto(fiche)
+        if nom:
+            fiche["variante_choisie"] = nom
+            db.maj("produits", produit_id, donnees=fiche, variante_auto_faite=nom)
+            p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     if besoin_variante(fiche, demande_du_produit(p)):
         db.ex("UPDATE annonces SET statut = 'variante', erreur = '', maj = ? WHERE produit_id = ? "
               "AND statut IN ('lecture', 'echec', 'variante')", (time.time(), produit_id))
@@ -552,8 +668,7 @@ def generer(produit_id: int, annonce_ids=None):
             db.maj("annonces", a["id"], statut=statut)
             # Variante inconnue : pas de photos auto (elles pourraient montrer la mauvaise couleur / le mauvais modèle)
             if statut == "a_photographier" and photos_auto_actives() and not a_choisir:
-                PHOTOS_EN_COURS.add(a["id"])      # affiché tout de suite « photos en cours » dans le site
-                lancer(creer_photos_auto, a["id"])
+                programmer_photos(a["id"])
 
 
 def autres_attributs(details: dict) -> list:
@@ -1356,12 +1471,40 @@ def photos_auto_actives() -> bool:
     return bool(mod.cle()) and db.reglage("photos_auto") == "1"
 
 
+ESSAIS_PHOTOS = {}                  # annonce -> nombre d'échecs des photos API (on réessaie 3 fois en tout)
+MAX_ESSAIS_PHOTOS = 3
+
+
+def programmer_photos(annonce_id: int):
+    """Met l'annonce dans la file des photos API. La demande est notée dans la base : si le serveur redémarre
+    (mise à jour, Railway qui relance), les photos sont relancées toutes seules (relancer_photos_en_attente)."""
+    if annonce_id in PHOTOS_EN_COURS:
+        return
+    PHOTOS_EN_COURS.add(annonce_id)      # affiché tout de suite « photos en cours » dans le site
+    db.maj("annonces", annonce_id, photos_attente=1)
+    lancer(creer_photos_auto, annonce_id)
+
+
+def relancer_photos_en_attente() -> int:
+    """Photos API demandées mais jamais finies (serveur redémarré, ou échec passager à réessayer) : on les relance."""
+    if not photos_auto_actives():
+        return 0
+    n = 0
+    for a in db.q("SELECT id FROM annonces WHERE photos_attente = 1 AND statut IN ('a_photographier', 'echec', 'prete') "
+                  "ORDER BY id"):
+        if a["id"] not in PHOTOS_EN_COURS:
+            programmer_photos(a["id"])
+            n += 1
+    return n
+
+
 def creer_photos_auto(annonce_id: int):
     """Crée les photos manquantes de l'annonce avec l'API Gemini (mêmes prompts et mêmes images qu'à la main).
     Les 2 photos là -> l'annonce passe « prête » (et part toute seule si « Publier automatiquement » est coché).
     En cas de souci, rien n'est perdu : les photos peuvent toujours être faites à la main dans Gemini."""
     from . import chatgpt, gemini, paquet
     PHOTOS_EN_COURS.add(annonce_id)
+    garder = False                       # True = échec passager : on réessaiera au prochain tour
     moteur, modele = moteur_photos()
     nom_moteur = "ChatGPT" if moteur is chatgpt else "Gemini"
     try:
@@ -1394,11 +1537,21 @@ def creer_photos_auto(annonce_id: int):
             if (a["erreur"] or "").startswith("Photos auto"):
                 champs["erreur"] = ""
             db.maj("annonces", annonce_id, **champs)
+            ESSAIS_PHOTOS.pop(annonce_id, None)
     except Exception as e:  # noqa : jamais bloquant, on retombe sur les photos à la main
         if not isinstance(e, (gemini.ErreurGemini, chatgpt.ErreurChatGPT, RuntimeError, ValueError)):
             log_erreur(f"photos auto {annonce_id}", e)
-        db.maj("annonces", annonce_id, erreur=f"Photos auto ({nom_moteur}) : {e} Tu peux les faire à la main."[:400])
+        ESSAIS_PHOTOS[annonce_id] = ESSAIS_PHOTOS.get(annonce_id, 0) + 1
+        garder = ESSAIS_PHOTOS[annonce_id] < MAX_ESSAIS_PHOTOS
+        if garder:
+            # Souvent passager (trop de demandes, serveur Google ou OpenAI occupé) : nouvel essai dans quelques minutes
+            db.maj("annonces", annonce_id, erreur=f"Photos auto ({nom_moteur}) : {e} Nouvel essai tout seul dans quelques minutes."[:400])
+        else:
+            ESSAIS_PHOTOS.pop(annonce_id, None)
+            db.maj("annonces", annonce_id, erreur=f"Photos auto ({nom_moteur}) : {e} Tu peux les faire à la main."[:400])
     finally:
+        if not garder:
+            db.maj("annonces", annonce_id, photos_attente=0)
         PHOTOS_EN_COURS.discard(annonce_id)
 
 
@@ -1492,7 +1645,7 @@ def choisir_variante(produit_id: int, nom: str) -> list:
     avant = (variante_de(fiche, demande_du_produit(p)) or {}).get("nom")    # celle sur laquelle les annonces ont été faites
     fiche["variante_choisie"] = nom
     fiche.pop("photos_triees", None) if noms[nom].get("image") else None
-    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:60], prix_achat_manuel=0)
+    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:60], prix_achat_manuel=0, variante_auto_faite="")
     if avant and avant != nom:
         # Autre variante = autre article (taille, nombre de niveaux, modèle) : texte, prix ET photos se refont entièrement
         db.ex("UPDATE annonces SET statut = 'variante', photo_face = '', photo_dos = '', photos_en_ligne = '[]', maj = ? "
@@ -1524,8 +1677,7 @@ def choisir_variante(produit_id: int, nom: str) -> list:
             db.maj("annonces", a["id"], statut="prete", erreur="")
         if a["statut"] == "a_photographier" and not (a["photo_face"] or a["photo_dos"]) and photos_auto_actives() \
                 and a["id"] not in PHOTOS_EN_COURS:
-            PHOTOS_EN_COURS.add(a["id"])
-            lancer(creer_photos_auto, a["id"])
+            programmer_photos(a["id"])
         faites.append(a["id"])
     return faites
 
@@ -1625,8 +1777,7 @@ def changer_compte(annonce_id: int, compte_id: str):
     if a["titre_base"]:
         refaire_prompts(annonce_id)
         if photos_auto_actives() and annonce_id not in PHOTOS_EN_COURS:
-            PHOTOS_EN_COURS.add(annonce_id)
-            lancer(creer_photos_auto, annonce_id)
+            programmer_photos(annonce_id)
     elif statut == "generation":
         lancer(generer, a["produit_id"], [annonce_id])
 
@@ -1986,7 +2137,14 @@ def suivre_une_fois():
 
 
 def boucle_suivi(stop: threading.Event, intervalle=90):
+    tour = 0
     while not stop.wait(intervalle):
+        tour += 1
+        if tour % 3 == 0:          # toutes les ~4 minutes : photos API à reprendre (échec passager)
+            try:
+                relancer_photos_en_attente()
+            except Exception as e:  # noqa
+                log_erreur("reprise des photos", e)
         try:
             suivre_une_fois()
         except scalency.ErreurScalency:
@@ -2012,4 +2170,5 @@ def reprendre_au_demarrage():
     lancer(reparer_tailles_en_attente)
     for p in db.q("SELECT DISTINCT produit_id FROM annonces WHERE statut = 'generation'"):
         lancer(generer, p["produit_id"])
+    lancer(relancer_photos_en_attente)          # photos API coupées par le redémarrage : elles reprennent
     db.ex("UPDATE annonces SET statut = 'echec', erreur = 'Envoi interrompu (site fermé) : relance la publication.' WHERE statut = 'envoi'")

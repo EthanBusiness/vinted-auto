@@ -40,6 +40,7 @@ function pageJournee() {
         f.ajoutes + " / " + r.objectif_sourcing + L(" ajoutés aujourd'hui", " added today"), "jrSourcing") +
       "</div>";
 
+    if (r.preparation) h += voyantPreparation(r.preparation);
     if (admin) h += blocAdmin(r);
 
     // ① Vérification
@@ -126,7 +127,7 @@ function pageJournee() {
     var infos = [];
     if (a.prix) infos.push("💶 <b>" + euros(a.prix) + "</b>" + (a.prix_achat ? ' <span class="aide">(' + L("achat ", "bought ") + euros(a.prix_achat) + ")</span>" : ""));
     if (a.taille) infos.push("📏 " + L("Taille : ", "Size: ") + "<b>" + esc(a.taille) + "</b>");
-    if (a.variante) infos.push("🎯 " + esc(a.variante));
+    if (a.variante) infos.push("🎯 " + esc(a.variante) + (a.variante_auto ? ' <span class="aide" style="color:var(--orange)">' + L("(choisie toute seule : vérifie que c'est bien celle des photos)", "(chosen automatically: check it matches the photos)") + "</span>" : ""));
     if (a.catalogue) infos.push("🗂️ " + esc(a.catalogue));
     var h = '<div class="bloc jr-verif" id="v' + a.id + '">' +
       '<div class="ligne" style="margin-bottom:8px"><h2 class="etire" style="margin:0">' + esc(a.titre) + ' <span class="aide">· ' + esc(a.compte) + "</span></h2>" + badgeType(a.type) + "</div>" +

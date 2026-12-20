@@ -270,7 +270,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             d = json.loads((self._corps or b"{}").decode("utf-8") or "{}")
             if nom == "r_importer":
-                detail = f"{len(atelier.analyser_lignes(d.get('liens') or ''))} lien(s), {len(d.get('comptes') or [])} compte(s)"
+                nb = d.get("nb_comptes") or len(d.get("comptes") or [])
+                detail = f"{len(atelier.analyser_lignes(d.get('liens') or ''))} lien(s), {nb} compte(s)" + \
+                    (" chacun (choisis tout seuls)" if d.get("nb_comptes") else "")
             elif nom == "r_variante":
                 detail = str(d.get("variante") or d.get("nom") or "")
             elif nom in ("r_supprimer_plusieurs", "r_publier"):
@@ -659,9 +661,8 @@ def r_photos_auto(h, id_):
         raise Refus("Cette annonce est déjà envoyée.")
     if not a["prompt_face"]:
         raise Refus("L'annonce n'est pas encore rédigée.")
-    if a["id"] not in atelier.PHOTOS_EN_COURS:
-        atelier.PHOTOS_EN_COURS.add(a["id"])
-        atelier.lancer(atelier.creer_photos_auto, a["id"])
+    atelier.ESSAIS_PHOTOS.pop(a["id"], None)     # demandé à la main : 3 nouveaux essais
+    atelier.programmer_photos(a["id"])
     h.json(json_annonce(_annonce(id_), detail=True))
 
 
@@ -784,10 +785,20 @@ def r_suivi(h):
 def r_importer(h):
     d = h.corps_json()
     try:
-        produits = atelier.importer(d.get("liens") or "", d.get("comptes") or [], d.get("tailles"), str(d.get("type") or ""))
+        nb = int(d.get("nb_comptes") or 0)
+    except (TypeError, ValueError):
+        raise Refus("Mets un nombre de comptes.")
+    ignores = []
+    try:
+        produits = atelier.importer(d.get("liens") or "", d.get("comptes") or [], d.get("tailles"), str(d.get("type") or ""),
+                                    nb_comptes=nb, variante_auto=bool(d.get("variante_auto")), ignores=ignores)
     except ValueError as e:
         raise Refus(str(e))
-    h.json({"produits": produits})
+    h.json({"produits": produits, "ignores": ignores})
+
+
+def r_preparation(h):
+    h.json(atelier.etat_preparation())
 
 
 def r_a_lire(h):
@@ -1249,6 +1260,7 @@ ROUTES = [
     ("POST", r"/api/suivi", r_suivi, ADMIN),
     ("POST", r"/api/importer", r_importer, ADMIN),
     ("GET", r"/api/a-lire", r_a_lire, ADMIN),
+    ("GET", r"/api/preparation", r_preparation, TOUS),
     ("POST", rf"/api/shein/{N}", r_fiche, ADMIN),
     ("POST", rf"/api/produits/{N}/relire", r_relire, ADMIN),
     ("POST", rf"/api/produits/{N}/retirer-image", r_retirer_image, TOUS),

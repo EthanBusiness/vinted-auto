@@ -35,6 +35,15 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 - Les annonces en file sur un compte devenu bloqué passent en « Compte indisponible » : déplace-les vers un autre compte.
 - Mode sombre et anglais (boutons en bas à gauche). En anglais, ce qui part sur Vinted reste en français.
 
+## Ajouter plein de liens et laisser tourner
+
+1. **Nouvelle annonce** : colle un lien, appuie sur **Entrée**, colle le suivant, **Entrée**… (ou colle toute une liste d'un coup). Le nombre de liens s'affiche.
+2. Choisis **sur combien de comptes** : le logiciel met chaque produit sur les comptes les moins chargés, jamais deux fois sur le même compte, et laisse de côté les comptes bloqués, en pause ou éteints.
+3. Laisse cochée **« choisir tout seul »** pour les produits à plusieurs tailles ou modèles (taille M, sinon le 1er en stock) : rien ne bloque, et ton employée voit la variante choisie au moment de vérifier.
+4. Clique sur **Lancer**, puis ferme le site si tu veux : texte, prix et photos API (si « Photos automatiques » est coché dans Réglages) se font sur le serveur, et les annonces arrivent dans « Ma journée » pour être vérifiées. Si le serveur redémarre, les photos reprennent toutes seules.
+
+**Limite Shein** : Shein bloque la lecture depuis le serveur. Ce sont les Chrome avec l'extension Vinted Auto qui lisent les fiches (5 par 5). Garde Chrome ouvert sur MONEYMAKER : il lit tout seul, même site fermé. Le voyant « Lecteur Shein » (Nouvelle annonce et Ma journée) dit si un Chrome lit en ce moment, combien de liens attendent, et si Shein demande son puzzle : il faut alors le résoudre dans l'onglet Shein ouvert sur ce PC.
+
 ## Ma journée : la liste de tâches de ton employée
 
 Quand ton employée se connecte, elle arrive sur **☀️ Ma journée**, avec 3 missions dans l'ordre :
