@@ -2455,6 +2455,11 @@ def reprendre_au_demarrage():
     lancer(reparer_tailles_en_attente)
     for p in db.q("SELECT DISTINCT produit_id FROM annonces WHERE statut = 'generation'"):
         lancer(generer, p["produit_id"])
+    if db.reglage("prompts_fonds_logement") != "1":
+        # Version 4.8 : les fonds se créent avec la logique « logement » ; les anciens prompts (jamais utilisés pour une
+        # image déjà déposée) sont réécrits au prochain clic.
+        db.ex("UPDATE comptes SET prompt_scene = '', prompt_objet = '', prompt_bijou = ''")
+        db.set_reglage("prompts_fonds_logement", "1")
     try:
         prompts_3_photos()                      # une seule fois : annonces pas encore photographiées -> nouveaux prompts
     except Exception as e:  # noqa

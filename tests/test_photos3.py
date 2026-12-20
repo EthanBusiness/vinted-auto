@@ -106,6 +106,26 @@ def test_accessoire_et_autre():
     assert "petit garçon" in face and "LOGEMENT" in face and "AUTRE ANGLE" in dos
 
 
+def test_fonds_du_compte_a_partir_de_la_scene():
+    """Décor « objets », mannequin « bijoux » et profil : faits à partir de la scène (même logement, même personne)."""
+    from vinted_auto import ia, serveur
+    vus = []
+    ia._appel = lambda quoi, **kw: (vus.append(kw["messages"][0]["content"]) or "PROMPT", 0.0)
+    (IMAGES / "scene.jpg").write_bytes(photo_test())
+    db.ex("INSERT OR REPLACE INTO comptes(id, login, scene_fichier, scene_description) VALUES ('c1', 'julie', 'scene.jpg', "
+          "'une femme brune dans un salon')")
+    c = db.q1("SELECT * FROM comptes WHERE id = 'c1'")
+    assert serveur._scene_jointe(c, "objet") and serveur._scene_jointe(c, "profil") and not serveur._scene_jointe(c, "scene")
+    t = serveur._prompt_fond(c, "objet", "")
+    assert "sans la femme" in t and "MÊME LOGEMENT" in vus[-1]
+    t = serveur._prompt_fond(c, "bijou", "")
+    assert "la même femme" in t and "MÊME FEMME" in vus[-1]
+    serveur._prompt_fond(c, "scene", "")
+    assert "VRAI LOGEMENT ORDINAIRE" in vus[-1] and "studio" in vus[-1] and "miroir" in vus[-1]
+    assert "terrasse" not in vus[-1]
+    assert "jamais un studio" in serveur.prompt_profil(c)
+
+
 if __name__ == "__main__":
     for nom, f in list(globals().items()):
         if nom.startswith("test_"):

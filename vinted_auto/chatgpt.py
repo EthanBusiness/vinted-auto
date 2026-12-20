@@ -122,7 +122,7 @@ def tester(modele: str = "") -> str:
     return info.get("id") or modele
 
 
-def generer_image(prompt: str, images: list, modele: str = "") -> bytes:
+def generer_image(prompt: str, images: list, modele: str = "", taille: str = "1024x1536") -> bytes:
     """prompt + images [(octets, type)] -> octets de la photo créée (portrait, haute qualité)."""
     if not cle():
         raise ErreurChatGPT("Pas de clé OpenAI : ajoute-la dans Réglages.")
@@ -131,7 +131,7 @@ def generer_image(prompt: str, images: list, modele: str = "") -> bytes:
         "model": modele_valide(modele),
         "prompt": prompt[:32000],
         "images": [{"image_url": f"data:{t};base64,{base64.b64encode(o).decode()}"} for o, t in images[:16]],
-        "size": "1024x1536",
+        "size": taille,
         "quality": qualite(),
         "output_format": "jpeg",
         "n": 1,
