@@ -92,6 +92,7 @@ REGLAGES_DEFAUT = {
     "openai_qualite": "medium",  # low / medium / high (prix par photo très différent)
     "eur_par_usd": "0.92",
     "employe_acces": "tout",     # « tout » : l'employée a tout le site sauf Réglages ; « photos » : page Photos seulement
+    "zoom_photo": "2",           # photo 2 = zoom du centre de la photo 1 (2 = ¼ de la photo ; 1 = pas de zoom)
     "verification": "1",         # 1 = une annonce ne part sur Vinted qu'après vérification (onglet « Ma journée »)
     "objectif_sourcing": "20",   # articles à ajouter par jour (objectif affiché à l'employée)
 }

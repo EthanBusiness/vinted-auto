@@ -71,7 +71,7 @@ def carte_verif(a: dict) -> dict:
     v = atelier.variante_de(fiche, atelier.demande_du_produit(p)) if p else None
     mesures = atelier.mesures_variante(fiche, v) if v else ""
     garder = ("id", "produit_id", "statut", "titre", "description", "prix", "taille", "compte", "type", "photo_face",
-              "photo_dos", "images_article", "lien", "catalogue", "prix_achat", "variante", "verif", "verif_note",
+              "photo_zoom", "photo_dos", "images_article", "lien", "catalogue", "prix_achat", "variante", "verif", "verif_note",
               "erreur", "attributs_libelles", "color_ids")
     r = {k: d.get(k) for k in garder}
     r["variante_auto"] = (p.get("variante_auto_faite") or "") if p else ""

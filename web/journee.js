@@ -136,7 +136,7 @@ function pageJournee() {
       '<div class="jr-compare"><div><h3>🛍️ ' + L("Sur le site", "On the site") + ' <a class="aide" href="' + esc(a.lien) + '" target="_blank" rel="noopener noreferrer">' + L("ouvrir ↗", "open ↗") + '</a></h3><div class="jr-shein">' +
       (shein.length ? shein.map(function (u) { return '<img src="' + esc(u) + '" data-zoom="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer">'; }).join("") : '<p class="aide">' + L("Pas de photo du site.", "No site photo.") + "</p>") +
       '</div></div><div><h3>📸 ' + L("Photos créées", "Created photos") + '</h3><div class="jr-crees">' +
-      (a.photo_face ? photoGrande(img(a.photo_face), L("1re photo", "1st photo")) : "") + (a.photo_dos ? photoGrande(img(a.photo_dos), L("2e photo", "2nd photo")) : "") +
+      (a.photo_face ? photoGrande(img(a.photo_face), L("1re photo", "1st photo")) : "") + (a.photo_zoom ? photoGrande(img(a.photo_zoom), L("2e photo (zoom)", "2nd photo (zoom)")) : "") + (a.photo_dos ? photoGrande(img(a.photo_dos), L("3e photo", "3rd photo")) : "") +
       "</div></div></div>" +
       '<p class="m">' + infos.join(" · ") + "</p>" +
       (a.mesures ? '<p class="aide">📐 ' + L("Mesures du site : ", "Site measurements: ") + esc(a.mesures) + "</p>" : "") +
