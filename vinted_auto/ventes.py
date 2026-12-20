@@ -17,7 +17,8 @@ from . import atelier, config, db, scalency
 
 MORTES = ("echec", "annulee", "bloquee")   # annonces Vinted Auto qui ne sont pas (et ne seront pas) sur le compte
 FRAICHEUR = 15 * 60          # au-delà, on relit Scalency en arrière-plan
-ETAT = {"en_cours": False, "erreur": "", "debut": 0.0}
+JOURS_LUS = 30               # décision d'Ethan (2026-12-20) : les ventes plus anciennes datent d'un autre business
+ETAT = {"en_cours": False, "erreur": "", "debut": 0.0, "progression": ""}
 _verrou = threading.Lock()
 
 
@@ -66,10 +67,11 @@ def rafraichir():
             return
         ETAT.update(en_cours=True, erreur="", debut=time.time())
     try:
-        commandes = scalency.tout_lire("/orders", {"state": "all"}, max_pages=300)
+        commandes = commandes_recentes(JOURS_LUS)
         db.cache_set("ventes_commandes", [commande_courte(o) for o in commandes])
+        ETAT["progression"] = f"{len(commandes)} ventes lues, lecture des annonces en ligne…"
         try:
-            annonces = scalency.tout_lire("/items", {"status": "active"}, max_pages=400)
+            annonces = scalency.tout_lire("/items", {"status": "active"}, max_pages=100)
             db.cache_set("ventes_en_ligne", [annonce_courte(a) for a in annonces])
         except scalency.ErreurScalency as e:
             atelier.log_erreur("lecture des annonces en ligne (best-sellers)", e)
@@ -80,6 +82,23 @@ def rafraichir():
         atelier.log_erreur("lecture des ventes (best-sellers)", e)
     finally:
         ETAT["en_cours"] = False
+        ETAT["progression"] = ""
+
+
+def commandes_recentes(jours: int) -> list:
+    """Commandes des `jours` derniers jours : Scalency les donne de la plus récente à la plus ancienne,
+    on s'arrête dès qu'une page dépasse la limite (au lieu de relire tout l'historique)."""
+    limite = _iso_limite(jours)
+    params, res = {"state": "all", "limit": 100}, []
+    for _ in range(50):
+        r = scalency.appel("GET", "/orders", params=params)
+        page = r.get("data", [])
+        res += [o for o in page if (o.get("order_date") or "") >= limite]
+        ETAT["progression"] = f"{len(res)} ventes lues…"
+        if not r.get("has_more") or not r.get("next_cursor") or (page and (page[-1].get("order_date") or "") < limite):
+            break
+        params["cursor"] = r["next_cursor"]
+    return res
 
 
 def lancer_rafraichir():
@@ -274,7 +293,7 @@ def remettre(cle: str, comptes: list) -> dict:
     """Met l'article sur d'autres comptes : nouvelles annonces du même produit (texte et photos propres à chaque compte)."""
     if not comptes:
         raise ValueError("Coche au moins un compte.")
-    res = classement(0)
+    res = classement(JOURS_LUS)
     if not res.get("pret"):
         raise ValueError("Les ventes ne sont pas encore lues : réessaie dans un instant.")
     ligne = next((l for l in res["lignes"] if l["cle"] == cle), None)
@@ -321,13 +340,14 @@ def remettre(cle: str, comptes: list) -> dict:
 
 def r_bestsellers(h):
     jours = h.params.get("jours") or "30"
-    jours = int(jours) if jours.isdigit() else 30
+    jours = min(int(jours), JOURS_LUS) if jours.isdigit() and int(jours) > 0 else JOURS_LUS
     if not config.get("SCALENCY_API_KEY"):
         return h.json({"pret": False, "sans_cle": True})
     res = classement(jours, h.params.get("compte") or "")
     if not res.get("pret") or res["age"] > FRAICHEUR:
         lancer_rafraichir()
     res["en_cours"] = ETAT["en_cours"]
+    res["progression"] = ETAT["progression"]
     res["erreur"] = ETAT["erreur"]
     h.json(res)
 
