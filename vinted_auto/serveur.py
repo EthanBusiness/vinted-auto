@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency, transfert, ventes
+from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -336,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"erreur": str(e)}, e.http)
         except (ValueError, KeyError, RuntimeError) as e:
             self.json({"erreur": str(e)}, 400)
-        except (scalency.ErreurScalency, ia.ErreurIA, photos.ErreurPhotos, niches.ErreurVinted) as e:
+        except (scalency.ErreurScalency, ia.ErreurIA, photos.ErreurPhotos) as e:
             self.json({"erreur": str(e)}, 502)
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -1258,7 +1258,6 @@ ROUTES = [
     ("GET", r"/api/donnees.zip", r_export, PATRON),
     ("POST", r"/api/donnees", r_import, PATRON),
 ]
-ROUTES += niches.ROUTES   # traqueur de niches Vinted (onglet « Niches »)
 ROUTES += ventes.ROUTES   # tes ventes Scalency regroupées par article (onglet « Best-sellers »)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
@@ -1279,7 +1278,6 @@ def main():
     if transfert.appliquer_si_en_attente():
         print("  Données importées.")
     db.init()
-    niches.init()
     copier_extension()
     port = int(config.get("PORT", "8000") or 8000)
     # Accès depuis un autre appareil seulement si un mot de passe est choisi (sinon : ce PC uniquement,
@@ -1296,7 +1294,6 @@ def main():
     SERVEUR["hote"] = hote
     stop = threading.Event()
     threading.Thread(target=atelier.boucle_suivi, args=(stop,), daemon=True).start()
-    threading.Thread(target=niches.boucle, args=(stop,), daemon=True).start()
     threading.Thread(target=boucle_comptes, args=(stop,), daemon=True).start()
     if config.get("ANTHROPIC_API_KEY"):
         atelier.lancer(decrire_scenes_manquantes)

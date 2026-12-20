@@ -13,7 +13,6 @@ var COLIS = { 1: "Petit", 2: "Moyen", 3: "Grand" };
 // ------------------------------------------------------------ langue
 var LANGUE = (function () { try { return localStorage.getItem("va_langue") || "fr"; } catch (e) { return "fr"; } })();
 function L(fr, en) { return LANGUE === "en" && en != null ? en : fr; }
-function T(fr) { return fr; }   // compatibilité (niches.js)
 function etape(st) {
   var e = {
     lecture: ["Lecture de la fiche…", "Reading the product page…"], variante: ["Variante à choisir", "Choose the variant"],
@@ -145,8 +144,7 @@ function routes() {
     ["articles", "🗂️", L("Articles", "Items"), (c.variante || 0) + (c.prete || 0)],
     ["photos", "📸", L("Photos", "Photos"), c.a_photographier || 0],
     ["bestsellers", "🏆", L("Best-sellers", "Best-sellers")],
-    ["comptes", "👤", L("Comptes", "Accounts")],
-    ["niches", "📈", L("Niches", "Niches")]
+    ["comptes", "👤", L("Comptes", "Accounts")]
   ].concat(ETAT.role === "admin" ? [["reglages", "⚙️", L("Réglages", "Settings")]] : []);
 }
 function lireHash() {
@@ -167,10 +165,10 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, niches: pageNiches, niche: pageNiche, bestsellers: pageBestsellers };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
   if (ETAT.role === "equipe" && h.page === "reglages") { location.hash = "#accueil"; return; }
-  rendreMenu({ article: "articles", niche: "niches", extension: "reglages" }[h.page] || h.page);
+  rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
   rendreModes();
   (pages[h.page] || pageAccueil)(h);
   window.scrollTo(0, 0);

@@ -143,4 +143,11 @@ assert banni["ventes"] == 1 and banni["statut"] == "", banni
 assert "compte_banni" in [c["login"] for c in r["lignes"][0]["vendu_sur"]]
 ok("comptes bannis cachés partout, leurs ventes gardées dans Best-sellers (sans badge)")
 
+# 8) onglet Niches retiré : ses anciennes données sont effacées au démarrage
+db.ex("CREATE TABLE IF NOT EXISTS niche_cats (id INTEGER)")
+db.set_reglage("niches_actif", "1")
+db.init()
+assert not db.q1("SELECT name FROM sqlite_master WHERE name = 'niche_cats'") and not db.q1("SELECT 1 FROM reglages WHERE cle = 'niches_actif'")
+ok("anciennes données de l'onglet Niches effacées")
+
 print("\nTout est bon ✔")

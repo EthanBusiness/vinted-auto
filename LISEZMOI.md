@@ -48,24 +48,6 @@ ou avec **🔄 Actualiser**), regroupées par article, sur 7 jours, 30 jours, 90
 
 Le même compte qu'une vente n'est pas proposé : la remise en vente sur le même compte, c'est le Restocker de Scalency.
 
-## Niches : ce qui se vend le mieux sur Vinted
-
-Onglet **📈 Niches**. Tant que le site est ouvert, il regarde chaque jour **toutes les catégories Vinted** (vêtements,
-maison, jeux, high-tech, enfants, animaux…) **sans se connecter à ton compte**, comme un simple visiteur :
-
-- il note les annonces les plus récentes de chaque catégorie, puis revient ~1 h 30 plus tard : celles qui ont
-  disparu ont presque toujours été vendues ;
-- il compte le nombre d'annonces en ligne (la concurrence) et les prix.
-
-Tu y trouves : ce qui se vend en masse, les pépites (beaucoup de demande, peu d'offre), ce qui monte et ce qui baisse,
-les articles précis qui partent le plus vite (avec photo et prix), les tailles, couleurs, marques et prix qui marchent,
-et la marge estimée (avec tes vrais prix Shein quand tu as déjà publié dans la catégorie). Tes ventes Scalency
-s'affichent à côté pour confirmer.
-
-Il n'y a rien à lancer : laisse simplement le site ouvert (case « Lancer Vinted Auto tout seul quand j'allume le PC »
-dans Réglages). Le classement devient fiable après 3 à 7 jours. La collecte est volontairement lente (une requête
-toutes les ~7 secondes, 3000 par jour au plus) et se met en pause toute seule si Vinted demande de ralentir.
-
 ## Mettre à jour
 
 Page **Réglages** › **Mettre à jour maintenant**. Le site télécharge la dernière version et redémarre tout seul.
@@ -100,7 +82,6 @@ dans `VintedAuto-donnees\erreurs.log`.
 
 - Serveur : Python (bibliothèque standard + `anthropic`), base SQLite, pages HTML/JS sans framework.
 - Test de bout en bout (Chromium + extension + faux services) : `node tests/e2e.js` (variable `PY` = Python avec `anthropic`).
-- Test du traqueur de niches (faux Vinted) : `python tests/test_niches.py`.
 - Test de l'onglet Best-sellers (faux Scalency) : `python tests/test_bestsellers.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.
