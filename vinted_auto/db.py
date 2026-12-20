@@ -124,7 +124,10 @@ COLONNES_AJOUTEES = {
                  "verif_par": "TEXT DEFAULT ''",
                  "consigne_photos": "TEXT DEFAULT ''",    # correction demandée à la vérification, ajoutée aux prompts
                  # 1 = photos API demandées et pas encore finies : relancées toutes seules si le serveur redémarre
-                 "photos_attente": "INTEGER DEFAULT 0"},
+                 "photos_attente": "INTEGER DEFAULT 0",
+                 # Contrôle IA avant l'employée (controle.py) : '' / attente / en_cours / fait, et son résultat (JSON)
+                 "controle_etat": "TEXT DEFAULT ''", "controle": "TEXT DEFAULT '{}'",
+                 "photos_main": "INTEGER DEFAULT 0"},     # 1 = photos refaites à la main par l'employée (« Refaire moi-même »)
     "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise
                  "type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
                  "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)

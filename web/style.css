@@ -324,3 +324,26 @@ details summary { cursor: pointer; font-weight: 600; }
 .lien-ligne { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; background: var(--gris-doux); font-size: 13px; }
 .lien-ligne .n { min-width: 22px; font-weight: 700; color: var(--doux); }
 .lien-ligne .etire { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- onglet « Vérification » */
+.vf-progres { font-weight: 700; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
+.vf-avis { border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; border: 1px solid transparent; font-size: 15px; }
+.vf-avis div { margin-top: 4px; font-size: 14px; }
+.vf-avis.vert { background: var(--vert-doux); border-color: color-mix(in srgb, var(--vert) 30%, transparent); }
+.vf-avis.orange { background: var(--orange-doux); border-color: color-mix(in srgb, var(--orange) 35%, transparent); }
+.vf-avis.gris { background: var(--gris-doux); color: var(--doux); }
+.vf-cote-a-cote { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.vf-col { margin-bottom: 0; }
+.vf-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.vf-photos img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: var(--fond2); cursor: zoom-in; }
+
+.vf-titre { text-transform: none; letter-spacing: 0; color: var(--texte); font-size: 17px; margin: 12px 0 6px; }
+.vf-variante { display: inline-block; background: var(--violet-doux); color: var(--texte); border-radius: 10px; padding: 6px 12px; margin: 4px 0 8px; font-size: 15px; }
+.vf-auto { color: var(--orange); font-weight: 600; }
+.vf-desc { white-space: pre-wrap; font-size: 14px; background: var(--carte2); border: 1px solid var(--bord); border-radius: 10px; padding: 10px 12px; max-height: 320px; overflow-y: auto; }
+.vf-attr { font-size: 13px; color: var(--doux); padding-left: 18px; columns: 2; }
+.vf-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; padding: 14px; margin-top: 16px; background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); box-shadow: var(--ombre); }
+.vf-actions button.gros { font-size: 16px; padding: 12px 20px; }
+kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px; opacity: .6; margin-left: 4px; }
+.vf-raisons button { margin: 2px; }
+@media (max-width: 900px) { .vf-cote-a-cote { grid-template-columns: 1fr; } }
