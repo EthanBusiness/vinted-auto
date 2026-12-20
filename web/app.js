@@ -895,7 +895,7 @@ function actions(a) {
   if (["prete", "echec", "annulee"].indexOf(a.statut) >= 0) {
     b += '<button class="principal gros" id="publier">🚀 ' + L("Publier sur Vinted", "Publish on Vinted") + '</button> <button id="essai">🧪 ' + L("Essai à blanc", "Dry run") + "</button> ";
   }
-  if (a.statut === "a_photographier") b += '<p class="aide">' + L("Il faut d'abord les 2 photos.", "The 2 photos are needed first.") + (ETAT.etat && ETAT.etat.publier_auto ? " " + L("Publication automatique activée : l'annonce partira toute seule.", "Automatic publishing is on: the listing will go by itself.") : "") + "</p>";
+  if (a.statut === "a_photographier") b += '<p class="aide">' + L("Il faut d'abord les photos.", "The photos are needed first.") + (ETAT.etat && ETAT.etat.publier_auto ? " " + L("Publication automatique activée : l'annonce partira toute seule.", "Automatic publishing is on: the listing will go by itself.") : "") + "</p>";
   if (a.statut === "en_file") b += '<button class="danger" id="annuler">✋ ' + L("Retirer de la file d'attente", "Remove from the queue") + "</button> ";
   if (a.statut === "publiee") b += '<button class="danger" id="retirerVinted">❌ ' + L("Supprimer l'annonce de Vinted", "Delete the listing from Vinted") + "</button> ";
   if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger fantome" id="supprimer">🗑️ ' + L("Retirer ce compte", "Remove this account") + "</button>";
@@ -939,7 +939,10 @@ function dejaTelecharge(produitId) { try { return !!localStorage.getItem("va_tel
 function noterTelecharge(produitId) { try { localStorage.setItem("va_tel_" + produitId, "1"); } catch (e) { /* rien */ } }
 function nomVue(v) {
   var m = { "Photo de FACE": ["Photo de face", "Front photo"], "Photo de DOS": ["Photo de dos", "Back photo"], "Photo portée": ["Photo portée", "Worn photo"],
-    "Photo en gros plan": ["Photo en gros plan", "Close-up photo"], "Photo en situation": ["Photo en situation", "Lifestyle photo"], "2e photo (détail)": ["2e photo (détail)", "2nd photo (detail)"] }[v];
+    "Photo en gros plan": ["Photo en gros plan", "Close-up photo"], "Photo en situation": ["Photo en situation", "Lifestyle photo"], "2e photo (détail)": ["2e photo (détail)", "2nd photo (detail)"],
+    "Photo 1 : selfie miroir de face": ["Photo 1 : selfie miroir de face", "Photo 1: front mirror selfie"], "Photo 3 : de dos": ["Photo 3 : de dos", "Photo 3: from the back"],
+    "Photo 1 : porté, de face": ["Photo 1 : porté, de face", "Photo 1: worn, from the front"], "Photo 3 : autre angle": ["Photo 3 : autre angle", "Photo 3: another angle"],
+    "Photo 1 : posé chez soi, de face": ["Photo 1 : posé chez soi, de face", "Photo 1: placed at home, from the front"] }[v];
   return m ? L(m[0], m[1]) : v;
 }
 function blocPhotos(a) {
@@ -993,6 +996,8 @@ function blocPhotos(a) {
       (deja ? '<p class="aide ok">' + L("Photos du produit déjà téléchargées (pour un autre compte) : prends seulement le fond de ce compte.", "Product photos already downloaded (for another account): just get this account's background.") + "</p>" : "") +
       '<p class="aide">' + L("Dans Gemini : ＋ › choisis les fichiers (Ctrl+A) › Ouvrir. Outil « Créer des images » 🍌, modèle « Pro ». L'ordre n'a pas d'importance.", "In Gemini: ＋ › choose the files (Ctrl+A) › Open. “Create images” 🍌 tool, “Pro” model. The order doesn't matter.") + "</p>") +
     '<div class="grille2" style="margin-top:6px">' + etapeP("②", "face", vues.face) + etapeP("③", "dos", vues.dos) + "</div>" +
+    (a.photo_zoom ? '<div style="margin-top:8px"><h3 style="margin:8px 0">' + L("Photo 2 : zoom de la photo 1 (fait tout seul, sans API)", "Photo 2: zoom of photo 1 (made automatically, no API)") + '</h3><img style="width:50%;border-radius:10px" src="' + img(a.photo_zoom) + '"></div>'
+      : '<p class="aide">' + L("La photo 2 (zoom de la photo 1) se fait toute seule, sans API, dès que la photo 1 est là.", "Photo 2 (zoom of photo 1) is made automatically, no API, as soon as photo 1 is there.") + "</p>") +
     (envoyee ? "" : '<p class="aide">' + L("Astuce : dans Gemini, clic droit sur la photo › Copier l'image, puis survole la zone et fais Ctrl+V.", "Tip: in Gemini, right-click the photo › Copy image, then hover the drop zone and press Ctrl+V.") + "</p>" +
       ((a.photo_face || a.photo_dos) ? '<div class="ligne"><button class="petit" data-act="refaire">🔁 ' + L("Refaire les photos", "Redo the photos") + "</button></div>" : ""));
   return '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">📸 ' + L("Photos", "Photos") + '</h2><span class="badge sans">' + (modeApi ? "🤖 API" : "✋ " + L("manuel", "manual")) + "</span></div>" +
@@ -1214,13 +1219,14 @@ function pageReglages() {
       '<div class="ligne" style="margin-top:14px"><button class="principal" id="sauverR">💾 ' + L("Enregistrer", "Save") + "</button></div></div>" +
       '<div class="carte"><h2>📸 ' + L("Photos et publication", "Photos and publishing") + "</h2>" +
       '<label><input type="checkbox" data-r="photos_auto" style="width:auto"' + (g.photos_auto === "1" ? " checked" : "") + "> 🤖 " + L("Photos par l'API (sinon mode manuel : prompt à copier dans Gemini)", "Photos with the API (otherwise manual mode: prompt to copy into Gemini)") + "</label>" +
-      '<label><input type="checkbox" data-r="publier_auto" style="width:auto"' + (g.publier_auto === "1" ? " checked" : "") + "> 🚀 " + L("Publier automatiquement dès que les 2 photos sont faites (sinon bouton « Publier »)", "Publish automatically as soon as the 2 photos are done (otherwise “Publish” button)") + "</label>" +
+      '<label><input type="checkbox" data-r="publier_auto" style="width:auto"' + (g.publier_auto === "1" ? " checked" : "") + "> 🚀 " + L("Publier automatiquement dès que les photos sont faites (sinon bouton « Publier »)", "Publish automatically as soon as the photos are done (otherwise “Publish” button)") + "</label>" +
       '<p class="aide">' + L("Ces 2 réglages sont aussi en haut de chaque page.", "These 2 settings are also at the top of every page.") + "</p>" +
       '<label><input type="checkbox" data-r="verification" style="width:auto"' + (g.verification !== "0" ? " checked" : "") + "> 🔎 " + L("Vérification avant publication : une annonce ne part sur Vinted qu'après le « C'est bon » de ton employée (onglet « Ma journée »)", "Check before publishing: a listing only goes to Vinted after your employee's “Looks good” (“My day” tab)") + "</label>" +
       '<div class="grille2"><div><label>' + L("Qui fait les photos ?", "Who makes the photos?") + "</label>" + sel("photos_moteur", [["gemini", "Gemini (Google)"], ["openai", "ChatGPT (OpenAI)"]], "gemini") + "</div>" +
       "<div><label>" + L("Modèle Gemini", "Gemini model") + "</label>" + sel("gemini_modele", [["gemini-3-pro-image", "Nano Banana Pro (≈ 0,13 $)"], ["gemini-nano-banana-2.1", "Nano Banana 2.1 (≈ 0,05 $)"]], "gemini-3-pro-image") + "</div>" +
       "<div><label>" + L("Modèle ChatGPT", "ChatGPT model") + "</label>" + sel("openai_modele", [["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst"], ["gpt-image-2.6-flare", "GPT Image 2.6 Flare"], ["gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst"]], "gpt-image-2.6-sunburst") + "</div>" +
-      "<div><label>" + L("Qualité ChatGPT", "ChatGPT quality") + "</label>" + sel("openai_qualite", [["low", L("Basse", "Low") + " · " + prixOA("low", "0,01")], ["medium", L("Moyenne", "Medium") + " · " + prixOA("medium", "0,05")], ["high", L("Haute", "High") + " · " + prixOA("high", "0,17")]], "medium") + "</div></div>" +
+      "<div><label>" + L("Qualité ChatGPT", "ChatGPT quality") + "</label>" + sel("openai_qualite", [["low", L("Basse", "Low") + " · " + prixOA("low", "0,01")], ["medium", L("Moyenne", "Medium") + " · " + prixOA("medium", "0,05")], ["high", L("Haute", "High") + " · " + prixOA("high", "0,17")]], "medium") + "</div>" +
+      "<div><label>" + L("Photo 2 : zoom de la photo 1 (gratuit)", "Photo 2: zoom of photo 1 (free)") + "</label>" + sel("zoom_photo", [["1", L("Pas de zoom (2 photos)", "No zoom (2 photos)")], ["1.5", L("Zoom léger (x1,5)", "Light zoom (x1.5)")], ["2", L("Zoom x2 : ¼ de la photo (conseillé)", "Zoom x2: ¼ of the photo (recommended)")], ["3", L("Zoom x3 (plus flou)", "Zoom x3 (blurrier)")], ["4", L("Zoom x4 (flou)", "Zoom x4 (blurry)")]], "2") + "</div></div>" +
       '<div class="ligne" style="margin-top:14px"><button class="principal" id="sauverR2">💾 ' + L("Enregistrer", "Save") + "</button></div></div>" +
       '<div class="carte"><h2>🔑 ' + L("Tes clés", "Your keys") + '</h2><p class="aide">' + (enLigne()
         ? L("Elles restent sur le site en ligne, jamais sur GitHub. Ton employée ne peut pas les voir.", "They stay on the online site, never on GitHub. Your employee can't see them.")

@@ -146,7 +146,7 @@ Puis réponds en JSON, en français.
    - Objet : le lieu (pièce, extérieur), le support exact où il est posé (table de chevet, plan de travail, bureau, étagère, lit…), l'ambiance et la lumière qui le subliment (ex : une lampe ALLUMÉE le soir dans un salon cosy, lumière chaude ; un mug fumant sur un plan de travail en bois le matin ; des écouteurs à côté d'un téléphone sur un bureau clair), et 2 ou 3 accessoires discrets qui donnent l'échelle et l'envie sans voler la vedette.
    - Porté par une autre personne (homme, enfant, bébé, animal) : qui exactement, comment il le porte ou l'utilise, son attitude naturelle, le lieu, et le cadrage qui montre bien l'article.
    - Chaussures, sac, bijou, accessoire : comment la femme le porte (aux pieds, à l'épaule, au poignet, au cou…), avec quelle tenue sobre qui le met en valeur, et le cadrage serré sur l'accessoire.
-7. second_angle : chaîne vide seulement si presentation = « femme_du_compte » ET famille = « vetement » (la 2e photo est alors le dos) ; sinon Une phrase : ce que doit montrer la 2e photo pour rassurer l'acheteur (gros plan sur la matière ou un détail, autre face, l'objet en fonctionnement, l'intérieur du sac, la semelle…).
+7. second_angle : chaîne vide seulement si presentation = « femme_du_compte » ET famille = « vetement » (la 3e photo est alors le dos) ; sinon une phrase : ce que montre la 3e photo de l'annonce, prise juste après la 1re au même endroit, comme le ferait une vraie personne : l'article vu sous un AUTRE ANGLE (de dos, de côté, tourné, déplacé sur le meuble, ouvert, l'intérieur du sac, la semelle, en fonctionnement…). Jamais un gros plan : un zoom de la 1re photo existe déjà.
 8. annonces : exactement le nombre d'annonces demandé. Chaque annonce est rédigée DIFFÉREMMENT des autres (autres mots, autre ordre), car elles vont sur des comptes différents :
    - titre : 40 à 70 caractères, sans marque, sans « Shein » ni « Temu », sans emoji, sans majuscules partout.
      Vêtement : style « Robe midi noire à manches bouffantes » : type + couleur + 1 ou 2 détails clés, SANS la taille (elle est ajoutée automatiquement).
@@ -156,8 +156,9 @@ Puis réponds en JSON, en français.
      Objet : ce que c'est, à quoi il sert / où il rend bien, ses points forts concrets (dimensions si connues, matière, fonctionnement : piles, USB, nombre de pièces, contenance…), l'état « très bon état ».
      Termine toujours par une ligne de 4 à 6 hashtags adaptés (#robe #mode … ou #deco #lampe …). Jamais « Shein » ni « Temu », jamais de prix.
 9. fond_compte : true ou false. Chaque compte Vinted a un FOND SIGNATURE (le décor de sa scène : chambre, salon, terrasse…) qui donne au compte son identité : on le reconnaît d'une annonce à l'autre. Décide si CET article doit être photographié dans ce décor :
-   - true : article porté par la femme du compte (toujours true) ; vêtement porté par une autre personne quand le décor du compte lui convient ; objet qui se photographie en CHAMP LARGE, où le décor occupe une grande partie de la photo et compte pour l'identité du compte : meuble, miroir sur pied, tapis, rideaux, linge de lit, grand panier ou rangement, plante haute, déco murale, grand luminaire sur pied.
-   - false : objet qui se photographie en CADRAGE SERRÉ, où le fond se voit à peine, ou qui a besoin d'un décor précis lié à son usage que le fond du compte n'offre pas : lampe de chevet, bougie, vase, mug, vaisselle, ustensile de cuisine, écouteurs, coque, chargeur, jouet, produit de beauté, papeterie, objet de collection, accessoire pour animal.
+   Ce décor n'est pas un fond plaqué : c'est le LOGEMENT de la personne qui vend. L'article y est posé sur un meuble (table basse, meuble télé, bureau, commode…) ou porté, puis photographié de près, comme si elle se déplaçait chez elle.
+   - true : presque toujours : tout article porté par la femme du compte, et tout objet qui se pose sur un meuble ou au sol d'un logement (déco, lampe, bougie, vase, rangement, électronique, accessoire…).
+   - false : seulement si l'article a besoin d'un lieu qu'un logement n'offre pas (piscine, jardin, voiture, salle de sport…) ou s'il est porté par une autre personne à qui ce logement ne convient pas.
 10. presentation : comment montrer l'article sur les photos :
    - « femme_du_compte » : article pour FEMME ADULTE qui se porte (vêtement, lingerie, maillot, chaussures, sac, bijou, accessoire de mode) : porté par la femme de la scène du compte.
    - « autre_personne » : article qui se porte mais PAS par une femme adulte : vêtement ou chaussures homme, enfant, bébé ; vêtement, harnais ou collier pour chien ou chat ; accessoire clairement masculin… Un vêtement ou des chaussures se montrent TOUJOURS portés (ça vend beaucoup mieux) : jamais « objet_seul » pour un vêtement.
@@ -270,13 +271,15 @@ Réponds uniquement avec le prompt, sans titre ni explication, en 6 à 10 lignes
 def prompt_scene(idee: str):
     """Fond + modèle générés ENSEMBLE : une seule image de référence par compte."""
     demande = ("Écris un prompt pour générer LA PHOTO DE RÉFÉRENCE d'un compte Vinted : UNE femme dans SON décor, en une seule "
-               "image. Elle servira de base à toutes les photos du compte (on remplacera seulement sa tenue par chaque article). "
+               "image. Elle servira de base à toutes les photos du compte : c'est SON LOGEMENT, dans lequel elle prendra ensuite chaque "
+               "article en photo (selfie dans le miroir, objet posé sur un meuble), et c'est ELLE qui portera les vêtements. "
                "Exigences : femme européenne d'une vingtaine d'années, naturelle (pas une pose de mannequin pro, pas figée), debout "
                "de face, posture détendue et spontanée (poids du corps sur une jambe, épaules relâchées, bras souples), comme "
                "photographiée par une amie ; tenue neutre et ajustée (t-shirt blanc uni et jean clair) ; cadrage vertical 3:4 "
-               "pris au smartphone à hauteur de poitrine, visage coupé juste sous le menton, du menton jusqu'aux mollets ; décor "
-               "réaliste visible autour d'elle, légèrement flou ; lumière naturelle. Décris précisément peau, silhouette, longueur "
-               "et couleur des cheveux visibles sur les épaules, bijoux éventuels, et le décor, pour qu'on les reconnaisse d'une "
+               "pris au smartphone, visage coupé juste sous le menton (ou caché par un téléphone), en pied ; LA PIÈCE bien visible "
+               "et assez nette autour d'elle, avec plusieurs meubles reconnaissables (canapé ou lit, table basse, meuble télé ou "
+               "commode, étagère, plante, grand miroir) ; lumière naturelle. Décris précisément peau, silhouette, longueur "
+               "et couleur des cheveux, et chaque meuble de la pièce (matière, couleur), pour qu'on les reconnaisse d'une "
                "photo à l'autre. "
                f"Idée de la vendeuse : {idee or 'jardin avec terrasse en bois et verdure, femme mince, cheveux châtains'}")
     return _appel("prompt de scène", max_tokens=1500, system=SYSTEME_PROMPTS,
@@ -347,13 +350,14 @@ def decrire_scene(contenu: bytes, type_image: str):
         "description de la scène", max_tokens=400, output_config={"effort": "low"},
         messages=[{"role": "user", "content": [
             {"type": "image", "source": {"type": "base64", "media_type": type_image, "data": base64.b64encode(contenu).decode()}},
-            {"type": "text", "text": "Décris cette photo en une seule phrase courte en français (25 mots maximum), sans phrase "
-                                     "d'introduction, au format : « une femme [cheveux, silhouette] en [tenue avec sa couleur] "
-                                     "[pose], [décor] ». Exemple : une femme mince aux cheveux châtains en robe longue rouge, "
-                                     "debout sur une terrasse en bois devant une haie verte."},
+            {"type": "text", "text": "Décris cette photo en une seule phrase courte en français (40 mots maximum), sans phrase "
+                                     "d'introduction, au format : « une femme [cheveux, silhouette] en [tenue avec sa couleur], "
+                                     "dans [la pièce] avec [les meubles visibles, matière et couleur] ». Exemple : une femme "
+                                     "mince aux cheveux châtains longs en robe rouge, dans un salon aux murs crème avec un "
+                                     "canapé beige, une table basse en bois clair, un meuble télé blanc et une plante."},
         ]}],
     )
-    return texte.strip().strip("«»\"' .").rstrip(".")[:300]
+    return texte.strip().strip("«»\"' .").rstrip(".")[:400]
 
 
 def decrire_fond(contenu: bytes, type_image: str, quoi: str):

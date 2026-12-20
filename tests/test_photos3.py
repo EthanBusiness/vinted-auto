@@ -1,0 +1,114 @@
+"""Les 3 photos d'une annonce : 1 (API, de face), 2 (zoom de la 1, sans API), 3 (API, autre angle).
+La scène du compte est un logement où l'on se déplace ; même personne, mais look qui change d'une annonce à l'autre.
+
+Lancement : python tests/test_photos3.py   (aucune requête vers l'IA, Scalency ou Shein)
+"""
+import io
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ["VINTED_AUTO_DONNEES"] = tempfile.mkdtemp(prefix="va-photos3-")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from PIL import Image  # noqa: E402
+
+from vinted_auto import atelier, db  # noqa: E402
+from vinted_auto.config import IMAGES  # noqa: E402
+
+db.init()
+IMAGES.mkdir(parents=True, exist_ok=True)
+
+SCENE = {"id": "c1", "login": "julie", "scene_fichier": "scene.jpg",
+         "scene_description": "une femme brune dans un salon avec un canapé beige et un meuble télé blanc"}
+FICHE = {"titre": "Lampe champignon"}
+
+
+def photo_test(l=600, h=800) -> bytes:
+    """Fond blanc avec un carré rouge au centre (le produit)."""
+    im = Image.new("RGB", (l, h), "white")
+    for x in range(l // 2 - 60, l // 2 + 60):
+        for y in range(h // 2 - 60, h // 2 + 60):
+            im.putpixel((x, y), (200, 0, 0))
+    b = io.BytesIO()
+    im.save(b, "JPEG")
+    return b.getvalue()
+
+
+def test_zoom_centre_meme_taille():
+    z = Image.open(io.BytesIO(atelier.zoomer(photo_test(), 2)))
+    assert z.size == (600, 800), z.size
+    # Le carré rouge (120 px) occupe maintenant 240 px : le centre est rouge, le bord gauche aussi à 200 px du centre
+    assert z.getpixel((300, 400))[0] > 150 and z.getpixel((300, 400))[1] < 80
+    assert z.getpixel((300 - 100, 400))[0] > 150 and z.getpixel((300 - 100, 400))[1] < 80
+    assert z.getpixel((10, 10)) == (255, 255, 255) or min(z.getpixel((10, 10))) > 240
+
+
+def test_trois_photos_dans_l_ordre():
+    (IMAGES / "a1-face.jpg").write_bytes(photo_test())
+    (IMAGES / "a1-dos.jpg").write_bytes(photo_test())
+    a = {"photo_face": "a1-face.jpg", "photo_dos": "a1-dos.jpg"}
+    noms = atelier.noms_photos(a)
+    assert noms == ["a1-face.jpg", "a1-face-zoom2.jpg", "a1-dos.jpg"], noms
+    assert (IMAGES / "a1-face-zoom2.jpg").is_file()
+    db.set_reglage("zoom_photo", "1")           # pas de zoom : 2 photos
+    assert atelier.noms_photos(a) == ["a1-face.jpg", "a1-dos.jpg"]
+    db.set_reglage("zoom_photo", "1,5")
+    assert atelier.noms_photos(a)[1] == "a1-face-zoom1.5.jpg"
+    db.set_reglage("zoom_photo", "2")
+    assert atelier.photo_zoom("absente.jpg") == ""
+    (IMAGES / "casse.jpg").write_bytes(b"pas une image")
+    assert atelier.photo_zoom("casse.jpg") == ""   # jamais bloquant : l'annonce part avec 2 photos
+
+
+def test_vetement_selfie_miroir_et_logement():
+    analyse = {"type": "vetement", "famille": "vetement", "presentation": "femme_du_compte", "type_article": "Robe midi",
+               "description_visuelle": "robe midi rouge"}
+    face, dos = atelier.construire_prompts(analyse, FICHE, SCENE, 5)
+    assert "SELFIE DANS LE MIROIR" in face and "CENTRE EXACT" in face
+    assert "LOGEMENT" in face and "PAS un fond à recopier" in face
+    assert "VUE DE DOS" in dos and "3e photo" in dos and "Ce n'est PAS un gros plan" in dos
+    assert "même femme que sur la scène" in face
+    assert "LOOK DU JOUR" in face and "LOOK DU JOUR" in dos
+    # Photo 1 et photo 3 d'une même annonce : même look
+    look = face[face.index("LOOK DU JOUR"):].split("\n")[0]
+    assert look in dos
+
+
+def test_look_change_mais_meme_personne():
+    looks = {atelier.look_du_jour(g, "porte") for g in range(1, 21)}
+    assert len(looks) >= 15, len(looks)           # 20 annonces : presque jamais le même look
+    for g in (1, 2, 3):
+        assert "même personne" in atelier.look_du_jour(g, "accessoire")
+    assert atelier.look_du_jour(7) == atelier.look_du_jour(7)   # toujours le même pour une annonce donnée
+
+
+def test_objet_pose_sur_un_meuble_du_logement():
+    analyse = {"type": "objet", "famille": "maison_deco", "presentation": "objet_seul", "fond_compte": True,
+               "type_article": "Lampe", "description_visuelle": "lampe champignon en verre ambré",
+               "second_angle": "la lampe tournée pour montrer son câble"}
+    c = atelier.compte_photos(analyse, SCENE)
+    face, dos = atelier.construire_prompts(analyse, FICHE, c, 3)
+    assert "meuble télé" in face and "DE PRÈS" in face and "LOGEMENT" in face
+    assert "n'apparaît pas" in face                 # la femme de la scène n'est pas sur la photo de l'objet
+    assert "AUTRE ANGLE" in dos and "câble" in dos and "Même meuble" in dos
+    assert "taille réelle" in face.lower() or "TAILLE RÉELLE" in face
+
+
+def test_accessoire_et_autre():
+    sac = {"type": "vetement", "famille": "sac", "presentation": "femme_du_compte", "type_article": "Sac"}
+    face, dos = atelier.construire_prompts(sac, FICHE, SCENE, 2)
+    assert "LOOK DU JOUR" in face and "miroir" in face and "AUTRE ANGLE" in dos
+    enfant = {"type": "vetement", "famille": "vetement", "presentation": "autre_personne", "fond_compte": True,
+              "porteur": "un petit garçon de 4 ans", "type_article": "Pull"}
+    face, dos = atelier.construire_prompts(enfant, FICHE, atelier.compte_photos(enfant, SCENE), 2)
+    assert "petit garçon" in face and "LOGEMENT" in face and "AUTRE ANGLE" in dos
+
+
+if __name__ == "__main__":
+    for nom, f in list(globals().items()):
+        if nom.startswith("test_"):
+            f()
+            print("ok", nom)
+    print("\nTout est bon ✔")

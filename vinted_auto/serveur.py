@@ -49,6 +49,7 @@ def json_annonce(a: dict, detail=False) -> dict:
         "erreur": a["erreur"], "titre": a["titre"] or fiche.get("titre") or p.get("lien", ""), "prix": a["prix"],
         "taille": a["taille"], "compte_id": a["compte_id"], "compte": c.get("login") or a["compte_id"],
         "image": atelier.image_principale(fiche, atelier.demande_du_produit(p)) if p else "", "photo_face": a["photo_face"], "photo_dos": a["photo_dos"],
+        "photo_zoom": atelier.photo_zoom(a["photo_face"], creer=a["statut"] not in ("envoi", "en_file", "publiee")),
         "job_info": a["job_info"], "job_statut": a["job_statut"], "vinted_id": a["vinted_id"],
         "verif": a.get("verif") or "", "verif_note": a.get("verif_note") or "",
         "attend_verif": bool(a["photo_face"] and a["photo_dos"]) and a["statut"] in ("prete", "echec")
