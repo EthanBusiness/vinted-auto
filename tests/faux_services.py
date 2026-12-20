@@ -268,7 +268,9 @@ class H(BaseHTTPRequestHandler):
                 return self.rep(200, {"data": ITEMS_EXISTANTS.get(q.get("account_id"), []), "has_more": False, "next_cursor": None})
             if p == "/orders":
                 o = int(q.get("cursor") or 0)
-                page = COMMANDES[o:o + 2]          # petites pages : on vérifie que toutes sont lues
+                JOURNAL["orders_pages"] = JOURNAL.get("orders_pages", 0) + 1
+                tri = sorted(COMMANDES, key=lambda c: c["order_date"], reverse=True)   # comme Scalency : les plus récentes d'abord
+                page = tri[o:o + 2]          # petites pages : on vérifie que toutes sont lues
                 plus = o + 2 < len(COMMANDES)
                 return self.rep(200, {"data": page, "has_more": plus, "next_cursor": str(o + 2) if plus else None, "total": len(COMMANDES)})
             if p == "/jobs":

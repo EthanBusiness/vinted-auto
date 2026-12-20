@@ -52,7 +52,7 @@ t'a signalé. Sur la fiche d'une annonce pas encore vérifiée, un bouton « C'e
 ## Best-sellers : tes propres ventes
 
 Onglet **🏆 Best-sellers**. Toutes tes ventes lues dans Scalency (relues toutes les 15 minutes quand tu ouvres l'onglet,
-ou avec **🔄 Actualiser**), regroupées par article, sur 7 jours, 30 jours, 90 jours ou depuis le début :
+ou avec **🔄 Actualiser**), regroupées par article, sur les 7 ou 30 derniers jours (les ventes plus anciennes ne sont pas lues) :
 
 - combien de ventes, le chiffre d'affaires, le prix moyen, les annulations, et la marge quand Vinted Auto connaît le prix Shein ;
 - sur quels comptes l'article s'est vendu, sur lesquels il est en ligne en ce moment ;

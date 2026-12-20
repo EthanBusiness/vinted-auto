@@ -2,7 +2,7 @@
 "use strict";
 
 var BEST = { jours: 30, compte: "", ouvert: "" };
-(function () { try { var j = localStorage.getItem("va_best_jours"); if (j !== null && [0, 7, 30, 90].indexOf(+j) >= 0) BEST.jours = +j; } catch (e) { /* rien */ } })();
+(function () { try { var j = localStorage.getItem("va_best_jours"); if (j !== null && [7, 30].indexOf(+j) >= 0) BEST.jours = +j; } catch (e) { /* rien */ } })();
 
 function dateCourte(iso) {
   if (!iso) return "";
@@ -23,7 +23,7 @@ function pageBestsellers() {
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>🏆 ' + L("Best-sellers", "Best-sellers") + '</h1><p class="sous-titre" id="bsSous">' +
     L("Ce qui se vend, sur quel compte, et où le remettre.", "What sells, on which account, and where to post it next.") + '</p></div>' +
     '<button id="bsMaj">🔄 ' + L("Actualiser", "Refresh") + "</button></div>" +
-    '<div class="filtres"><div class="segment">' + [[7, L("7 j", "7 d")], [30, L("30 j", "30 d")], [90, L("90 j", "90 d")], [0, L("Tout", "All")]].map(function (x) {
+    '<div class="filtres"><div class="segment">' + [[7, L("7 derniers jours", "Last 7 days")], [30, L("30 derniers jours", "Last 30 days")]].map(function (x) {
       return '<button data-j="' + x[0] + '" class="' + (x[0] === BEST.jours ? "actif" : "") + '">' + x[1] + "</button>";
     }).join("") + '</div><select id="bsCompte" style="width:auto"><option value="">' + L("Tous les comptes", "All accounts") + "</option></select></div>" +
     '<div id="bs"><p class="vide">…</p></div>';
@@ -44,7 +44,16 @@ function pageBestsellers() {
       if (!$("#bs")) return;
       if (r.en_cours) attendre();
       rendre(r);
-    }).catch(function (e) { if ($("#bs")) $("#bs").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
+    }).catch(function (e) {
+      if (!$("#bs")) return;
+      // 502 / 503 / 504 : le site en ligne redémarre (mise à jour Railway) : on réessaie tout seul
+      if (/\b(502|503|504)\b/.test(e.message)) {
+        $("#bs").innerHTML = '<div class="carte"><p>⏳ ' + L("Le site redémarre (mise à jour en cours). Je réessaie tout seul dans quelques secondes…", "The site is restarting (update in progress). Retrying in a few seconds…") + "</p></div>";
+        clearTimeout(minuteur); minuteur = setTimeout(function () { if ($("#bs")) charger(); }, 8000);
+        return;
+      }
+      $("#bs").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>";
+    });
   }
 
   function rendre(r) {
@@ -54,7 +63,7 @@ function pageBestsellers() {
     }
     if (!r.pret) {
       $("#bs").innerHTML = r.erreur ? '<p class="erreur">' + esc(r.erreur) + "</p>" :
-        '<div class="carte"><p>⏳ ' + L("Lecture de toutes tes ventes dans Scalency… (moins d'une minute la première fois)", "Reading all your sales from Scalency… (under a minute the first time)") + "</p></div>";
+        '<div class="carte"><p>⏳ ' + L("Lecture de tes ventes des 30 derniers jours dans Scalency…", "Reading your last 30 days of sales from Scalency…") + (r.progression ? " " + esc(r.progression) : "") + "</p></div>";
       return;
     }
     var sel = $("#bsCompte");

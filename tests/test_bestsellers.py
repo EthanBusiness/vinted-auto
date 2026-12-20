@@ -78,8 +78,9 @@ db.ex("INSERT INTO annonces(produit_id, compte_id, statut, vinted_id, titre_base
 assert ventes.classement()["pret"] is False
 ventes.rafraichir()
 assert not ventes.ETAT["erreur"], ventes.ETAT
-assert len(db.cache_get("ventes_commandes", 999)) == 6
-ok("toutes les pages de commandes sont lues (6 commandes)")
+assert len(db.cache_get("ventes_commandes", 999)) == 5
+assert faux_services.JOURNAL.get("orders_pages") == 3, faux_services.JOURNAL.get("orders_pages")
+ok("seules les ventes des 30 derniers jours sont lues (5 commandes, arrêt à la page de la vente de 200 jours)")
 
 # 2) 30 derniers jours : la robe regroupe lien, SKU seul et numéro Vinted seul
 r = ventes.classement(30)
@@ -100,11 +101,11 @@ assert [c["login"] for c in lampe["libres"]] == ["compte_deux", "compte_un"], la
 ok("comptes libres : jamais un compte bloqué, ni un compte où l'article est déjà")
 
 # 4) période et filtre par compte
-assert ventes.classement(0)["total"]["ventes"] == 5
+assert ventes.classement(7)["total"]["ventes"] == 4
 assert ventes.classement(30, "compte_deux")["total"] == {"ventes": 2, "ca": 44.9, "annulees": 0, "articles": 2}
 st = {c["login"]: c for c in r["comptes"]}
 assert st["compte_un"]["ventes"] == 2 and st["compte_un"]["annulees"] == 1 and st["compte_deux"]["en_ligne"] == 1, st
-ok("filtres 30 j / tout / par compte, et tableau des ventes par compte")
+ok("filtres 7 j / 30 j / par compte, et tableau des ventes par compte")
 
 # 5) mettre la lampe (pas dans Vinted Auto) sur compte_un : la fiche part en lecture par l'extension
 res = ventes.remettre("g777777", ["vt-1", "vt-9"])       # vt-9 est bloqué : ignoré
