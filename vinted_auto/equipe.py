@@ -54,7 +54,7 @@ def debut_jour() -> float:
 
 def _sql_a_verifier():
     return ("FROM annonces WHERE statut IN ('prete', 'echec') AND photo_face != '' AND photo_dos != '' "
-            "AND COALESCE(verif, '') = ''")
+            "AND COALESCE(verif, '') = '' AND COALESCE(controle_etat, '') NOT IN ('attente', 'en_cours')")
 
 
 def nb_a_verifier() -> int:
@@ -77,6 +77,20 @@ def carte_verif(a: dict) -> dict:
     r["variante_auto"] = (p.get("variante_auto_faite") or "") if p else ""
     r["mesures"] = mesures
     r["photos_auto_en_cours"] = a["id"] in atelier.PHOTOS_EN_COURS
+    # Pour l'onglet « Vérification » : les photos dans l'ordre de Vinted, l'avis de l'IA, et la fiche boutique
+    r["photos"] = atelier.noms_photos(a)
+    try:
+        r["controle"] = json.loads(a.get("controle") or "{}")
+    except ValueError:
+        r["controle"] = {}
+    r["controle_etat"] = a.get("controle_etat") or ""
+    r["photos_main"] = bool(a.get("photos_main"))
+    from .vinted import COULEURS
+    noms = {v: k for k, v in COULEURS.items()}
+    r["couleurs"] = [str(noms.get(c, c)) for c in json.loads(a.get("color_ids") or "[]")]
+    r["shein"] = {"titre": fiche.get("titre") or "", "couleur": fiche.get("couleur") or "",
+                  "description": (fiche.get("description") or "")[:2500],
+                  "attributs": (fiche.get("attributs") or [])[:30], "prix": fiche.get("prix_texte") or ""}
     return r
 
 
@@ -107,6 +121,7 @@ def fait_aujourdhui(debut: float, qui=EQUIPE) -> dict:
         "refaites": par_quoi.get("verif_photos", 0),
         "signalees": par_quoi.get("verif_signalee", 0),
         "remises": par_quoi.get("remise", 0),
+        "a_la_main": par_quoi.get("verif_main", 0),
         "ajoutes": ajoutes,
         "actions": sum(par_quoi.values()),
     }
@@ -171,8 +186,30 @@ def decider(annonce_id: int, decision: str, raison: str = "", note: str = "") ->
             atelier.lancer(atelier.publier_plusieurs, [annonce_id], False)
             return "Validée ✔ Elle part sur Vinted."
         return "Validée ✔ Elle est prête à publier."
+    try:
+        ctrl = json.loads(a.get("controle") or "{}")
+    except ValueError:
+        ctrl = {}
+    if raison == "ia" and decision in ("photos", "moi"):
+        # « le défaut trouvé par l'IA » : sa phrase devient la correction demandée
+        if not ctrl.get("photos"):
+            raise ValueError("L'IA n'a pas trouvé de défaut sur les photos : choisis une raison.")
+        raison = ""
+        r_ia = ["ia", "Défaut trouvé par l'IA : " + ctrl["photos"][:300], "", ctrl["photos"][:400]]
+    else:
+        r_ia = None
+    if decision == "texte":
+        from . import controle
+        if not (ctrl.get("titre_propose") or ctrl.get("texte_propose")):
+            raise ValueError("L'IA n'a pas proposé de correction pour ce texte.")
+        if not controle.corriger_texte(a, ctrl.get("titre_propose"), ctrl.get("texte_propose")):
+            raise ValueError("Le texte a changé depuis le contrôle : corrige-le à la main (ou signale-le à Ethan).")
+        ctrl.update(texte_applique=True, titre_propose="", texte_propose="")
+        db.maj("annonces", annonce_id, controle=ctrl)
+        db.noter("texte_corrige", ctrl.get("texte") or "", annonce_id=annonce_id, produit_id=a["produit_id"])
+        return "Texte corrigé ✔ Relis-le, puis valide l'annonce."
     if decision == "photos":
-        r = next((x for x in RAISONS_PHOTOS if x[0] == raison), None)
+        r = r_ia or next((x for x in RAISONS_PHOTOS if x[0] == raison), None)
         if not r and not note:
             raise ValueError("Dis ce qui ne va pas sur la photo.")
         consigne = ((r[3] if r else "") + (" Précision : " + note if note else "")).strip()
@@ -185,6 +222,17 @@ def decider(annonce_id: int, decision: str, raison: str = "", note: str = "") ->
             atelier.programmer_photos(annonce_id)
             return "Nouvelles photos en cours, avec ta correction. L'annonce reviendra ici pour être vérifiée."
         return "Photos à refaire : l'annonce est retournée dans « Photos »."
+    if decision == "moi":
+        # « Refaire moi-même » : l'employée fait les photos dans Gemini ou ChatGPT avec les prompts et les images donnés,
+        # puis les dépose ; l'annonce repasse par le contrôle IA (sans être refaite toute seule) puis par la vérification.
+        r = r_ia or next((x for x in RAISONS_PHOTOS if x[0] == raison), None)
+        atelier.refaire_photos(annonce_id)
+        atelier.ESSAIS_PHOTOS.pop(annonce_id, None)
+        db.maj("annonces", annonce_id, photos_main=1, photos_attente=0, verif_le=time.time(), verif_par=qui, erreur="",
+               verif_note="Refaite à la main" + (f" : {r[1]}" if r else "") + (f" ({note})" if note else ""),
+               consigne_photos=((r[3] if r else "") + (" Précision : " + note if note else "")).strip()[:600])
+        db.noter("verif_main", (r[1] if r else "") + (f" ({note})" if note else ""), annonce_id=annonce_id, produit_id=a["produit_id"])
+        return "À toi : fais les photos avec les prompts et les images ci-dessous, puis dépose-les."
     if decision == "signaler":
         r = next((x for x in RAISONS_SIGNAL if x[0] == raison), None)
         texte = (r[1] if r else "") + (" : " + note if note else "")
@@ -197,6 +245,31 @@ def decider(annonce_id: int, decision: str, raison: str = "", note: str = "") ->
 
 
 # ---------------------------------------------------------------- routes du site
+
+def file_verification() -> dict:
+    """Les annonces à vérifier, les plus anciennes d'abord (l'onglet les affiche une par une)."""
+    actif = atelier.verification_active()
+    ids = [x["id"] for x in db.q("SELECT id " + _sql_a_verifier() + " ORDER BY maj, id LIMIT 300")] if actif else []
+    controle_en_cours = db.q1("SELECT COUNT(*) AS n FROM annonces WHERE controle_etat IN ('attente', 'en_cours') "
+                              "AND statut IN ('prete', 'echec')")["n"]
+    a_la_main = db.q("SELECT id, titre FROM annonces WHERE photos_main = 1 AND statut = 'a_photographier' "
+                     "AND (photo_face = '' OR photo_dos = '') ORDER BY maj DESC LIMIT 20")
+    return {"verification_active": actif, "ids": ids, "total": len(ids), "controle_en_cours": controle_en_cours,
+            "photos_en_preparation": db.q1("SELECT COUNT(*) AS n FROM annonces WHERE statut = 'a_photographier'")["n"],
+            "a_la_main": a_la_main, "fait": fait_aujourdhui(debut_jour(), (db.qui_actuel()[0],)),
+            "raisons_photos": [x[:3] for x in RAISONS_PHOTOS], "raisons_signal": RAISONS_SIGNAL}
+
+
+def r_verification(h):
+    h.json(file_verification())
+
+
+def r_verification_carte(h, id_):
+    a = db.q1("SELECT * FROM annonces WHERE id = ?", (int(id_),))
+    if not a:
+        raise ValueError("Annonce introuvable.")
+    h.json(carte_verif(a))
+
 
 def r_journee(h):
     h.json(journee(h.role()))
@@ -220,6 +293,8 @@ def r_objectif(h):
 
 ROUTES = [
     ("GET", r"/api/journee", r_journee, ("admin", "equipe")),
+    ("GET", r"/api/verification", r_verification, ("admin", "equipe")),
+    ("GET", r"/api/verification/(\d+)", r_verification_carte, ("admin", "equipe")),
     ("POST", r"/api/verif/(\d+)", r_decider, ("admin", "equipe")),
     ("POST", r"/api/journee/objectif", r_objectif, ("admin",)),
 ]
