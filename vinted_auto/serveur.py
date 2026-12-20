@@ -75,7 +75,7 @@ def json_annonce(a: dict, detail=False) -> dict:
             "type_manuel": bool(p.get("type_manuel")) if p else False,
             "autres_annonces": [{"id": x["id"], "compte": x["login"] or x["compte_id"], "statut": x["statut"]} for x in db.q(
                 "SELECT a.id, a.compte_id, a.statut, c.login FROM annonces a LEFT JOIN comptes c ON c.id = a.compte_id "
-                "WHERE a.produit_id = ? AND a.id != ?", (a["produit_id"], a["id"]))],
+                f"WHERE a.produit_id = ? AND a.id != ? AND a.{atelier.SQL_ANNONCE_VISIBLE}", (a["produit_id"], a["id"]))],
             "description_visuelle": analyse.get("description_visuelle", ""),
             "famille": analyse.get("famille") or "vetement",
             "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
@@ -429,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
 def r_etat(h):
     cles = {k: bool(config.get(k)) for k in config.CLES}
     eur = float(db.reglage("eur_par_usd") or 0.92)
-    compteurs = {r["statut"]: r["n"] for r in db.q("SELECT statut, COUNT(*) AS n FROM annonces GROUP BY statut")}
+    compteurs = {r["statut"]: r["n"] for r in db.q(f"SELECT statut, COUNT(*) AS n FROM annonces WHERE {atelier.SQL_ANNONCE_VISIBLE} GROUP BY statut")}
     h.json({
         "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
         "volume_manquant": transfert.volume_manquant(),
@@ -460,7 +460,7 @@ def r_mode(h):
 
 
 def r_annonces(h):
-    sql, args = "SELECT * FROM annonces WHERE 1=1", []
+    sql, args = f"SELECT * FROM annonces WHERE {atelier.SQL_ANNONCE_VISIBLE}", []   # rien des comptes bannis
     if h.role() == "employee":
         sql += " AND statut IN ('a_photographier', 'prete')"
     if h.params.get("compte"):
@@ -847,7 +847,8 @@ def avec_prompt_profil(comptes):
 
 
 def liste_comptes():
-    cs = avec_prompt_profil(db.q("SELECT * FROM comptes ORDER BY relie DESC, login"))
+    # Seulement les comptes qui peuvent vendre (ou en pause passagère) : les comptes bannis ne sont plus montrés
+    cs = [c for c in avec_prompt_profil(db.q("SELECT * FROM comptes ORDER BY relie DESC, login")) if not atelier.compte_mort(c)]
     for c in cs:
         c["publiable"] = atelier.compte_publiable(c)
         c["statut"] = c.get("statut") or ("ok" if c.get("relie") else "non_relie")

@@ -152,6 +152,17 @@ def importer(texte, comptes: list, tailles=None, type_produit: str = ""):
     return ids
 
 
+# Comptes bannis (bloqués dans Scalency) ou plus reliés : Ethan ne veut plus les voir nulle part (sauf leurs ventes
+# passées dans Best-sellers). Leurs annonces restent dans la base mais sont cachées partout.
+MORTS = ("bloque", "non_relie")
+SQL_COMPTES_MORTS = "SELECT id FROM comptes WHERE relie = 0 OR COALESCE(statut, '') IN ('bloque', 'non_relie')"
+SQL_ANNONCE_VISIBLE = f"compte_id NOT IN ({SQL_COMPTES_MORTS})"
+
+
+def compte_mort(c: dict) -> bool:
+    return not c or not c.get("relie") or (c.get("statut") or "") in MORTS
+
+
 def compte_publiable(c: dict) -> bool:
     """Un compte sur lequel on peut vraiment publier : relié, utilisé, et pas bloqué / en pause / éteint dans Scalency."""
     return bool(c) and bool(c.get("relie")) and bool(c.get("actif")) and (c.get("statut") or "ok") == "ok"
@@ -1695,7 +1706,7 @@ def tableau_de_bord(jour: str = "", nb_jours: int = 30) -> dict:
     debut = min(debut, aujourdhui)
     fin = _debut_jour(debut + 36 * 3600)          # minuit suivant (36 h : sûr même au changement d'heure)
     veille = _debut_jour(debut - 12 * 3600)
-    compte_st = lambda st: db.q1("SELECT COUNT(*) AS n FROM annonces WHERE statut = ?", (st,))["n"]
+    compte_st = lambda st: db.q1(f"SELECT COUNT(*) AS n FROM annonces WHERE statut = ? AND {SQL_ANNONCE_VISIBLE}", (st,))["n"]
     # Courbe : un point par jour, du plus ancien à aujourd'hui
     serie, d = [], aujourdhui
     for _ in range(max(7, min(int(nb_jours or 30), 90))):
@@ -1733,6 +1744,7 @@ def tableau_de_bord(jour: str = "", nb_jours: int = 30) -> dict:
                       "SUM(CASE WHEN a.statut = 'en_file' THEN 1 ELSE 0 END) AS en_file, "
                       "SUM(CASE WHEN a.statut IN ('a_photographier', 'prete', 'variante') THEN 1 ELSE 0 END) AS a_faire "
                       "FROM comptes c LEFT JOIN annonces a ON a.compte_id = c.id WHERE c.relie = 1 "
+                      "AND COALESCE(c.statut, '') NOT IN ('bloque', 'non_relie') "
                       "GROUP BY c.id ORDER BY c.login")
     return {
         "date": time.strftime("%Y-%m-%d", time.localtime(debut)), "aujourdhui": debut == aujourdhui,
