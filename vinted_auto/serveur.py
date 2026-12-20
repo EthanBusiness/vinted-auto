@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, niches, paquet, photos, raccourcis, reseau, scalency, transfert
+from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -75,7 +75,7 @@ def json_annonce(a: dict, detail=False) -> dict:
             "type_manuel": bool(p.get("type_manuel")) if p else False,
             "autres_annonces": [{"id": x["id"], "compte": x["login"] or x["compte_id"], "statut": x["statut"]} for x in db.q(
                 "SELECT a.id, a.compte_id, a.statut, c.login FROM annonces a LEFT JOIN comptes c ON c.id = a.compte_id "
-                "WHERE a.produit_id = ? AND a.id != ?", (a["produit_id"], a["id"]))],
+                f"WHERE a.produit_id = ? AND a.id != ? AND a.{atelier.SQL_ANNONCE_VISIBLE}", (a["produit_id"], a["id"]))],
             "description_visuelle": analyse.get("description_visuelle", ""),
             "famille": analyse.get("famille") or "vetement",
             "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
@@ -336,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"erreur": str(e)}, e.http)
         except (ValueError, KeyError, RuntimeError) as e:
             self.json({"erreur": str(e)}, 400)
-        except (scalency.ErreurScalency, ia.ErreurIA, photos.ErreurPhotos, niches.ErreurVinted) as e:
+        except (scalency.ErreurScalency, ia.ErreurIA, photos.ErreurPhotos) as e:
             self.json({"erreur": str(e)}, 502)
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -429,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
 def r_etat(h):
     cles = {k: bool(config.get(k)) for k in config.CLES}
     eur = float(db.reglage("eur_par_usd") or 0.92)
-    compteurs = {r["statut"]: r["n"] for r in db.q("SELECT statut, COUNT(*) AS n FROM annonces GROUP BY statut")}
+    compteurs = {r["statut"]: r["n"] for r in db.q(f"SELECT statut, COUNT(*) AS n FROM annonces WHERE {atelier.SQL_ANNONCE_VISIBLE} GROUP BY statut")}
     h.json({
         "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
         "volume_manquant": transfert.volume_manquant(),
@@ -460,7 +460,7 @@ def r_mode(h):
 
 
 def r_annonces(h):
-    sql, args = "SELECT * FROM annonces WHERE 1=1", []
+    sql, args = f"SELECT * FROM annonces WHERE {atelier.SQL_ANNONCE_VISIBLE}", []   # rien des comptes bannis
     if h.role() == "employee":
         sql += " AND statut IN ('a_photographier', 'prete')"
     if h.params.get("compte"):
@@ -849,7 +849,8 @@ def avec_prompt_profil(comptes):
 
 
 def liste_comptes():
-    cs = avec_prompt_profil(db.q("SELECT * FROM comptes ORDER BY relie DESC, login"))
+    # Seulement les comptes qui peuvent vendre (ou en pause passagère) : les comptes bannis ne sont plus montrés
+    cs = [c for c in avec_prompt_profil(db.q("SELECT * FROM comptes ORDER BY relie DESC, login")) if not atelier.compte_mort(c)]
     for c in cs:
         c["publiable"] = atelier.compte_publiable(c)
         c["statut"] = c.get("statut") or ("ok" if c.get("relie") else "non_relie")
@@ -1267,7 +1268,7 @@ ROUTES = [
     ("GET", r"/api/donnees.zip", r_export, PATRON),
     ("POST", r"/api/donnees", r_import, PATRON),
 ]
-ROUTES += niches.ROUTES   # traqueur de niches Vinted (onglet « Niches »)
+ROUTES += ventes.ROUTES   # tes ventes Scalency regroupées par article (onglet « Best-sellers »)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
 ACTIONS_NOTEES = {
@@ -1288,7 +1289,6 @@ def main():
         print("  Données importées.")
     db.init()
     atelier.recalculer_prix_si_migration()
-    niches.init()
     copier_extension()
     port = int(config.get("PORT", "8000") or 8000)
     # Accès depuis un autre appareil seulement si un mot de passe est choisi (sinon : ce PC uniquement,
@@ -1305,7 +1305,6 @@ def main():
     SERVEUR["hote"] = hote
     stop = threading.Event()
     threading.Thread(target=atelier.boucle_suivi, args=(stop,), daemon=True).start()
-    threading.Thread(target=niches.boucle, args=(stop,), daemon=True).start()
     threading.Thread(target=boucle_comptes, args=(stop,), daemon=True).start()
     if config.get("ANTHROPIC_API_KEY"):
         atelier.lancer(decrire_scenes_manquantes)

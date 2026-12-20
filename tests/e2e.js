@@ -82,8 +82,8 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
 
     // ---- Comptes : état réel
     const cs = (await apiGet("/api/comptes")).comptes;
-    const banni = cs.find(c => c.id === "vt-9");
-    if (!banni || banni.statut !== "bloque" || banni.publiable) throw new Error("compte banni mal détecté : " + JSON.stringify(banni));
+    // Comptes bannis ou non reliés : plus montrés nulle part (demande d'Ethan du 2026-12-20)
+    if (cs.find(c => c.id === "vt-9" || c.id === "x-3")) throw new Error("compte banni ou non relié encore listé");
     if (!cs.find(c => c.id === "vt-1").publiable) throw new Error("compte OK non publiable");
     await page.goto(URL_SITE + "#comptes");
     await page.waitForSelector("#c-vt-1");
@@ -104,7 +104,7 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     // ---- Nouvelle annonce
     await page.goto(URL_SITE + "#ajouter");
     await page.waitForSelector(".cc");
-    if (!(await page.$('.cc[value="vt-9"][disabled]'))) throw new Error("le compte banni est cochable");
+    if (await page.$('.cc[value="vt-9"]')) throw new Error("le compte banni est proposé");
     await page.fill("#liens", `http://fr.shein.com:${FAUX}/SHEIN-LUNE-Robe-p-24616628.html?src=x`);
     await page.click('[data-type="vetement"]');
     await page.click('.cc[value="vt-1"]');
@@ -178,10 +178,10 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     const dB = await apiGet("/api/annonces/" + a2.id);
     if (dB.statut !== "bloquee" || !/bloqué/.test(dB.erreur)) throw new Error("annonce en file sur compte banni non libérée : " + dB.statut);
     ok("Une annonce « en file Scalency » sur un compte banni passe en « Compte indisponible » (retirée de la file)");
-    await page.goto(URL_SITE + "#article/" + a2.id);
-    await page.waitForSelector("#deplacer");
-    await page.screenshot({ path: path.join(SORTIE, "6-compte-bloque.png"), fullPage: true });
-    ok("Elle peut être déplacée vers un compte actif");
+    const liste = (await apiGet("/api/annonces")).annonces;
+    if (liste.find(x => x.id === a2.id)) throw new Error("l'annonce du compte banni est encore dans Articles");
+    if ((await apiGet("/api/etat")).compteurs.bloquee) throw new Error("compteur des annonces du compte banni");
+    ok("Elle disparaît des Articles et des compteurs (rien des comptes bannis n'est montré)");
 
     // ---- Tableau de bord, langue, thème
     await page.goto(URL_SITE + "#accueil");
@@ -207,7 +207,8 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     const rs = await fetch(URL_SITE + "api/produits/" + a1.produit_id + "/supprimer", { method: "POST", headers: { "X-Vinted-Auto": "1" } });
     if (!rs.ok) throw new Error("suppression : " + rs.status + " " + (await rs.text()).slice(0, 200));
     const apres = (await apiGet("/api/annonces")).annonces.length;
-    if (apres !== avant - 2) throw new Error("suppression produit : " + avant + " → " + apres);
+    // (l'annonce déplacée sur le compte banni est cachée : une seule des 2 annonces du produit est visible)
+    if (apres !== avant - 1) throw new Error("suppression produit : " + avant + " → " + apres);
     ok("Supprimer un produit retire toutes ses annonces (celle en file est retirée de la file)");
 
     const r403 = await fetch(URL_SITE + "api/importer", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
