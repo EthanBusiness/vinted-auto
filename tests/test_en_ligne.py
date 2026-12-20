@@ -132,8 +132,15 @@ def main():
         ok("Connexion d'Ethan (cookie sécurisé) ; la mise à jour se fait toute seule (bouton désactivé)")
 
         # ---- 3. Import des données du PC
-        code, r = ethan.json("POST", "/api/donnees", brut=export, entetes={"Content-Type": "application/zip"})
-        assert code == 200, (code, r)
+        moitie = len(export) // 2
+        total = len(export)
+        code, r = ethan.json("POST", f"/api/donnees?debut=0&total={total}", brut=export[:moitie])
+        assert code == 200 and r["recu"] == moitie and not r.get("fini"), (code, r)
+        code, r = ethan.json("POST", f"/api/donnees?debut={moitie + 5}&total={total}", brut=export[moitie:])
+        assert code == 400, (code, r)      # morceau qui ne suit pas : refusé
+        code, r = ethan.json("POST", f"/api/donnees?debut=0&total={total}", brut=export[:moitie])
+        code, r = ethan.json("POST", f"/api/donnees?debut={moitie}&total={total}", brut=export[moitie:])
+        assert code == 200 and r.get("fini"), (code, r)
         p = procs.pop()
         p.wait(timeout=30)
         assert p.returncode == 42, p.returncode
@@ -144,7 +151,7 @@ def main():
         assert g["cles"]["SCALENCY_API_KEY"]["rempli"], g["cles"]["SCALENCY_API_KEY"]
         assert (enligne / "images" / "scene-compte1.jpg").exists()
         assert list(enligne.glob("base-avant-import-*.sqlite")), "pas de copie de l'ancienne base"
-        ok("Import : réglages, clés et photos du PC arrivent sur le site (l'ancienne base est gardée en copie)")
+        ok("Import par morceaux : réglages, clés et photos du PC arrivent sur le site (l'ancienne base est gardée en copie)")
 
         # ---- 4. L'employée
         elle = Client(base)

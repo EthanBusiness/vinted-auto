@@ -24,6 +24,7 @@ EXTENSION_SOURCE = CODE / "extension"
 EXTENSION_DOSSIER = DONNEES / "extension-chrome"
 TYPES_IMAGES = {"image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_UPLOAD = 20 * 1024 * 1024
+MORCEAU_MAX = 64 * 1024 * 1024     # import des données : morceaux de 32 Mo envoyés par la page
 CODE_SORTIE = {"code": 0}
 
 
@@ -1089,16 +1090,24 @@ def r_export(h):
 
 
 def r_import(h):
-    """Reçoit l'export d'un autre PC, puis redémarre pour l'installer (la base actuelle est gardée en copie)."""
+    """Reçoit l'export d'un autre PC par morceaux (l'hébergeur refuse les très gros envois d'un coup),
+    puis redémarre pour l'installer (la base actuelle est gardée en copie)."""
     n = int(h.headers.get("Content-Length") or 0)
-    if n <= 0:
+    debut = int(h.params.get("debut") or 0)
+    total = int(h.params.get("total") or n)
+    if n <= 0 or total <= 0:
         raise Refus("Fichier vide.")
-    if n > transfert.MAX_IMPORT:
+    if total > transfert.MAX_IMPORT or n > MORCEAU_MAX:
         h.close_connection = True
         raise Refus("Fichier trop gros.", 413)
     tmp = transfert.EN_ATTENTE.with_suffix(".partiel")
+    if debut == 0:
+        tmp.unlink(missing_ok=True)
+    elif not tmp.exists() or tmp.stat().st_size != debut:
+        h.close_connection = True
+        raise Refus("Envoi interrompu : recommence l'import.")
     reste = n
-    with open(tmp, "wb") as f:
+    with open(tmp, "ab") as f:
         while reste:
             bloc = h.rfile.read(min(reste, 1024 * 1024))
             if not bloc:
@@ -1107,15 +1116,18 @@ def r_import(h):
             reste -= len(bloc)
     h._corps = b""
     if reste:
-        tmp.unlink()
-        raise Refus("Envoi interrompu : réessaie.")
+        tmp.unlink(missing_ok=True)
+        raise Refus("Envoi interrompu : recommence l'import.")
+    recu = tmp.stat().st_size
+    if recu < total:
+        return h.json({"ok": True, "recu": recu})
     try:
         transfert.verifier(tmp)
     except ValueError as e:
         tmp.unlink()
         raise Refus(str(e))
     tmp.replace(transfert.EN_ATTENTE)
-    h.json({"ok": True, "message": "Données reçues : le site redémarre pour les installer (1 minute)."})
+    h.json({"ok": True, "fini": True, "message": "Données reçues : le site redémarre pour les installer (1 minute)."})
     threading.Thread(target=_redemarrer, daemon=True).start()
 
 
