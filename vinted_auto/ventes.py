@@ -309,6 +309,8 @@ def remettre(cle: str, comptes: list) -> dict:
     if not atelier.boutique(lien):
         raise ValueError("Scalency ne connaît pas le lien Shein ou Temu de cet article : ajoute-le à la main dans « Nouvelle annonce ».")
     produits = atelier.importer(lien, comptes)
+    for pr in produits:       # une remise n'est pas du sourcing (compté à part dans « Ma journée »)
+        db.maj("produits", pr["id"], ajoute_par="remise")
     return {"produit_id": produits[0]["id"] if produits else None, "nombre": len(comptes), "produits": produits,
             "message": f"Fiche en lecture, puis {len(comptes)} annonce(s) seront préparées."}
 
@@ -336,7 +338,7 @@ def r_actualiser(h):
 def r_remettre(h):
     d = h.corps_json()
     r = remettre(str(d.get("cle") or ""), [str(c) for c in d.get("comptes") or []])   # ValueError -> message affiché
-    db.noter("liens_ajoutes", "Best-sellers : " + r["message"], produit_id=r.get("produit_id"))
+    db.noter("remise", f"{(r.get('nombre') or 0)} compte(s) : " + r["message"], produit_id=r.get("produit_id"))
     h.json(dict(r, ok=True))
 
 

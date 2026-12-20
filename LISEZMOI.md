@@ -35,6 +35,20 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 - Les annonces en file sur un compte devenu bloqué passent en « Compte indisponible » : déplace-les vers un autre compte.
 - Mode sombre et anglais (boutons en bas à gauche). En anglais, ce qui part sur Vinted reste en français.
 
+## Ma journée : la liste de tâches de ton employée
+
+Quand ton employée se connecte, elle arrive sur **☀️ Ma journée**, avec 3 missions dans l'ordre :
+
+1. **Vérifier les annonces** : photos du site et photos créées côte à côte, avec le prix, la taille et les mesures.
+   ✅ « C'est bon » (l'annonce peut partir, toute seule si la publication auto est activée), 🔁 « Refaire les photos »
+   (avec la raison : la correction est ajoutée aux prompts) ou ⚑ « Signaler à Ethan » (texte faux, prix bizarre…).
+   Tant que **Vérification avant publication** est cochée dans Réglages, une annonce non vérifiée ne part pas sur Vinted.
+2. **Remettre les best-sellers** vendus ces 30 derniers jours sur les comptes où ils ne sont pas encore.
+3. **Trouver des articles** : objectif du jour (20 par défaut, réglable par toi), avec une barre de progression.
+
+Toi, tu as l'onglet **👥 Équipe** : la même page, plus ce qu'elle a fait aujourd'hui (heure par heure) et ce qu'elle
+t'a signalé. Sur la fiche d'une annonce pas encore vérifiée, un bouton « C'est bon » te permet de la valider toi-même.
+
 ## Best-sellers : tes propres ventes
 
 Onglet **🏆 Best-sellers**. Toutes tes ventes lues dans Scalency (relues toutes les 15 minutes quand tu ouvres l'onglet,
@@ -102,5 +116,6 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de bout en bout (Chromium + extension + faux services) : `node tests/e2e.js` (variable `PY` = Python avec `anthropic`).
 - Test du traqueur de niches (faux Vinted) : `python tests/test_niches.py`.
 - Test de l'onglet Best-sellers (faux Scalency) : `python tests/test_bestsellers.py`.
+- Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.

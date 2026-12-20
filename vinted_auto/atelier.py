@@ -142,9 +142,10 @@ def importer(texte, comptes: list, tailles=None, type_produit: str = ""):
         if i < len(tailles) and str(tailles[i] or "").strip():
             taille = str(tailles[i]).strip()[:20]
         manuel = type_produit in TYPES
-        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, type_produit, type_manuel, cree, maj) "
-                    "VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?)",
-                    (lien_propre(lien), goods_id_de(lien_propre(lien)), taille, type_produit if manuel else "", 1 if manuel else 0, now, now))
+        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, type_produit, type_manuel, ajoute_par, cree, maj) "
+                    "VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?, ?)",
+                    (lien_propre(lien), goods_id_de(lien_propre(lien)), taille, type_produit if manuel else "", 1 if manuel else 0,
+                     db.qui_actuel()[0], now, now))
         for n, c in enumerate(comptes):
             db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, 'lecture', ?, ?, ?)",
                   (pid, c, n, now, now))
@@ -394,7 +395,8 @@ def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante
     fiche = json.loads(p["donnees"] or "{}")
     if variante and variante in {v["nom"] for v in fiche.get("variantes") or []}:
         fiche["variante_choisie"] = variante
-    champs = {"brouillon": 0, "taille_demandee": (variante or taille or "")[:60], "donnees": fiche}
+    champs = {"brouillon": 0, "taille_demandee": (variante or taille or "")[:60], "donnees": fiche,
+              "ajoute_par": db.qui_actuel()[0], "cree": now}
     if type_produit in TYPES:
         champs.update(type_produit=type_produit, type_manuel=1)
     db.maj("produits", produit_id, **champs)
@@ -1294,7 +1296,7 @@ def enregistrer_photo(annonce_id: int, vue: str, contenu: bytes, ext: str):
         raise ValueError("Cette annonce est déjà envoyée : impossible de changer ses photos.")
     nom = f"annonce{annonce_id}-{vue}-{int(time.time())}.{ext}"
     (IMAGES / nom).write_bytes(contenu)
-    db.maj("annonces", annonce_id, **{f"photo_{vue}": nom, "photos_en_ligne": []})
+    db.maj("annonces", annonce_id, **{f"photo_{vue}": nom, "photos_en_ligne": [], "verif": ""})   # nouvelle photo = à revérifier
     a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
     if a["photo_face"] and a["photo_dos"] and a["statut"] == "a_photographier":
         valider_photos(annonce_id)   # les 2 photos sont là : rien d'autre à faire pour l'employée
@@ -1306,8 +1308,20 @@ def valider_photos(annonce_id: int):
         raise ValueError("Il faut les 2 photos.")
     if a["statut"] in ("a_photographier", "echec", "prete"):
         db.maj("annonces", annonce_id, statut="prete", erreur="")
-    if db.reglage("publier_auto") == "1":
+    # Vérification active : l'annonce attend le « C'est bon » de l'employée (qui la publie alors, si publication auto)
+    if db.reglage("publier_auto") == "1" and not attend_verification(a):
         lancer(publier_plusieurs, [annonce_id], False)
+
+
+def verification_active() -> bool:
+    return db.reglage("verification") != "0"
+
+
+def attend_verification(a: dict) -> bool:
+    return verification_active() and (a.get("verif") or "") != "ok"
+
+
+ATTENTE_VERIF = "En attente de vérification (onglet « Ma journée »)"
 
 
 _verrou_photos = threading.Lock()   # une photo Gemini à la fois (évite les refus « trop de demandes »)
@@ -1348,15 +1362,19 @@ def creer_photos_auto(annonce_id: int):
                 return
             _, fichiers = paquet.contenu(annonce_id, "tout", strict=True)
             images = [(o, gemini.type_image(o)) for _, o in fichiers]
+            consigne = ""
+            if a.get("consigne_photos"):
+                consigne = ("\nCORRECTION DEMANDÉE (une 1re version a été refusée à la vérification) : " + a["consigne_photos"] +
+                            " Corrige ce point en priorité, tout en respectant toutes les autres consignes.")
             cout = 0.0
             if a["photo_face"] and (IMAGES / a["photo_face"]).is_file():
                 face = (IMAGES / a["photo_face"]).read_bytes()
             else:
-                face = moteur.generer_image(a["prompt_face"], images, modele)
+                face = moteur.generer_image(a["prompt_face"] + consigne, images, modele)
                 cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "face", face, _ext(face))
             if not a["photo_dos"]:
-                dos = moteur.generer_image(a["prompt_dos"] + SUITE_DOS, images + [(face, gemini.type_image(face))], modele)
+                dos = moteur.generer_image(a["prompt_dos"] + consigne + SUITE_DOS, images + [(face, gemini.type_image(face))], modele)
                 cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "dos", dos, _ext(dos))
             db.ajouter_cout(cout, f"photos {nom_moteur} annonce {annonce_id}")
@@ -1381,7 +1399,7 @@ def refaire_photos(annonce_id: int):
     a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
     if a["statut"] in ("envoi", "en_file", "publiee"):
         raise ValueError("Cette annonce est déjà envoyée.")
-    db.maj("annonces", annonce_id, photo_face="", photo_dos="", photos_en_ligne=[], statut="a_photographier")
+    db.maj("annonces", annonce_id, photo_face="", photo_dos="", photos_en_ligne=[], statut="a_photographier", verif="")
 
 
 # ---------------------------------------------------------------- 5. Publication
@@ -1816,6 +1834,11 @@ def publier_plusieurs(ids: list, ignorer_doublon=False):
             p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
             a = reparer_taille(a)
             pb = verifier(a)
+            if not pb and attend_verification(a):
+                if a["erreur"] != ATTENTE_VERIF:
+                    db.maj("annonces", i, erreur=ATTENTE_VERIF)
+                bilan["refus"] += 1
+                continue
             if pb:
                 db.maj("annonces", i, statut="echec" if a["statut"] not in ("a_photographier", "bloquee") else a["statut"],
                        erreur="À compléter : " + ", ".join(pb))

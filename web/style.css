@@ -294,3 +294,27 @@ details summary { cursor: pointer; font-weight: 600; }
 .qui { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 8px; white-space: nowrap; background: var(--fond2); color: var(--doux); }
 .qui.q-admin { background: var(--accent-doux); color: var(--accent-texte); }
 .qui.q-employee { background: var(--orange-doux); color: var(--orange); }
+/* ---------- onglet « Ma journée » (employée) / « Équipe » (Ethan) */
+.jr-etapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+.jr-etape { display: flex; gap: 12px; align-items: center; background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); padding: 14px 16px; box-shadow: var(--ombre); color: var(--texte); text-decoration: none; }
+.jr-etape:hover { border-color: var(--accent); }
+.jr-num { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--accent-doux); color: var(--accent-texte); }
+.jr-etape.fini .jr-num { background: var(--vert-doux); color: var(--vert); }
+.jr-regles { background: var(--bleu-doux); border-color: color-mix(in srgb, var(--bleu) 25%, transparent); }
+.jr-regles ul { margin: 6px 0 8px; padding-left: 20px; }
+.jr-verif { margin-bottom: 14px; }
+.jr-compare { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; }
+.jr-compare h3 { margin-top: 4px; }
+.jr-shein { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.jr-shein img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: var(--fond2); cursor: zoom-in; }
+.jr-crees { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.jr-photo { margin: 0; }
+.jr-photo img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--fond2); cursor: zoom-in; }
+.jr-photo figcaption { font-size: 12px; color: var(--doux); text-align: center; }
+.jr-form { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--carte2); border: 1px solid var(--bord); }
+.jr-barre { height: 12px; border-radius: 99px; background: var(--fond2); overflow: hidden; margin-bottom: 8px; }
+.jr-barre span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.jr-j { padding: 6px 2px; border-bottom: 1px solid var(--bord); font-size: 14px; }
+.jr-zoom { position: fixed; inset: 0; background: rgba(0, 0, 0, .8); display: grid; place-items: center; z-index: 50; cursor: zoom-out; }
+.jr-zoom img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
+@media (max-width: 900px) { .jr-etapes, .jr-compare { grid-template-columns: 1fr; } }

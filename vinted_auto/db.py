@@ -93,6 +93,8 @@ REGLAGES_DEFAUT = {
     "openai_qualite": "medium",  # low / medium / high (prix par photo très différent)
     "eur_par_usd": "0.92",
     "employe_acces": "tout",     # « tout » : l'employée a tout le site sauf Réglages ; « photos » : page Photos seulement
+    "verification": "1",         # 1 = une annonce ne part sur Vinted qu'après vérification (onglet « Ma journée »)
+    "objectif_sourcing": "20",   # articles à ajouter par jour (objectif affiché à l'employée)
 }
 
 
@@ -115,8 +117,13 @@ COLONNES_AJOUTEES = {
                  "taille_requise": "INTEGER DEFAULT 1",   # 0 = catégorie Vinted sans taille (déco, électronique…)
                  "variation": "INTEGER DEFAULT 0",        # n° de l'annonce parmi les comptes du même produit (photos différentes)
                  "envoyee_le": "REAL DEFAULT 0",          # quand elle est partie dans la file Scalency (courbe du tableau de bord)
-                 "publiee_le": "REAL DEFAULT 0"},         # quand elle est passée en ligne sur Vinted
-    "produits": {"type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
+                 "publiee_le": "REAL DEFAULT 0",          # quand elle est passée en ligne sur Vinted
+                 # Vérification par l'employée (onglet « Ma journée ») : '' = à vérifier, ok, signalee (à voir par Ethan)
+                 "verif": "TEXT DEFAULT ''", "verif_note": "TEXT DEFAULT ''", "verif_le": "REAL DEFAULT 0",
+                 "verif_par": "TEXT DEFAULT ''",
+                 "consigne_photos": "TEXT DEFAULT ''"},   # correction demandée à la vérification, ajoutée aux prompts
+    "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise
+                 "type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
                  "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)
                  "prix_achat_manuel": "REAL DEFAULT 0"},  # prix d'achat corrigé à la main (0 = celui de la variante)
 }
@@ -132,11 +139,16 @@ COLONNES_AJOUTEES["comptes"].update({
 def init():
     with _verrou_ecriture:
         cx().executescript(SCHEMA)
+        nouvelles = set()
         for table, cols in COLONNES_AJOUTEES.items():
             existantes = {r[1] for r in cx().execute(f"PRAGMA table_info({table})")}
             for nom, typ in cols.items():
                 if nom not in existantes:
                     cx().execute(f"ALTER TABLE {table} ADD COLUMN {nom} {typ}")
+                    nouvelles.add(f"{table}.{nom}")
+        if "annonces.verif" in nouvelles:
+            # Les annonces d'avant la vérification ne sont pas bloquées : seules les nouvelles passent par l'employée
+            cx().execute("UPDATE annonces SET verif = 'ok'")
         for k, v in REGLAGES_DEFAUT.items():
             cx().execute("INSERT OR IGNORE INTO reglages(cle, valeur) VALUES (?, ?)", (k, v))
         # Version 4 : nouvelle règle de prix d'Ethan (x2,5 + 5 €, et x3 + 5 € sous 5 €), appliquée une seule fois

@@ -139,7 +139,8 @@ function formatOk(f) {
 function routes() {
   if (ETAT.role === "employee") return [["photos", "📸", L("Photos à faire", "Photos to do")]];
   var c = (ETAT.etat && ETAT.etat.compteurs) || {};
-  return [
+  var journee = ETAT.role === "admin" ? ["journee", "👥", L("Équipe", "Team"), c.a_verifier || 0] : ["journee", "☀️", L("Ma journée", "My day"), c.a_verifier || 0];
+  return (ETAT.role === "equipe" ? [journee] : []).concat([
     ["accueil", "📊", L("Tableau de bord", "Dashboard")],
     ["ajouter", "➕", L("Nouvelle annonce", "New listing")],
     ["articles", "🗂️", L("Articles", "Items"), (c.variante || 0) + (c.prete || 0)],
@@ -147,10 +148,10 @@ function routes() {
     ["bestsellers", "🏆", L("Best-sellers", "Best-sellers")],
     ["comptes", "👤", L("Comptes", "Accounts")],
     ["niches", "📈", L("Niches", "Niches")]
-  ].concat(ETAT.role === "admin" ? [["reglages", "⚙️", L("Réglages", "Settings")]] : []);
+  ]).concat(ETAT.role === "admin" ? [journee, ["reglages", "⚙️", L("Réglages", "Settings")]] : []);
 }
 function lireHash() {
-  var h = location.hash.replace(/^#/, "") || (ETAT.role === "employee" ? "photos" : "accueil");
+  var h = location.hash.replace(/^#/, "") || ({ employee: "photos", equipe: "journee" }[ETAT.role] || "accueil");
   var q = {}; var parts = h.split("?");
   (parts[1] || "").split("&").forEach(function (kv) { if (kv) { var p = kv.split("="); q[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ""); } });
   var segs = parts[0].split("/");
@@ -167,7 +168,7 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, niches: pageNiches, niche: pageNiche, bestsellers: pageBestsellers };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, niches: pageNiches, niche: pageNiche, bestsellers: pageBestsellers, journee: pageJournee };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
   if (ETAT.role === "equipe" && h.page === "reglages") { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", niche: "niches", extension: "reglages" }[h.page] || h.page);
@@ -292,7 +293,11 @@ var EVENEMENTS = {
   couleur_changee: ["🎨", "Couleur changée", "Colour changed", "var(--doux)"],
   image_retiree: ["✂️", "Photo produit retirée", "Product photo removed", "var(--doux)"],
   reglages: ["⚙️", "Réglages modifiés", "Settings changed", "var(--doux)"],
-  mode: ["🎚️", "Mode changé", "Mode changed", "var(--doux)"]
+  mode: ["🎚️", "Mode changé", "Mode changed", "var(--doux)"],
+  verif_ok: ["✅", "Annonce vérifiée", "Listing checked", "var(--vert)"],
+  verif_photos: ["🔁", "Photos à refaire (vérification)", "Photos to redo (check)", "var(--orange)"],
+  verif_signalee: ["⚑", "Signalée à Ethan", "Flagged to Ethan", "var(--rouge)"],
+  remise: ["🏆", "Best-seller remis", "Best-seller re-posted", "var(--violet)"]
 };
 function quiLibelle(qui, distance) {
   if (qui === "auto") return L("Automatique", "Automatic");
@@ -772,6 +777,10 @@ function pageArticle(h) {
 
 function actions(a) {
   var b = "";
+  if (a.attend_verif || a.verif === "signalee") {
+    b += '<div class="alerte orange" style="flex-basis:100%">' + (a.verif === "signalee" ? "⚑ " + L("Signalée par ton employée : ", "Flagged by your employee: ") + esc(a.verif_note) : "🔎 " + L("Pas encore vérifiée : elle ne partira pas sur Vinted avant le « C'est bon ».", "Not checked yet: it won't go to Vinted before “Looks good”.")) +
+      ' <button class="petit" id="verifOk">✅ ' + L("C'est bon", "Looks good") + "</button></div>";
+  }
   if (["prete", "echec", "annulee"].indexOf(a.statut) >= 0) {
     b += '<button class="principal gros" id="publier">🚀 ' + L("Publier sur Vinted", "Publish on Vinted") + '</button> <button id="essai">🧪 ' + L("Essai à blanc", "Dry run") + "</button> ";
   }
@@ -785,6 +794,9 @@ function actions(a) {
 
 function brancherActions(a, recharger) {
   var id = a.id;
+  if ($("#verifOk")) $("#verifOk").onclick = function () {
+    api("POST", "/api/verif/" + id, { decision: "ok" }).then(function (r) { toast(r.message, 5000); rafraichirEtat(); recharger(); }).catch(function (e) { toast(e.message, 6000); });
+  };
   if ($("#essai")) $("#essai").onclick = function () {
     $("#msg").textContent = L("Essai en cours…", "Dry run in progress…");
     api("POST", "/api/annonces/" + id + "/essai").then(function (r) { $("#msg").textContent = r.message; }).catch(function (e) { $("#msg").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; });
@@ -1096,6 +1108,7 @@ function pageReglages() {
       '<label><input type="checkbox" data-r="photos_auto" style="width:auto"' + (g.photos_auto === "1" ? " checked" : "") + "> 🤖 " + L("Photos par l'API (sinon mode manuel : prompt à copier dans Gemini)", "Photos with the API (otherwise manual mode: prompt to copy into Gemini)") + "</label>" +
       '<label><input type="checkbox" data-r="publier_auto" style="width:auto"' + (g.publier_auto === "1" ? " checked" : "") + "> 🚀 " + L("Publier automatiquement dès que les 2 photos sont faites (sinon bouton « Publier »)", "Publish automatically as soon as the 2 photos are done (otherwise “Publish” button)") + "</label>" +
       '<p class="aide">' + L("Ces 2 réglages sont aussi en haut de chaque page.", "These 2 settings are also at the top of every page.") + "</p>" +
+      '<label><input type="checkbox" data-r="verification" style="width:auto"' + (g.verification !== "0" ? " checked" : "") + "> 🔎 " + L("Vérification avant publication : une annonce ne part sur Vinted qu'après le « C'est bon » de ton employée (onglet « Ma journée »)", "Check before publishing: a listing only goes to Vinted after your employee's “Looks good” (“My day” tab)") + "</label>" +
       '<div class="grille2"><div><label>' + L("Qui fait les photos ?", "Who makes the photos?") + "</label>" + sel("photos_moteur", [["gemini", "Gemini (Google)"], ["openai", "ChatGPT (OpenAI)"]], "gemini") + "</div>" +
       "<div><label>" + L("Modèle Gemini", "Gemini model") + "</label>" + sel("gemini_modele", [["gemini-3-pro-image", "Nano Banana Pro (≈ 0,13 $)"], ["gemini-nano-banana-2.1", "Nano Banana 2.1 (≈ 0,05 $)"]], "gemini-3-pro-image") + "</div>" +
       "<div><label>" + L("Modèle ChatGPT", "ChatGPT model") + "</label>" + sel("openai_modele", [["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst"], ["gpt-image-2.6-flare", "GPT Image 2.6 Flare"], ["gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst"]], "gpt-image-2.6-sunburst") + "</div>" +
