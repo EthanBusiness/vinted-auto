@@ -264,7 +264,7 @@ def etat_preparation() -> dict:
     """Où en est le travail fait en arrière-plan, du lien collé jusqu'à la vérification (voyant « Lecteur Shein »)."""
     vu = LECTEUR["vu"]
     age = int(time.time() - vu) if vu else None
-    a_lire = db.q1("SELECT COUNT(*) AS n FROM produits WHERE statut = 'lecture' AND brouillon = 0")["n"]
+    a_lire = db.q1("SELECT COUNT(*) AS n FROM produits WHERE statut = 'lecture'")["n"]
     bloques = db.q1(f"SELECT COUNT(*) AS n FROM produits WHERE {SQL_BLOQUE_VERIF}")["n"]
     erreurs_lecture = db.q1(f"SELECT COUNT(*) AS n FROM produits WHERE statut = 'erreur' AND NOT ({SQL_BLOQUE_VERIF})")["n"]
     visibles = f"AND {SQL_ANNONCE_VISIBLE}"
@@ -487,6 +487,8 @@ def recevoir_fiche(produit_id: int, donnees: dict):
         fiche["variante_choisie"] = ancienne["variante_choisie"]     # relecture : on garde ton choix
     db.maj("produits", produit_id, statut="lu", erreur="", donnees=fiche,
            goods_id=fiche["goods_id"] or p["goods_id"], sku=fiche["sku"])
+    if p.get("brouillon"):
+        return          # lien en préparation (Nouvelle annonce) : la variante et les comptes se choisissent sur la page
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     if besoin_variante(fiche, demande_du_produit(p)) and p.get("variante_auto"):
         nom = choix_variante_auto(fiche)
@@ -516,23 +518,144 @@ def creer_brouillon(donnees: dict) -> int:
 def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante: str = "", type_produit: str = ""):
     if not comptes:
         raise ValueError("Coche au moins un compte Vinted.")
-    comptes = comptes_publiables(comptes)
+    activer_brouillon(produit_id, comptes_publiables(comptes), variante or taille, type_produit)
+
+
+def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_produit: str = ""):
+    """Le lien préparé devient un vrai produit, avec une annonce par compte. Fiche lue et variante connue : la rédaction
+    démarre. Fiche pas encore lue : les annonces attendent la lecture (puis le choix de la variante s'il en manque une)."""
     now = time.time()
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     fiche = json.loads(p["donnees"] or "{}")
     if variante and variante in {v["nom"] for v in fiche.get("variantes") or []}:
         fiche["variante_choisie"] = variante
-    champs = {"brouillon": 0, "taille_demandee": (variante or taille or "")[:60], "donnees": fiche,
+    champs = {"brouillon": 0, "taille_demandee": (variante or p.get("taille_demandee") or "")[:60], "donnees": fiche,
               "ajoute_par": db.qui_actuel()[0], "cree": now}
     if type_produit in TYPES:
         champs.update(type_produit=type_produit, type_manuel=1)
     db.maj("produits", produit_id, **champs)
-    attente = besoin_variante(fiche, champs["taille_demandee"])
+    lu = p["statut"] == "lu"
+    attente = lu and besoin_variante(fiche, champs["taille_demandee"])
+    statut = "lecture" if not lu else "variante" if attente else "generation"
     for n, c in enumerate(comptes):
         db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, ?, ?, ?, ?)",
-              (produit_id, c, "variante" if attente else "generation", n, now, now))
-    if not attente:
+              (produit_id, c, statut, n, now, now))
+    if p["statut"] == "erreur":
+        db.maj("produits", produit_id, statut="lecture", erreur="")      # nouvel essai de lecture
+    if statut == "generation":
         lancer(generer, produit_id)
+
+
+# ---------------------------------------------------------------- Nouvelle annonce : liens préparés un par un
+# Coller un lien + Entrée = un « brouillon » en lecture : l'extension lit la fiche (dans ce Chrome ou sur MONEYMAKER),
+# la page montre les variantes, on choisit la sienne, puis « Lancer » crée les annonces sur CETTE variante.
+
+def preparer_liens(texte: str) -> list:
+    lignes = analyser_lignes(texte)
+    if not lignes:
+        raise ValueError("Ce n'est pas un lien Shein ou Temu.")
+    if not all(boutique(l) for l, _ in lignes):
+        raise ValueError("Seuls les liens Shein et Temu sont acceptés.")
+    for l, _ in lignes:
+        if re.search(r"/risk/|bgn_verification", lien_propre(l)):
+            raise ValueError("Ce lien est celui de la page « vérification » de Shein, pas celui d'un article : "
+                             "ouvre l'article sur Shein et copie son lien (il contient « -p- » suivi de chiffres).")
+    res, now = [], time.time()
+    for lien, taille in lignes:
+        propre = lien_propre(lien)
+        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, brouillon, ajoute_par, cree, maj) "
+                    "VALUES (?, ?, ?, 'lecture', 1, ?, ?, ?)", (propre, goods_id_de(propre), taille, db.qui_actuel()[0], now, now))
+        res.append({"id": pid, "lien": propre})
+    return res
+
+
+def etat_lien(p: dict) -> dict:
+    """Ce que la page Nouvelle annonce montre pour un lien préparé."""
+    fiche = json.loads(p.get("donnees") or "{}")
+    r = {"id": p["id"], "lien": p["lien"], "statut": p["statut"], "erreur": p.get("erreur") or "",
+         "lance": not p.get("brouillon"), "titre": fiche.get("titre", ""), "prix": fiche.get("prix") or 0,
+         "couleur": fiche.get("couleur", ""), "image": (fiche.get("images") or [""])[0],
+         "variantes": fiche.get("variantes") or [], "couleurs_dispo": fiche.get("couleurs_dispo") or [],
+         "variante_choisie": (variante_de(fiche, demande_du_produit(p)) or {}).get("nom", "") if fiche else ""}
+    if p["statut"] == "lu":
+        deja = comptes_deja_pris(p["lien"])
+        r["deja_sur"] = len(deja)
+    return r
+
+
+def etat_liens(ids: list) -> list:
+    res = []
+    for i in ids[:300]:
+        p = db.q1("SELECT * FROM produits WHERE id = ?", (i,))
+        if p:
+            res.append(etat_lien(p))
+    return res
+
+
+def _brouillon(pid: int) -> dict:
+    p = db.q1("SELECT * FROM produits WHERE id = ? AND brouillon = 1", (pid,))
+    if not p:
+        raise ValueError("Ce lien a déjà été lancé ou supprimé.")
+    return p
+
+
+def changer_couleur_lien(pid: int, lien: str):
+    """Autre couleur (Shein : une page par couleur) : on lit la page de cette couleur (ses photos, son prix, ses tailles)."""
+    p = _brouillon(pid)
+    fiche = json.loads(p["donnees"] or "{}")
+    if lien not in {c["lien"] for c in fiche.get("couleurs_dispo") or []}:
+        raise ValueError("Couleur inconnue.")
+    db.maj("produits", pid, lien=lien_propre(lien), goods_id=goods_id_de(lien_propre(lien)), statut="lecture", erreur="",
+           taille_demandee="", donnees={})
+
+
+def supprimer_lien(pid: int):
+    _brouillon(pid)
+    db.ex("DELETE FROM produits WHERE id = ? AND brouillon = 1", (pid,))
+
+
+def lancer_liens(items: list, comptes: list, nb_comptes: int = 0, type_produit: str = "") -> dict:
+    """« Lancer » : chaque lien préparé devient un produit avec ses annonces, sur la variante choisie."""
+    nb_comptes = max(0, int(nb_comptes or 0))
+    if not items:
+        raise ValueError("Ajoute au moins un lien.")
+    if not nb_comptes:
+        if not comptes:
+            raise ValueError("Coche au moins un compte Vinted.")
+        comptes = comptes_publiables(comptes)
+    elif not [c for c in db.q("SELECT * FROM comptes") if compte_publiable(c)]:
+        raise ValueError("Aucun compte ne peut publier en ce moment (tous bloqués, en pause ou éteints dans Scalency).")
+    a_faire, manque = [], []
+    for it in items:
+        p = _brouillon(int(it.get("id") or 0))
+        variante = str(it.get("variante") or "").strip()
+        fiche = json.loads(p["donnees"] or "{}")
+        if p["statut"] == "lu" and besoin_variante(fiche, variante or demande_du_produit(p)):
+            manque.append(fiche.get("titre") or p["lien"])
+        a_faire.append((p, variante))
+    if manque:
+        raise ValueError("Choisis la variante de : " + " ; ".join(t[:60] for t in manque[:5]) +
+                         (f" (et {len(manque) - 5} autre(s))" if len(manque) > 5 else "") + ".")
+    charge = charge_comptes() if nb_comptes else {}
+    lances, ignores, en_lecture, annonces = [], [], 0, 0
+    for p, variante in a_faire:
+        ses_comptes = choisir_comptes(nb_comptes, p["lien"], charge) if nb_comptes else comptes
+        if not ses_comptes:
+            ignores.append(p["id"])
+            continue
+        en_lecture += p["statut"] != "lu"
+        activer_brouillon(p["id"], ses_comptes, variante, type_produit)
+        lances.append({"id": p["id"], "lien": p["lien"], "comptes": len(ses_comptes)})
+        annonces += len(ses_comptes)
+    if not lances:
+        raise ValueError("Ces produits sont déjà sur tous les comptes qui peuvent publier : rien de nouveau à créer.")
+    return {"produits": lances, "ignores": ignores, "en_lecture": en_lecture, "annonces": annonces}
+
+
+def nettoyer_brouillons():
+    """Liens préparés puis oubliés (jamais lancés) depuis plus de 7 jours : effacés."""
+    db.ex("DELETE FROM produits WHERE brouillon = 1 AND cree < ? AND id NOT IN (SELECT produit_id FROM annonces)",
+          (time.time() - 7 * 86400,))
 
 
 # ---------------------------------------------------------------- 3. Rédaction par Claude
@@ -2337,6 +2460,7 @@ def reprendre_au_demarrage():
     except Exception as e:  # noqa
         log_erreur("nouveaux prompts", e)
     lancer(relancer_photos_en_attente)          # photos API coupées par le redémarrage : elles reprennent
+    lancer(nettoyer_brouillons)
     from . import controle
     lancer(controle.reprendre)                  # contrôles IA coupés par le redémarrage : ils reprennent
     db.ex("UPDATE annonces SET statut = 'echec', erreur = 'Envoi interrompu (site fermé) : relance la publication.' WHERE statut = 'envoi'")
