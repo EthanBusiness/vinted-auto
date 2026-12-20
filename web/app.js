@@ -596,13 +596,19 @@ function pageArticles(h) {
 
 // ------------------------------------------------------------ page : un article (une annonce sur un compte)
 function calculPrix(achat) {
+  // Même règle que vinted_auto/vinted.py (detail_prix) : objectif x3 APRÈS la négociation de Scalency.
   var r = (ETAT.etat && ETAT.etat.prix_regle) || {};
   var n = function (k, d) { var v = parseFloat(String(r[k] == null ? d : r[k]).replace(",", ".")); return isNaN(v) ? d : v; };
   if (!achat) return "";
-  var petit = achat < n("prix_seuil", 5);
-  var c = petit ? n("prix_coef_petit", 3) : n("prix_coef", 2.5), a = petit ? n("prix_ajout_petit", 5) : n("prix_ajout", 5);
-  return euros(achat) + " × " + String(c).replace(".", ",") + " + " + euros(a) + " = " + euros(achat * c + a) + " → " + L("arrondi en ,90", "rounded to ,90") +
-    (petit ? " · " + L("règle « petit prix » (moins de ", "“small price” rule (under ") + euros(n("prix_seuil", 5)) + ")" : "");
+  var coef = n("prix_coef", 3), remise = Math.min(Math.max(n("prix_remise_max", 20), 0), 90), likes = Math.max(n("prix_offre_likes", 5), 0);
+  var plancher = Math.max(n("prix_offre_likes_plancher", 10), 0);
+  var obj = Math.round(achat * coef * 100) / 100;
+  var parRemise = obj / (1 - remise / 100), parLikes = (likes && obj > plancher) ? obj + likes : 0;
+  var besoin = Math.max(parRemise, parLikes, n("prix_min", 6));
+  return L("Objectif après négociation : ", "Target after negotiation: ") + euros(achat) + " × " + String(coef).replace(".", ",") + " = " + euros(obj) +
+    " · " + L("prix affiché au moins ", "listed price at least ") + euros(besoin) +
+    (parLikes > parRemise ? " (" + L("objectif + ", "target + ") + euros(likes) + L(" de l'offre aux likes)", " likes offer)") : " (" + L("objectif ÷ ", "target ÷ ") + String(Math.round((1 - remise / 100) * 100) / 100).replace(".", ",") + L(", remise max ", ", max discount ") + remise + " %)") +
+    " → " + L("arrondi au ,90 au-dessus", "rounded up to ,90");
 }
 function pageArticle(h) {
   $("#page").innerHTML = '<p><a href="#articles">← ' + L("Articles", "Items") + '</a></p><div id="a"><p class="vide">…</p></div>';
@@ -1076,13 +1082,12 @@ function pageReglages() {
     function prixOA(q, estim) { var v = mesures[modOA + "|" + q]; return v != null ? L("prix réel : ", "real price: ") + v.toFixed(3) + " $" : "≈ " + estim + " $"; }
     $("#r").innerHTML =
       '<div class="carte"><h2>💶 ' + L("Prix de vente", "Selling price") + "</h2>" +
-      '<p class="aide">' + L("Prix Vinted = prix d'achat de la variante choisie × coefficient + ajout, puis arrondi en ,90 (39,90 plutôt que 40,90). Les petits prix ont leur propre règle, pour rester rentables même après une négociation.", "Vinted price = purchase price of the chosen variant × coefficient + extra, then rounded to ,90 (39.90 rather than 40.90). Small prices have their own rule, to stay profitable even after a negotiation.") + "</p>" +
-      '<div class="grille3"><div><label>' + L("Prix d'achat de moins de (€)", "Purchase price under (€)") + '</label><input data-r="prix_seuil" value="' + esc(g.prix_seuil) + '"></div>' +
-      "<div><label>" + L("… alors ×", "… then ×") + '</label><input data-r="prix_coef_petit" value="' + esc(g.prix_coef_petit) + '"></div>' +
-      "<div><label>" + L("+ (€)", "+ (€)") + '</label><input data-r="prix_ajout_petit" value="' + esc(g.prix_ajout_petit) + '"></div>' +
-      "<div><label>" + L("Sinon ×", "Otherwise ×") + '</label><input data-r="prix_coef" value="' + esc(g.prix_coef) + '"></div>' +
-      "<div><label>" + L("+ (€)", "+ (€)") + '</label><input data-r="prix_ajout" value="' + esc(g.prix_ajout) + '"></div>' +
-      "<div><label>" + L("Prix minimum (€)", "Minimum price (€)") + '</label><input data-r="prix_min" value="' + esc(g.prix_min) + '"></div></div>' +
+      '<p class="aide">' + L("Tu touches au moins « prix d'achat × objectif » APRÈS la négociation de Scalency. Le prix affiché couvre le pire cas : une offre acceptée avec la remise max, ou l'offre envoyée à ceux qui likent. Puis il est arrondi au ,90 au-dessus. Si tu changes ces réglages dans Scalency, change-les ici aussi : les annonces pas encore envoyées sont recalculées (sauf un prix tapé à la main).", "You get at least “purchase price × target” AFTER Scalency's negotiation. The listed price covers the worst case: an offer accepted at the max discount, or the offer sent to people who like the item. Then it is rounded up to ,90. If you change these settings in Scalency, change them here too: listings not sent yet are recalculated (except a price typed by hand).") + "</p>" +
+      '<div class="grille3"><div><label>' + L("Objectif après négo : prix d'achat ×", "Target after negotiation: purchase price ×") + '</label><input data-r="prix_coef" value="' + esc(g.prix_coef) + '"></div>' +
+      "<div><label>" + L("Remise max acceptée par Scalency (%)", "Max discount accepted by Scalency (%)") + '</label><input data-r="prix_remise_max" value="' + esc(g.prix_remise_max) + '"></div>' +
+      "<div><label>" + L("Prix minimum (€)", "Minimum price (€)") + '</label><input data-r="prix_min" value="' + esc(g.prix_min) + '"></div>' +
+      "<div><label>" + L("Offre aux likes : € de moins", "Likes offer: € off") + '</label><input data-r="prix_offre_likes" value="' + esc(g.prix_offre_likes) + '"></div>' +
+      "<div><label>" + L("… jamais sous (€)", "… never below (€)") + '</label><input data-r="prix_offre_likes_plancher" value="' + esc(g.prix_offre_likes_plancher) + '"></div></div>' +
       '<div class="grille3"><div><label>' + L("État par défaut", "Default condition") + "</label>" + sel("etat_id", Object.keys(ETATS).map(function (k) { return [k, ETATS[k]]; }), "2") + "</div>" +
       "<div><label>" + L("Taille de colis par défaut", "Default parcel size") + "</label>" + sel("colis_id", Object.keys(COLIS).map(function (k) { return [k, COLIS[k]]; }), "1") + "</div>" +
       "<div><label>" + L("Minutes entre 2 publications d'un même compte", "Minutes between 2 posts on the same account") + '</label><input data-r="espacement_min" value="' + esc(g.espacement_min) + '"></div></div>' +

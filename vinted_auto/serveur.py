@@ -439,7 +439,7 @@ def r_etat(h):
         "publier_auto": db.reglage("publier_auto") == "1",
         "photos_auto": atelier.photos_auto_actives(),
         "photos_mode_api": db.reglage("photos_auto") == "1",
-        "prix_regle": {k: db.reglage(k) for k in ("prix_seuil", "prix_coef", "prix_ajout", "prix_coef_petit", "prix_ajout_petit", "prix_min")},
+        "prix_regle": {k: db.reglage(k) for k in CLES_PRIX},
         "moteur": db.reglage("photos_moteur") or "gemini",
     })
 
@@ -510,6 +510,8 @@ def r_annonce_modifier(h, id_):
     for k, conv in (("prix", float), ("status_id", int), ("package_size_id", int)):
         if k in d and d[k] not in (None, ""):
             champs[k] = conv(str(d[k]).replace(",", "."))
+    if "prix" in champs and abs(champs["prix"] - (a["prix"] or 0)) > 0.004:
+        champs["prix_manuel"] = 1
     if "color_ids" in d:
         champs["color_ids"] = [int(x) for x in d["color_ids"]][:2]
     if champs:
@@ -1001,6 +1003,9 @@ def r_compte_copier(h, id_):
 
 # ---- réglages
 
+CLES_PRIX = ("prix_coef", "prix_remise_max", "prix_offre_likes", "prix_offre_likes_plancher", "prix_min")
+
+
 def r_reglages(h):
     cles = {k: {"libelle": lib, "rempli": bool(config.get(k)),
                 "apercu": config.masquer(config.get(k)) if k in config.SECRETES else config.get(k)}
@@ -1016,9 +1021,14 @@ def r_reglages_enregistrer(h):
             modifs[k] = ""
     if modifs:
         config.enregistrer_env(modifs)
+    prix_change = False
     for k, v in (d.get("reglages") or {}).items():
         if k in db.REGLAGES_DEFAUT:
-            db.set_reglage(k, str(v).strip().replace(",", "."))
+            v = str(v).strip().replace(",", ".")
+            prix_change = prix_change or (k in CLES_PRIX and v != db.reglage(k))
+            db.set_reglage(k, v)
+    if prix_change:
+        atelier.recalculer_prix()
     # Premier mot de passe choisi : le site redémarre pour s'ouvrir aux autres appareils.
     if SERVEUR.get("hote") == "127.0.0.1" and (config.get("EMPLOYEE_PASSWORD") or config.get("ADMIN_PASSWORD")):
         h.json({"redemarre": True})
@@ -1278,6 +1288,7 @@ def main():
     if transfert.appliquer_si_en_attente():
         print("  Données importées.")
     db.init()
+    atelier.recalculer_prix_si_migration()
     copier_extension()
     port = int(config.get("PORT", "8000") or 8000)
     # Accès depuis un autre appareil seulement si un mot de passe est choisi (sinon : ce PC uniquement,

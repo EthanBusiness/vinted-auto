@@ -75,11 +75,10 @@ CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """
 
 REGLAGES_DEFAUT = {
-    "prix_coef": "2.5",          # prix Vinted = prix d'achat x coef + ajout (5 € et plus)
-    "prix_ajout": "5",
-    "prix_seuil": "5",           # en dessous de ce prix d'achat : coef et ajout « petit prix »
-    "prix_coef_petit": "3",
-    "prix_ajout_petit": "5",
+    "prix_coef": "3",            # ce qu'Ethan veut toucher APRÈS négociation : prix d'achat x 3
+    "prix_remise_max": "20",     # remise max acceptée par Scalency sur une offre (%)
+    "prix_offre_likes": "5",     # offre envoyée par Scalency à ceux qui likent : x € de moins…
+    "prix_offre_likes_plancher": "10",  # … mais jamais sous ce prix (€)
     "prix_min": "6",
     "etat_id": "2",              # Très bon état
     "colis_id": "1",             # Petit
@@ -115,7 +114,8 @@ COLONNES_AJOUTEES = {
                  "taille_requise": "INTEGER DEFAULT 1",   # 0 = catégorie Vinted sans taille (déco, électronique…)
                  "variation": "INTEGER DEFAULT 0",        # n° de l'annonce parmi les comptes du même produit (photos différentes)
                  "envoyee_le": "REAL DEFAULT 0",          # quand elle est partie dans la file Scalency (courbe du tableau de bord)
-                 "publiee_le": "REAL DEFAULT 0"},         # quand elle est passée en ligne sur Vinted
+                 "publiee_le": "REAL DEFAULT 0",          # quand elle est passée en ligne sur Vinted
+                 "prix_manuel": "INTEGER DEFAULT 0"},     # 1 = prix tapé à la main : la règle de prix ne l'écrase plus
     "produits": {"type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
                  "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)
                  "prix_achat_manuel": "REAL DEFAULT 0"},  # prix d'achat corrigé à la main (0 = celui de la variante)
@@ -139,11 +139,12 @@ def init():
                     cx().execute(f"ALTER TABLE {table} ADD COLUMN {nom} {typ}")
         for k, v in REGLAGES_DEFAUT.items():
             cx().execute("INSERT OR IGNORE INTO reglages(cle, valeur) VALUES (?, ?)", (k, v))
-        # Version 4 : nouvelle règle de prix d'Ethan (x2,5 + 5 €, et x3 + 5 € sous 5 €), appliquée une seule fois
-        if not cx().execute("SELECT 1 FROM reglages WHERE cle = 'migration_v4'").fetchone():
-            for k in ("prix_coef", "prix_ajout", "prix_seuil", "prix_coef_petit", "prix_ajout_petit"):
-                cx().execute("UPDATE reglages SET valeur = ? WHERE cle = ?", (REGLAGES_DEFAUT[k], k))
-            cx().execute("INSERT INTO reglages(cle, valeur) VALUES ('migration_v4', '1')")
+        # Version 4.4 : règle « x3 après négociation » (remplace x2,5 + 5 €), appliquée une seule fois.
+        # Les annonces pas encore envoyées seront recalculées au démarrage (atelier.recalculer_prix).
+        if not cx().execute("SELECT 1 FROM reglages WHERE cle = 'migration_prix_x3'").fetchone():
+            cx().execute("UPDATE reglages SET valeur = ? WHERE cle = 'prix_coef'", (REGLAGES_DEFAUT["prix_coef"],))
+            cx().execute("DELETE FROM reglages WHERE cle IN ('prix_ajout', 'prix_seuil', 'prix_coef_petit', 'prix_ajout_petit')")
+            cx().execute("INSERT INTO reglages(cle, valeur) VALUES ('migration_prix_x3', 'a_recalculer')")
         # Annonces envoyées avant le journal : leur dernière mise à jour sert de date (meilleure estimation possible)
         cx().execute("UPDATE annonces SET envoyee_le = maj WHERE envoyee_le = 0 AND statut IN ('en_file', 'publiee')")
         cx().execute("UPDATE annonces SET publiee_le = maj WHERE publiee_le = 0 AND statut = 'publiee'")
