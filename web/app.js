@@ -211,6 +211,7 @@ function rafraichirEtat() {
       if (!e.cles.ANTHROPIC_API_KEY) manque.push(L("clé Claude", "Claude key"));
       if (!e.cles.SCALENCY_API_KEY) manque.push(L("clé Scalency", "Scalency key"));
       if (!e.cles.SUPABASE_URL || !e.cles.SUPABASE_KEY) manque.push(L("Supabase (photos)", "Supabase (photos)"));
+      if (e.volume_manquant && e.role === "admin") b += '<div class="alerte rouge">' + L("Pas de volume chez Railway : tes données seront effacées à chaque mise à jour. Dans Railway : ton service › Settings › Volumes › ajoute un volume avec « Mount path » = <code>/data</code>.", "No volume on Railway: your data will be wiped at every update. In Railway: your service › Settings › Volumes › add a volume with “Mount path” = <code>/data</code>.") + "</div>";
       if (manque.length && e.role === "admin") b += '<div class="alerte orange">' + L("À faire une seule fois : remplir ", "One-time setup: fill in ") + esc(manque.join(", ")) + L(" dans ", " in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</div>";
       var surCePC = e.local || e.en_ligne;
       if (surCePC && !extensionPresente()) b += '<div class="alerte orange">' + L("L'extension « lecteur Shein et Temu » n'est pas installée dans ce navigateur : ", "The “Shein and Temu reader” extension is not installed in this browser: ") + '<a href="#extension">' + L("l'installer (2 minutes)", "install it (2 minutes)") + "</a>.</div>";

@@ -19,6 +19,29 @@ EN_ATTENTE = DONNEES / "import-en-attente.zip"
 MAX_IMPORT = 4 * 1024 * 1024 * 1024
 
 
+def volume_manquant() -> bool:
+    """Chez Railway, sans volume, les données seraient écrites dans le conteneur : perdues à chaque mise à jour."""
+    if not os.environ.get("RAILWAY_ENVIRONMENT"):
+        return False
+    point = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or ""
+    return not point or Path(point).resolve() != DONNEES.resolve()
+
+
+def nettoyer_restes():
+    """Envois ratés et import pas encore installé : place libérée avant un nouvel import."""
+    for f in (EN_ATTENTE, EN_ATTENTE.with_suffix(".partiel")):
+        if f.exists():
+            f.unlink()
+
+
+def place_libre() -> int:
+    return shutil.disk_usage(DONNEES).free
+
+
+def mo(n: int) -> str:
+    return f"{n / 1024 / 1024:,.0f} Mo".replace(",", " ")
+
+
 def exporter() -> Path:
     """Écrit le ZIP dans un fichier temporaire et renvoie son chemin (à supprimer après envoi)."""
     tmp = Path(tempfile.mkdtemp(prefix="vinted-auto-export-"))

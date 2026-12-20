@@ -189,6 +189,19 @@ def main():
         assert Client(base).json("POST", "/api/connexion", {"mot_de_passe": "mdp-ethan-long"})[0] == 200
         ok("Après 10 mots de passe faux, cette adresse est bloquée 15 minutes (les autres non)")
 
+        # ---- 6. Chez Railway sans volume : on prévient au lieu de remplir le disque du conteneur
+        for p in procs:
+            p.terminate()
+        procs.clear()
+        port2 = port_libre()
+        procs.append(demarrer(tmp / "sans-volume", port2, {"RAILWAY_ENVIRONMENT": "production", "ADMIN_PASSWORD": "mdp-ethan-long"}))
+        c = Client(f"http://127.0.0.1:{port2}")
+        assert c.json("POST", "/api/connexion", {"mot_de_passe": "mdp-ethan-long"})[0] == 200
+        assert c.json("GET", "/api/etat")[1]["volume_manquant"] is True
+        code, r = c.json("POST", f"/api/donnees?debut=0&total={len(export)}", brut=export)
+        assert code == 400 and "volume" in r["erreur"], (code, r)
+        ok("Chez Railway sans volume : bandeau rouge et import refusé avec la marche à suivre")
+
         print("\n  TOUT EST OK")
     finally:
         for p in procs:

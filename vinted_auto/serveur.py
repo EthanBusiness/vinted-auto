@@ -432,6 +432,7 @@ def r_etat(h):
     compteurs = {r["statut"]: r["n"] for r in db.q("SELECT statut, COUNT(*) AS n FROM annonces GROUP BY statut")}
     h.json({
         "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
+        "volume_manquant": transfert.volume_manquant(),
         "cout_jour_eur": round(db.cout_du_jour_usd() * eur, 6), "cout_mois_eur": round(db.cout_du_mois_usd() * eur, 6),
         "compteurs": compteurs,
         "extension_dossier": str(EXTENSION_DOSSIER), "donnees": str(DONNEES),
@@ -1102,7 +1103,17 @@ def r_import(h):
         raise Refus("Fichier trop gros.", 413)
     tmp = transfert.EN_ATTENTE.with_suffix(".partiel")
     if debut == 0:
-        tmp.unlink(missing_ok=True)
+        if transfert.volume_manquant():
+            h.close_connection = True
+            raise Refus("Le site n'a pas de volume monté sur /data chez Railway : ajoute-le (Settings › Volumes, "
+                        "« Mount path » = /data), attends le redémarrage, puis recommence l'import.")
+        transfert.nettoyer_restes()
+        besoin = total * 2 + 50 * 1024 * 1024     # le ZIP, puis son contenu une fois installé
+        libre = transfert.place_libre()
+        if libre < besoin:
+            h.close_connection = True
+            raise Refus(f"Pas assez de place sur le site : il faut environ {transfert.mo(besoin)}, il reste "
+                        f"{transfert.mo(libre)}. Agrandis le volume chez Railway (Settings › Volumes), puis recommence.", 507)
     elif not tmp.exists() or tmp.stat().st_size != debut:
         h.close_connection = True
         raise Refus("Envoi interrompu : recommence l'import.")
