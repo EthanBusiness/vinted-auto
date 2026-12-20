@@ -168,8 +168,20 @@ def comptes_publiables(ids: list) -> list:
     return [i for i in ids if compte_publiable(db.q1("SELECT * FROM comptes WHERE id = ?", (i,)))]
 
 
+_DISTRIBUES = {}   # produit -> heure où une extension l'a pris (2 PC peuvent avoir l'extension ouverte)
+_verrou_distrib = threading.Lock()
+
+
 def produits_a_lire():
-    return db.q("SELECT id, lien FROM produits WHERE statut = 'lecture' ORDER BY id")
+    """Fiches à lire par l'extension. Chaque fiche n'est donnée qu'à une extension à la fois (3 minutes pour la lire)."""
+    maintenant = time.time()
+    res = []
+    with _verrou_distrib:
+        for p in db.q("SELECT id, lien FROM produits WHERE statut = 'lecture' ORDER BY id"):
+            if maintenant - _DISTRIBUES.get(p["id"], 0) > 180:
+                _DISTRIBUES[p["id"]] = maintenant
+                res.append(p)
+    return res
 
 
 # ---------------------------------------------------------------- 2. Fiche reçue de l'extension

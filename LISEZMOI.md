@@ -58,6 +58,21 @@ toutes les ~7 secondes, 3000 par jour au plus) et se met en pause toute seule si
 Page **Réglages** › **Mettre à jour maintenant**. Le site télécharge la dernière version et redémarre tout seul.
 Si le site ne démarre plus : double-clique sur **mise_a_jour.bat**.
 
+## Mettre le site en ligne (pour toi et ton employée)
+
+En ligne, Vinted Auto tourne chez Railway (environ 5 $ par mois) : une seule adresse pour vous deux, les mêmes clés,
+comptes et annonces, et chaque modification envoyée sur GitHub arrive toute seule sur le site en 1 à 2 minutes.
+
+1. Sur railway.com : **New Project** › **Deploy from GitHub repo** › `vinted-auto`.
+2. Dans le service : **Settings** › **Volumes** › ajoute un volume monté sur `/data` (base, photos et clés y restent).
+3. **Variables** : `ADMIN_PASSWORD` = ton mot de passe (long). **Settings** › **Networking** › **Generate Domain**.
+4. Sur le PC actuel : Réglages › **Exporter mes données**. Sur le site en ligne : Réglages › **Importer**.
+5. Arrête Vinted Auto sur le PC (et décoche le démarrage automatique) : un seul site doit publier.
+6. Sur chaque PC : ouvre l'adresse en ligne › page Extension › télécharge et installe l'extension.
+
+L'employée se connecte avec son mot de passe (Réglages › Accès de ton employée) : elle a tout le site sauf les
+Réglages. Les profils Vinted et Scalency Plugin restent sur le mini-PC, ils ne dépendent pas de Vinted Auto.
+
 ## Où sont mes données ?
 
 Dans le dossier **VintedAuto-donnees** de ton dossier personnel (`C:\Users\<toi>\VintedAuto-donnees`) :
@@ -73,3 +88,5 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Serveur : Python (bibliothèque standard + `anthropic`), base SQLite, pages HTML/JS sans framework.
 - Test de bout en bout (Chromium + extension + faux services) : `node tests/e2e.js` (variable `PY` = Python avec `anthropic`).
 - Test du traqueur de niches (faux Vinted) : `python tests/test_niches.py`.
+- Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
+- En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.
