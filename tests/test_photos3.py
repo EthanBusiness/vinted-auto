@@ -171,11 +171,12 @@ def test_fonds_avec_personnalite_differente():
         db.ex("INSERT OR REPLACE INTO comptes(id, login) VALUES (?, ?)", (f"p{i}", f"compte{i}"))
         c = db.q1("SELECT * FROM comptes WHERE id = ?", (f"p{i}",))
         serveur._prompt_fond(c, "objet", "")
-        assert "PERSONNALITÉ DE CE LOGEMENT" in vus[-1] and "PAS D'IA" in vus[-1] and "gris-beige" in vus[-1]
+        assert "LOGEMENT DE CE COMPTE" in vus[-1] and "PAS D'IA" in vus[-1] and "tout beige" in vus[-1]
+        assert "classe moyenne" in vus[-1] and "riche" in vus[-1]
         styles.add(db.q1("SELECT fond_style FROM comptes WHERE id = ?", (f"p{i}",))["fond_style"])
     assert len(styles) == 6, styles                      # 6 comptes, 6 styles différents
     serveur._prompt_fond(db.q1("SELECT * FROM comptes WHERE id = 'p0'"), "scene", "")
-    assert "PAS une top modèle" in vus[-1] and "t-shirt blanc uni et jean clair" not in vus[-1]
+    assert "PAS une top modèle" in vus[-1] and "silhouette moyenne" in vus[-1] and "t-shirt blanc uni et jean clair" not in vus[-1]
     assert "beige, crème" not in atelier.AESTHETIC
 
 
