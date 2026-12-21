@@ -85,7 +85,6 @@ REGLAGES_DEFAUT = {
     "espacement_min": "20",
     "chrome_profil": "",         # dossier du profil Chrome où ouvrir le site (vide = navigateur par défaut)
     "publier_auto": "0",         # publier tout seul dès que les photos sont faites (sinon bouton « Publier »)
-    "photos_auto": "0",          # 1 = photos par l'API (Gemini ou ChatGPT) ; 0 = mode manuel (prompt à copier)
     "gemini_modele": "gemini-3-pro-image",
     "photos_moteur": "gemini",   # « gemini » (Google) ou « openai » (ChatGPT)
     "openai_modele": "gpt-image-2.6-sunburst",

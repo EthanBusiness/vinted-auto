@@ -1740,8 +1740,10 @@ def moteur_photos():
 
 
 def photos_auto_actives() -> bool:
+    """Depuis la 4.11, les photos passent toujours par l'API dès qu'une clé (Gemini ou OpenAI) est réglée.
+    Sans clé, l'annonce attend dans « Photos » (prompt à copier, en secours)."""
     mod, _ = moteur_photos()
-    return bool(mod.cle()) and db.reglage("photos_auto") == "1"
+    return bool(mod.cle())
 
 
 ESSAIS_PHOTOS = {}                  # annonce -> nombre d'échecs des photos API (on réessaie 3 fois en tout)

@@ -96,10 +96,10 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
       await fc.setFiles(png);
       await jusqua(async () => (await page.$(`#c-vt-1 .depot.rempli[data-quoi="${q}"] img`)), "fond " + q);
     }
-    await page.click('#c-vt-2 [data-gen="objet"]');
-    await jusqua(async () => (await page.$('#c-vt-2 [data-cpp="objet"]')), "prompt fond");
+    if (await page.$('[data-gen]')) throw new Error("le bouton « Prompt pour Gemini » des fonds devrait avoir disparu (4.11 : tout par l'API)");
+    if (!(await page.$('#c-vt-2 [data-api="objet"]'))) throw new Error("bouton « Créer par l'API » du fond absent");
     await page.screenshot({ path: path.join(SORTIE, "2-comptes.png"), fullPage: true });
-    ok("Comptes : banni exclu ; fonds vêtement + objet déposés ; prompt Gemini du fond généré");
+    ok("Comptes : banni exclu ; fonds vêtement + objet déposés ; fond créé par l'API (plus de prompt à copier)");
 
     // ---- Nouvelle annonce
     await page.goto(URL_SITE + "#ajouter");

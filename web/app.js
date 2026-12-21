@@ -29,11 +29,31 @@ function etatCompte(st) {
 var TYPES = {
   vetement: { e: "👗", fr: "Vêtement", en: "Clothing", aideFr: "porté par la mannequin du compte", aideEn: "worn by the account's model" },
   objet: { e: "🏠", fr: "Objet", en: "Item", aideFr: "posé dans le décor du compte", aideEn: "placed in the account's setting" },
-  bijou: { e: "💍", fr: "Bijou", en: "Jewellery", aideFr: "porté par la mannequin bijoux", aideEn: "worn by the jewellery model" }
+  bijou: { e: "💍", fr: "Bijou", en: "Jewellery", aideFr: "porté au poignet, au cou ou à l'oreille", aideEn: "worn on the wrist, neck or ear" }
 };
+// Icônes au trait (style « Lucide »), dessinées en SVG : plus sobres et plus pros que des émojis
+var ICONES = {
+  accueil: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  ajouter: '<path d="M12 5v14M5 12h14"/>',
+  verification: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  articles: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
+  photos: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  bestsellers: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  comptes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.5 3.5 5.2"/>',
+  journee: '<rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M9 15l2 2 4-4"/>',
+  reglages: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  soleil: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  lune: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  langue: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
+  vetement: '<path d="M8 3l-5 3 2 5 3-1v11h8V10l3 1 2-5-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/>',
+  objet: '<path d="M3 11l9-7 9 7"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
+  bijou: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/>',
+  auto: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'
+};
+function ico(nom, cls) { return '<svg class="ico' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONES[nom] || "") + "</svg>"; }
 function nomType(t) { var x = TYPES[t] || TYPES.objet; return L(x.fr, x.en); }
-function badgeType(t) { var x = TYPES[t] || TYPES.objet; return '<span class="badge sans t-' + esc(t) + '">' + x.e + " " + esc(nomType(t)) + "</span>"; }
-function tagVinted() { return '<span class="vinted-tag" title="' + esc(L("Ce texte est publié tel quel sur Vinted (en français)", "This text is published as-is on Vinted (in French)")) + '">🇫🇷 ' + L("tel que sur Vinted", "as on Vinted") + "</span>"; }
+function badgeType(t) { return '<span class="badge sans t-' + esc(t) + '">' + esc(nomType(t)) + "</span>"; }
+function tagVinted() { return '<span class="vinted-tag" title="' + esc(L("Ce texte est publié tel quel sur Vinted (en français)", "This text is published as-is on Vinted (in French)")) + '">' + L("tel que sur Vinted", "as on Vinted") + "</span>"; }
 function changerLangue() { LANGUE = LANGUE === "en" ? "fr" : "en"; try { localStorage.setItem("va_langue", LANGUE); } catch (e) { /* rien */ } majBoutons(); rafraichirEtat().then(naviguer); }
 function changerTheme() {
   var t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
@@ -43,8 +63,11 @@ function changerTheme() {
 }
 function majBoutons() {
   document.documentElement.lang = LANGUE;
-  $("#langue").textContent = LANGUE === "en" ? "🇫🇷 Français" : "🇬🇧 English";
-  $("#theme").textContent = document.documentElement.getAttribute("data-theme") === "dark" ? L("☀️ Clair", "☀️ Light") : L("🌙 Sombre", "🌙 Dark");
+  var sombre = document.documentElement.getAttribute("data-theme") === "dark";
+  $("#langue").innerHTML = ico("langue") + "<span>" + (LANGUE === "en" ? "Français" : "English") + "</span>";
+  $("#langue").title = LANGUE === "en" ? "Passer le site en français" : "Switch the site to English";
+  $("#theme").innerHTML = ico(sombre ? "soleil" : "lune") + "<span>" + (sombre ? L("Clair", "Light") : L("Sombre", "Dark")) + "</span>";
+  $("#theme").title = sombre ? L("Mode clair", "Light mode") : L("Mode sombre", "Dark mode");
 }
 
 // ------------------------------------------------------------ outils
@@ -135,20 +158,25 @@ function formatOk(f) {
 }
 
 // ------------------------------------------------------------ navigation
+// [page, icône, libellé, compteur, groupe]
 function routes() {
-  if (ETAT.role === "employee") return [["photos", "📸", L("Photos à faire", "Photos to do")]];
   var c = (ETAT.etat && ETAT.etat.compteurs) || {};
-  var journee = ETAT.role === "admin" ? ["journee", "👥", L("Équipe", "Team")] : ["journee", "☀️", L("Ma journée", "My day")];
-  var verif = ["verification", "🔎", L("Vérification", "Checking"), c.a_verifier || 0];
-  return (ETAT.role === "equipe" ? [journee] : []).concat([
-    ["accueil", "📊", L("Tableau de bord", "Dashboard")],
-    ["ajouter", "➕", L("Nouvelle annonce", "New listing")],
-    verif,
-    ["articles", "🗂️", L("Articles", "Items"), (c.variante || 0) + (c.prete || 0)],
-    ["photos", "📸", L("Photos", "Photos"), c.a_photographier || 0],
-    ["bestsellers", "🏆", L("Best-sellers", "Best-sellers")],
-    ["comptes", "👤", L("Comptes", "Accounts")]
-  ]).concat(ETAT.role === "admin" ? [journee, ["reglages", "⚙️", L("Réglages", "Settings")]] : []);
+  if (ETAT.role === "employee") return [["photos", "photos", L("Photos à faire", "Photos to do"), c.a_photographier || 0, ""]];
+  var admin = ETAT.role === "admin";
+  var r = [];
+  if (!admin) r.push(["journee", "journee", L("Ma journée", "My day"), 0, ""]);
+  r.push(["accueil", "accueil", L("Tableau de bord", "Dashboard"), 0, ""]);
+  r.push(["bestsellers", "bestsellers", L("Best-sellers", "Best-sellers"), 0, ""]);
+  var g = L("Annonces", "Listings");
+  r.push(["ajouter", "ajouter", L("Nouvelle annonce", "New listing"), 0, g]);
+  r.push(["verification", "verification", L("Vérification", "Checking"), c.a_verifier || 0, g]);
+  r.push(["articles", "articles", L("Articles", "Items"), (c.variante || 0) + (c.prete || 0), g]);
+  // « Photos » ne sert plus qu'en secours (les photos passent par l'API) : l'onglet n'apparaît que s'il y en a à faire
+  if (c.a_photographier) r.push(["photos", "photos", L("Photos à faire", "Photos to do"), c.a_photographier, g]);
+  var g2 = L("Configuration", "Setup");
+  r.push(["comptes", "comptes", L("Comptes Vinted", "Vinted accounts"), 0, g2]);
+  if (admin) { r.push(["journee", "journee", L("Équipe", "Team"), 0, g2]); r.push(["reglages", "reglages", L("Réglages", "Settings"), 0, g2]); }
+  return r;
 }
 function lireHash() {
   var h = location.hash.replace(/^#/, "") || ({ employee: "photos", equipe: "journee" }[ETAT.role] || "accueil");
@@ -158,9 +186,12 @@ function lireHash() {
   return { page: segs[0], id: segs[1], q: q };
 }
 function rendreMenu(page) {
+  var groupe = null;
   $("#menu").innerHTML = routes().map(function (r) {
-    return '<a href="#' + r[0] + '" class="' + (page === r[0] ? "actif" : "") + '"><span class="ic">' + r[1] + "</span>" + esc(r[2]) + (r[3] ? '<span class="nb">' + r[3] + "</span>" : "") + "</a>";
+    var titre = r[4] !== groupe ? (groupe = r[4], r[4] ? '<div class="menu-groupe">' + esc(r[4]) + "</div>" : "") : "";
+    return titre + '<a href="#' + r[0] + '" class="' + (page === r[0] ? "actif" : "") + '">' + ico(r[1]) + "<span>" + esc(r[2]) + "</span>" + (r[3] ? '<span class="nb">' + r[3] + "</span>" : "") + "</a>";
   }).join("");
+  $("#role").textContent = { admin: L("Administrateur", "Admin"), equipe: L("Équipe", "Team"), employee: L("Équipe", "Team") }[ETAT.role] || "";
   var r = routes().filter(function (x) { return x[0] === page; })[0];
   $("#titrePage").textContent = r ? r[2] : "";
 }
@@ -177,29 +208,11 @@ function naviguer() {
   window.scrollTo(0, 0);
 }
 
-// Les 2 interrupteurs du haut : photos par l'API / à la main ; publication automatique / bouton « Publier »
+// Haut de page : le titre et le raccourci « Nouvelle annonce ». Plus d'interrupteurs : les photos passent toujours
+// par l'API, et la publication automatique se règle dans Réglages.
 function rendreModes() {
-  var e = ETAT.etat;
-  if (!e || !pleinAcces()) { $("#modes").innerHTML = ""; return; }
-  var moteur = e.moteur === "openai" ? "ChatGPT" : "Gemini";
-  $("#modes").innerHTML = '<span class="ligne">' +
-    '<span class="inter ' + (e.photos_mode_api ? "on" : "") + '" id="modePhotos" title="' + esc(L("Photos créées par l'API (" + moteur + ") ou à la main (prompt à copier)", "Photos made by the API (" + moteur + ") or by hand (prompt to copy)")) + '"><span class="pastille"></span>' +
-    L("Photos", "Photos") + " : <b>" + (e.photos_mode_api ? "API " + moteur : L("manuel", "manual")) + "</b></span>" +
-    '<span class="inter ' + (e.publier_auto ? "on" : "") + '" id="modePub" title="' + esc(L("Publier tout seul dès que les photos sont faites, ou attendre ton clic sur « Publier »", "Publish automatically as soon as the photos are done, or wait for your click on “Publish”")) + '"><span class="pastille"></span>' +
-    L("Publication", "Publishing") + " : <b>" + (e.publier_auto ? L("auto", "auto") : L("manuelle", "manual")) + "</b></span></span>";
-  $("#modePhotos").onclick = function () {
-    var api_ = !e.photos_mode_api;
-    if (api_ && !(e.cles.GEMINI_API_KEY || e.cles.OPENAI_API_KEY)) { toast(L("Ajoute d'abord une clé Gemini ou OpenAI dans Réglages.", "First add a Gemini or OpenAI key in Settings."), 6000); return; }
-    changerMode({ photos_api: api_ }, api_ ? L("Photos : l'API les crée toute seule ✔", "Photos: the API makes them ✔") : L("Photos : mode manuel (prompt à copier) ✔", "Photos: manual mode (copy the prompt) ✔"));
-  };
-  $("#modePub").onclick = function () {
-    var auto = !e.publier_auto;
-    if (auto && !confirm(L("Publication automatique : chaque annonce partira sur Vinted dès que ses 2 photos sont faites, sans ton clic. Activer ?", "Automatic publishing: every listing will go to Vinted as soon as its 2 photos are done, without your click. Turn on?"))) return;
-    changerMode({ publier_auto: auto }, auto ? L("Publication automatique activée ✔", "Automatic publishing on ✔") : L("Publication manuelle : bouton « Publier » ✔", "Manual publishing: “Publish” button ✔"));
-  };
-}
-function changerMode(corps, msg) {
-  api("POST", "/api/mode", corps).then(function (e) { ETAT.etat = e; rendreModes(); toast(msg); }).catch(function (er) { toast(er.message, 6000); });
+  var h = lireHash().page;
+  $("#modes").innerHTML = pleinAcces() && h !== "ajouter" ? '<a class="bouton principal petit" href="#ajouter">' + ico("ajouter") + L("Nouvelle annonce", "New listing") + "</a>" : "";
 }
 
 function rafraichirEtat() {
@@ -341,12 +354,12 @@ function pageAccueil(h) {
   var jour = (h && h.q && h.q.jour) || dateIso(new Date());
   var nbJours = +(localStorage.getItem("va_tb_jours") || 14);
   var filtre = "tout";
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Bonjour 👋", "Hello 👋") + '</h1><p class="sous-titre" id="tbSous"></p></div>' +
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Bonjour", "Hello") + '</h1><p class="sous-titre" id="tbSous"></p></div>' +
     '<div class="ligne tb-jour"><button class="fantome" id="jPrec" title="' + esc(L("Jour d'avant", "Previous day")) + '">◀</button>' +
     '<input type="date" id="jChoix" value="' + jour + '" max="' + dateIso(new Date()) + '">' +
     '<button class="fantome" id="jSuiv" title="' + esc(L("Jour d'après", "Next day")) + '">▶</button>' +
     '<button id="jAuj">' + L("Aujourd'hui", "Today") + "</button></div>" +
-    '<a class="bouton principal" href="#ajouter">➕ ' + L("Nouvelle annonce", "New listing") + '</a></div><div id="tb"><p class="vide">…</p></div>';
+    '</div><div id="tb"><p class="vide">…</p></div>';
   function aller(j) { if (j > dateIso(new Date())) return; location.hash = "#accueil?jour=" + j; }
   $("#jChoix").onchange = function () { if (this.value) aller(this.value); };
   $("#jPrec").onclick = function () { var d = dateDe(jour); d.setDate(d.getDate() - 1); aller(dateIso(d)); };
@@ -427,7 +440,7 @@ function pageAccueil(h) {
       }).join("") + "</div></div>" + blocJournal + "</div>" +
       "</div><div>" +
       '<div class="carte"><h2>' + L("Qui a travaillé", "Who worked") + "</h2>" + (equipe ? '<div class="activite">' + equipe + "</div>" : '<p class="vide">' + L("Aucune action sur le site ce jour-là.", "No action on the site that day.") + "</p>") + "</div>" +
-      '<div class="carte"><h2>' + L("À faire maintenant", "To do now") + "</h2>" + (afaire ? '<div class="afaire">' + afaire + "</div>" : '<p class="vide">🎉 ' + L("Rien à faire : tout est à jour.", "Nothing to do: all caught up.") + "</p>") + "</div>" +
+      '<div class="carte"><h2>' + L("À faire maintenant", "To do now") + "</h2>" + (afaire ? '<div class="afaire">' + afaire + "</div>" : '<p class="vide">' + L("Rien à faire : tout est à jour.", "Nothing to do: all caught up.") + "</p>") + "</div>" +
       '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Comptes", "Accounts") + '</h2><a class="bouton petit" href="#comptes">' + L("Gérer", "Manage") + "</a></div>" +
       '<div class="activite" style="margin-top:8px">' + (t.comptes || []).map(function (c) {
         return '<div class="ev" style="grid-template-columns:1fr auto auto"><div><div class="t">' + esc(c.login) + '</div><div class="m">' + (c.publiees || 0) + L(" en ligne · ", " live · ") + (c.en_file || 0) + L(" en file · ", " queued · ") + (c.a_faire || 0) + L(" à faire", " to do") + "</div></div><span></span>" + badgeCompte(c.statut || "ok") + "</div>";
@@ -440,7 +453,7 @@ function pageAccueil(h) {
       g.onclick = function () { aller(g.dataset.jour); };
       g.onmousemove = function (ev) {
         var p = g.dataset.info.split("|"), r = boite.getBoundingClientRect();
-        bulle.innerHTML = "<b>" + esc(p[0]) + "</b><br>📤 " + p[1] + L(" envoyées", " sent") + "<br>✅ " + p[2] + L(" en ligne", " live") + "<br>🆕 " + p[3] + L(" produits ajoutés", " products added") + "<br>📸 " + p[4] + L(" photos", " photos");
+        bulle.innerHTML = "<b>" + esc(p[0]) + "</b><br>" + p[1] + L(" envoyées", " sent") + "<br>" + p[2] + L(" en ligne", " live") + "<br>" + p[3] + L(" produits ajoutés", " products added") + "<br>" + p[4] + L(" photos", " photos");
         bulle.style.display = "block";
         var x = ev.clientX - r.left + 14; if (x + 190 > r.width) x = ev.clientX - r.left - 190;
         bulle.style.left = x + "px"; bulle.style.top = Math.max(0, ev.clientY - r.top - 40) + "px";
@@ -454,8 +467,8 @@ function pageAccueil(h) {
 
 // ------------------------------------------------------------ page : nouvelle annonce
 function choixTypes(actif, avecAuto) {
-  var liste = (avecAuto ? [["", "✨", L("Auto", "Auto"), L("je le détecte", "I detect it")]] : []).concat(Object.keys(TYPES).map(function (k) {
-    return [k, TYPES[k].e, nomType(k), L(TYPES[k].aideFr, TYPES[k].aideEn)];
+  var liste = (avecAuto ? [["", ico("auto"), L("Auto", "Auto"), L("je le détecte", "I detect it")]] : []).concat(Object.keys(TYPES).map(function (k) {
+    return [k, ico(k), nomType(k), L(TYPES[k].aideFr, TYPES[k].aideEn)];
   }));
   return '<div class="types">' + liste.map(function (t) {
     return '<button type="button" data-type="' + t[0] + '" class="' + (t[0] === actif ? "actif" : "") + '"><span class="e">' + t[1] + "</span>" + esc(t[2]) + "<small>" + esc(t[3]) + "</small></button>";
@@ -468,15 +481,14 @@ function voyantPreparation(p) {
   var enAttente = p.a_lire > 0;
   if (p.lecteur_actif) lignes.push('<span class="ok">● ' + L("Lecteur Shein / Temu actif", "Shein / Temu reader active") + "</span>" + (enAttente ? " · " + p.a_lire + L(" lien(s) à lire", " link(s) to read") : ""));
   else lignes.push('<span class="erreur">● ' + L("Aucun Chrome ne lit les liens en ce moment", "No Chrome is reading links right now") + "</span>" + (enAttente ? " · " + p.a_lire + L(" lien(s) attendent", " link(s) waiting") : ""));
-  if (p.redaction) lignes.push("✍️ " + p.redaction + L(" en rédaction", " being written"));
-  if (p.photos) lignes.push("🤖 " + p.photos + L(" en photos API", " getting API photos"));
-  if (p.variante) lignes.push('<a href="#articles?statut=variante">🎯 ' + p.variante + L(" variante(s) à choisir", " variant(s) to choose") + "</a>");
-  if (p.photos_a_faire && !p.photos_auto) lignes.push('<a href="#photos">📸 ' + p.photos_a_faire + L(" à photographier à la main", " to photograph by hand") + "</a>");
+  if (p.redaction) lignes.push("" + p.redaction + L(" en rédaction", " being written"));
+  if (p.photos) lignes.push("" + p.photos + L(" en photos API", " getting API photos"));
+  if (p.variante) lignes.push('<a href="#articles?statut=variante">' + p.variante + L(" variante(s) à choisir", " variant(s) to choose") + "</a>");
+  if (p.photos_a_faire && !p.photos_auto) lignes.push('<a href="#photos">' + p.photos_a_faire + L(" à photographier à la main", " to photograph by hand") + "</a>");
   var h = '<div class="alerte ' + (p.lecteur_actif || !enAttente ? "bleu" : "orange") + '">' + lignes.join(" &nbsp;·&nbsp; ");
   if (!p.lecteur_actif && enAttente) h += '<br><span class="aide">' + L("Shein bloque la lecture depuis le serveur : ce sont les Chrome avec l'extension Vinted Auto qui lisent les fiches. Laisse Chrome ouvert sur MONEYMAKER (ou sur un PC allumé) : la lecture reprend toute seule, même site fermé.", "Shein blocks reading from the server: Chrome browsers with the Vinted Auto extension read the pages. Keep Chrome open on MONEYMAKER (or any PC that's on): reading resumes by itself, even with the site closed.") + "</span>";
-  if (p.bloques_shein) h += '<br><span class="erreur">🧩 ' + p.bloques_shein + L(" lien(s) bloqué(s) par la vérification Shein : résous le puzzle dans l'onglet Shein ouvert sur le PC qui lit, ou ", " link(s) blocked by Shein's check: solve the puzzle in the Shein tab open on the reading PC, or ") + '<a href="#articles?statut=echec">' + L("relis-les", "read them again") + "</a>.</span>";
-  if (p.erreurs_lecture) h += '<br><span class="aide">⚠️ ' + p.erreurs_lecture + L(" lien(s) illisible(s) : ", " unreadable link(s): ") + '<a href="#articles?statut=echec">' + L("voir", "see") + "</a>.</span>";
-  if (!p.photos_auto && ETAT.role === "admin") h += '<br><span class="aide">' + L("Photos API coupées : coche « Photos automatiques » dans ", "API photos are off: tick “Automatic photos” in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>" + L(" pour que tout se fasse sans toi.", " so everything happens without you.") + "</span>";
+  if (p.bloques_shein) h += '<br><span class="erreur">' + p.bloques_shein + L(" lien(s) bloqué(s) par la vérification Shein : résous le puzzle dans l'onglet Shein ouvert sur le PC qui lit, ou ", " link(s) blocked by Shein's check: solve the puzzle in the Shein tab open on the reading PC, or ") + '<a href="#articles?statut=echec">' + L("relis-les", "read them again") + "</a>.</span>";
+  if (p.erreurs_lecture) h += '<br><span class="aide">' + p.erreurs_lecture + L(" lien(s) illisible(s) : ", " unreadable link(s): ") + '<a href="#articles?statut=echec">' + L("voir", "see") + "</a>.</span>";
   return h + "</div>";
 }
 
@@ -507,12 +519,12 @@ function pageAjouter(h) {
     '<p class="aide">' + L("Chaque produit part sur ce nombre de comptes, en priorité ceux qui ont le moins d'annonces en ce moment, et jamais sur un compte qui a déjà ce produit. Les comptes bloqués, en pause ou éteints sont laissés de côté.", "Each product goes on this many accounts, starting with those with the fewest listings right now, and never on an account that already has it. Banned, paused or switched-off accounts are skipped.") + "</p></div>" +
     '<div id="modeCocher"><div id="comptes">…</div><p class="aide">' + L("Plusieurs comptes = le même produit, mais une annonce différente sur chacun (photos, titre et description).", "Several accounts = the same product, but a different listing on each one (photos, title and description).") + "</p></div>" +
     "</div>" +
-    '<div class="ligne"><button class="principal gros" id="go">🚀 ' + L("Lancer", "Start") + ' <span id="goNb"></span></button>' +
+    '<div class="ligne"><button class="principal gros" id="go">' + L("Lancer", "Start") + ' <span id="goNb"></span></button>' +
     (ext && extensionAncienne() ? '<span class="erreur">' + L("Extension à mettre à jour : chrome://extensions › ↻ sur « Vinted Auto ».", "Extension needs updating: chrome://extensions › ↻ on “Vinted Auto”.") + "</span>" :
       ext ? '<span class="aide ok">✔ ' + L("Extension Shein / Temu prête dans ce Chrome", "Shein / Temu extension ready in this Chrome") + "</span>" : '<span class="aide">' + L("Pas d'extension dans ce navigateur : la lecture se fera sur un autre PC qui l'a (MONEYMAKER). ", "No extension in this browser: reading will happen on another PC that has it (MONEYMAKER). ") + '<a href="#extension">' + L("L'installer ici", "Install it here") + "</a></span>") +
     '</div><p id="res"></p>' +
-    '<div class="carte plate" style="margin-top:18px"><h2>💡 ' + L("Autre façon, depuis Shein ou Temu", "Another way, from Shein or Temu") + '</h2><p class="aide">' +
-    L("Sur une fiche Shein ou Temu, choisis la taille / couleur puis clique sur l'icône de l'extension Vinted Auto (en haut à droite de Chrome) : la fiche arrive ici avec la variante déjà choisie.", "On a Shein or Temu page, choose the size / colour then click the Vinted Auto extension icon (top right of Chrome): the page arrives here with the variant already chosen.") + "</p></div>";
+    '<p class="aide astuce">' + L("Astuce : ", "Tip: ") +
+    L("Sur une fiche Shein ou Temu, choisis la taille / couleur puis clique sur l'icône de l'extension Vinted Auto (en haut à droite de Chrome) : la fiche arrive ici avec la variante déjà choisie.", "On a Shein or Temu page, choose the size / colour then click the Vinted Auto extension icon (top right of Chrome): the page arrives here with the variant already chosen.") + "</p>";
 
   // Liens préparés : [{id, lien, variante}] gardés dans ce navigateur (la liste revient si on ferme la page)
   try { liens = JSON.parse(localStorage.getItem("ajout_liens") || "[]").filter(function (l) { return l && l.id; }); } catch (e) { liens = []; }
@@ -531,9 +543,9 @@ function pageAjouter(h) {
           '<span class="etire"><b>' + esc(e.titre) + '</b><br><span class="aide">' + (e.couleur ? esc(e.couleur) + " · " : "") + euros(e.prix) +
           (e.deja_sur ? ' · <span style="color:var(--orange)">' + L("déjà sur ", "already on ") + e.deja_sur + L(" compte(s)", " account(s)") + "</span>" : "") + "</span></span>";
       } else if (e.statut === "erreur") {
-        h += '<span class="etire"><span class="erreur">⚠️ ' + esc(e.erreur || L("Lecture impossible", "Could not read")) + '</span><br><span class="aide">' + esc(court(l.lien)) + '</span></span><button class="petit" data-relire="' + l.id + '">🔄 ' + L("Relire", "Read again") + "</button>";
+        h += '<span class="etire"><span class="erreur">' + esc(e.erreur || L("Lecture impossible", "Could not read")) + '</span><br><span class="aide">' + esc(court(l.lien)) + '</span></span><button class="petit" data-relire="' + l.id + '">' + L("Relire", "Read again") + "</button>";
       } else {
-        h += '<span class="etire">⏳ ' + L("Lecture de la fiche…", "Reading the page…") + '<br><span class="aide">' + esc(court(l.lien)) + "</span></span>";
+        h += '<span class="etire">' + L("Lecture de la fiche…", "Reading the page…") + '<br><span class="aide">' + esc(court(l.lien)) + "</span></span>";
       }
       h += '<button class="petit" data-retirer="' + l.id + '" title="' + L("Retirer", "Remove") + '">✕</button></div>';
       if (e.statut === "lu") {
@@ -545,7 +557,7 @@ function pageAjouter(h) {
           }).join("") + "</div>";
         }
         if ((e.variantes || []).length > 1) {
-          h += '<p class="aide" style="margin:8px 0 4px">' + (l.variante ? "🎯 " + L("Variante choisie : ", "Chosen variant: ") + "<b>" + esc(l.variante) + "</b>" : '<b style="color:var(--orange)">🎯 ' + L("Clique sur la variante que tu veux vendre :", "Click the variant you want to sell:") + "</b>") + "</p>" +
+          h += '<p class="aide" style="margin:8px 0 4px">' + (l.variante ? "" + L("Variante choisie : ", "Chosen variant: ") + "<b>" + esc(l.variante) + "</b>" : '<b style="color:var(--orange)">' + L("Clique sur la variante que tu veux vendre :", "Click the variant you want to sell:") + "</b>") + "</p>" +
             grilleVariantes(e.variantes, l.variante).replace(/data-variante=/g, 'data-pid="' + l.id + '" data-variante=');
         }
       }
@@ -680,7 +692,7 @@ function pageBrouillon(id) {
         ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") +
         "<h3>" + L("Type d'annonce", "Listing type") + "</h3>" + choixTypes(type, true) +
         "<h3>" + L("Comptes", "Accounts") + "</h3>" + casesComptes(res[1], type) +
-        '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">✨ ' + L("Créer les annonces", "Create the listings") + '</button></div><p id="res"></p>';
+        '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">' + L("Créer les annonces", "Create the listings") + '</button></div><p id="res"></p>';
       brancherCases();
       $$("[data-variante]").forEach(function (b) { b.onclick = function () { variante = b.dataset.variante; rendre(); }; });
       $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; rendre(); }; });
@@ -711,11 +723,11 @@ function pageArticles(h) {
   var groupes = [["", L("Tout", "All")], ["variante", etape("variante")], ["lecture,generation", L("En préparation", "In progress")], ["a_photographier", etape("a_photographier")], ["prete", etape("prete")], ["en_file,envoi", etape("en_file")], ["publiee", etape("publiee")], ["echec", etape("echec")]];
   var cpt = (ETAT.etat && ETAT.etat.compteurs) || {};
   function n(g) { return g ? g.split(",").reduce(function (s, k) { return s + (cpt[k] || 0); }, 0) : ""; }
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Un produit = une annonce par compte.", "One product = one listing per account.") + '</p></div><a class="bouton principal" href="#ajouter">➕ ' + L("Nouvelle annonce", "New listing") + "</a></div>" +
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Un produit = une annonce par compte.", "One product = one listing per account.") + "</p></div></div>" +
     '<div class="filtres">' + groupes.map(function (g) { var x = n(g[0]); return '<button class="puce ' + (FILTRES.statut === g[0] ? "actif" : "") + '" data-s="' + g[0] + '">' + esc(g[1]) + (x ? ' <span class="n">' + x + "</span>" : "") + "</button>"; }).join("") +
     '<select id="fc" style="width:auto"><option value="">' + L("Tous les comptes", "All accounts") + "</option></select></div>" +
-    '<div class="barre-actions ligne"><button class="petit" id="toutCocher">' + L("Tout cocher", "Select all") + '</button><button class="petit" id="pub">🚀 ' + L("Publier la sélection", "Publish selection") + "</button>" +
-    '<button class="petit danger" id="supprSel">🗑️ ' + L("Supprimer la sélection", "Delete selection") + '</button><span class="aide etire" id="sel"></span></div>' +
+    '<div class="barre-actions ligne"><button class="petit" id="toutCocher">' + L("Tout cocher", "Select all") + '</button><button class="petit" id="pub">' + L("Publier la sélection", "Publish selection") + "</button>" +
+    '<button class="petit danger" id="supprSel">' + L("Supprimer la sélection", "Delete selection") + '</button><span class="aide etire" id="sel"></span></div>' +
     '<div class="liste" id="liste"><p class="vide">…</p></div>';
   $$(".puce").forEach(function (b) { b.onclick = function () { FILTRES.statut = b.dataset.s; location.hash = "#articles"; pageArticles({ q: {} }); }; });
   chargerComptes().then(function () {
@@ -742,7 +754,7 @@ function pageArticles(h) {
         return '<div class="produit"><input type="checkbox" class="coche" data-p="' + p.id + '"' + (coches[p.id] ? " checked" : "") + ">" +
           (a.image ? '<img src="' + esc(a.image) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="vignette"></div>') +
           '<div style="min-width:0"><div class="t">' + esc(a.titre) + '</div><div class="m">' + badgeType(a.type) + (a.variante ? " · " + esc(a.variante) : "") + (a.prix ? " · " + euros(a.prix) : "") + "</div>" +
-          (attente ? '<div class="alerte orange" style="margin:6px 0 0;padding:6px 10px">🎯 ' + L("Choisis la variante achetée", "Choose the variant you bought") + ' <a href="#article/' + a.id + '">' + L("→ choisir", "→ choose") + "</a></div>" : "") +
+          (attente ? '<div class="alerte orange" style="margin:6px 0 0;padding:6px 10px">' + L("Choisis la variante achetée", "Choose the variant you bought") + ' <a href="#article/' + a.id + '">' + L("→ choisir", "→ choose") + "</a></div>" : "") +
           (err && !attente ? '<div class="erreur">' + esc(err.erreur) + "</div>" : "") +
           '<div class="annonces-mini">' + p.annonces.map(function (x) { return '<a href="#article/' + x.id + '" title="' + esc(x.compte) + '">' + esc(x.compte) + " " + badge(x.statut) + "</a>"; }).join("") + "</div></div>" +
           '<div class="ligne"><a class="bouton petit" href="#article/' + a.id + '">' + L("Ouvrir", "Open") + '</a><button class="petit danger" data-suppr="' + p.id + '" title="' + esc(L("Supprimer ce produit", "Delete this product")) + '">🗑️</button></div></div>';
@@ -811,20 +823,20 @@ function pageArticle(h) {
     var html = '<div class="entete"><div class="etire" style="min-width:0"><h1 style="font-size:22px">' + esc(a.titre) + "</h1>" +
       '<p class="sous-titre">' + badge(a.statut) + " " + badgeType(a.type) + " · " + L("Compte", "Account") + " <b>" + esc(a.compte) + "</b>" + (a.compte_statut && !a.compte_publiable ? " " + badgeCompte(a.compte_statut) : "") +
       (a.lien ? ' · <a href="' + esc(a.lien) + '" target="_blank" rel="noopener">' + L("Fiche produit ↗", "Product page ↗") + "</a>" : "") + (a.cout_eur ? " · " + L("coût IA ", "AI cost ") + eurosPrecis(a.cout_eur) : "") + "</p></div>" +
-      '<button class="danger petit" id="supprProduit">🗑️ ' + L("Supprimer le produit", "Delete the product") + "</button></div>" +
+      '<button class="danger petit" id="supprProduit">' + L("Supprimer le produit", "Delete the product") + "</button></div>" +
       (autres.length ? '<div class="annonces-mini" style="margin:-6px 0 16px"><span class="aide">' + L("Même produit sur :", "Same product on:") + "</span>" + autres.map(function (x) { return '<a href="#article/' + x.id + '">' + esc(x.compte) + " " + badge(x.statut) + "</a>"; }).join("") + "</div>" : "");
     if (a.statut === "bloquee") {
       var dispo = (ETAT.comptes || []).filter(function (c) { return c.publiable && c.id !== a.compte_id && !autres.some(function (x) { return x.compte === c.login; }); });
-      html += '<div class="alerte rouge">⛔ ' + esc(a.erreur) + (dispo.length ? '<div class="ligne" style="margin-top:8px"><select id="nvCompte" style="width:auto">' + dispo.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.login) + "</option>"; }).join("") + '</select><button class="principal petit" id="deplacer">' + L("Déplacer vers ce compte", "Move to this account") + "</button></div>" : "") + "</div>";
+      html += '<div class="alerte rouge">' + esc(a.erreur) + (dispo.length ? '<div class="ligne" style="margin-top:8px"><select id="nvCompte" style="width:auto">' + dispo.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.login) + "</option>"; }).join("") + '</select><button class="principal petit" id="deplacer">' + L("Déplacer vers ce compte", "Move to this account") + "</button></div>" : "") + "</div>";
     } else if (a.erreur && a.statut !== "variante") {
-      html += '<div class="alerte rouge">' + esc(a.erreur) + (a.statut === "echec" && a.lecture_erreur ? ' <button class="petit" id="relire">🔄 ' + L("Relire la fiche", "Read the page again") + "</button>" : "") + "</div>";
+      html += '<div class="alerte rouge">' + esc(a.erreur) + (a.statut === "echec" && a.lecture_erreur ? ' <button class="petit" id="relire">' + L("Relire la fiche", "Read the page again") + "</button>" : "") + "</div>";
     }
     if (a.job_info && ["en_file", "publiee", "annulee"].indexOf(a.statut) >= 0) html += '<div class="alerte bleu">Scalency : ' + esc(a.job_info) + (a.vinted_id ? " · Vinted n°" + esc(a.vinted_id) : "") + "</div>";
-    if (enCours) html += '<div class="alerte bleu">⏳ ' + esc(etape(a.statut)) + " " + L("Cette page se met à jour toute seule.", "This page updates by itself.") + (a.statut === "lecture" && !extensionPresente() ? ' <span class="erreur">' + L("L'extension n'est pas installée : ", "The extension is not installed: ") + '<a href="#extension">' + L("l'installer", "install it") + "</a>.</span>" : "") + "</div>";
+    if (enCours) html += '<div class="alerte bleu">' + esc(etape(a.statut)) + " " + L("Cette page se met à jour toute seule.", "This page updates by itself.") + (a.statut === "lecture" && !extensionPresente() ? ' <span class="erreur">' + L("L'extension n'est pas installée : ", "The extension is not installed: ") + '<a href="#extension">' + L("l'installer", "install it") + "</a>.</span>" : "") + "</div>";
     if (!f.titre) { $("#a").innerHTML = html; brancherHaut(a); return; }
 
     // --- colonne gauche : le produit (variante, type, prix d'achat) puis l'annonce Vinted
-    var produit = '<div class="carte"><h2>🛍️ ' + L("Produit acheté", "Product bought") + "</h2>";
+    var produit = '<div class="carte"><h2>' + L("Produit acheté", "Product bought") + "</h2>";
     if ((f.couleurs_dispo || []).length > 1 && !envoyee) {
       produit += "<h3>" + L("Couleur", "Colour") + '</h3><div class="cases">' + f.couleurs_dispo.map(function (c) {
         var actif = a.lien && a.lien.indexOf("-p-" + c.goods_id) >= 0;
@@ -833,7 +845,7 @@ function pageArticle(h) {
     }
     if ((f.variantes || []).length > 1) {
       produit += "<h3>" + L("Variante achetée", "Variant bought") + (a.statut === "variante" ? ' <span class="badge b-variante">' + L("à choisir", "to choose") + "</span>" : "") + "</h3>" +
-        (a.statut === "variante" ? '<div class="alerte orange">🎯 ' + L("Choisis la taille / le modèle que tu as acheté : les photos, le prix et le texte se feront sur cette variante.", "Choose the size / model you bought: photos, price and text will use this variant.") + "</div>" : "") +
+        (a.statut === "variante" ? '<div class="alerte orange">' + L("Choisis la taille / le modèle que tu as acheté : les photos, le prix et le texte se feront sur cette variante.", "Choose the size / model you bought: photos, price and text will use this variant.") + "</div>" : "") +
         (envoyee ? "<p><b>" + esc(a.variante) + "</b></p>" : grilleVariantes(f.variantes, a.variante));
     }
     produit += "<h3>" + L("Type d'annonce", "Listing type") + "</h3>" + (envoyee ? badgeType(a.type) : choixTypes(a.type, false)) +
@@ -844,28 +856,28 @@ function pageArticle(h) {
 
     var form = "";
     if (a.statut !== "variante") {
-      form = '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">📝 ' + L("Annonce Vinted", "Vinted listing") + tagVinted() + '</h2><button class="petit" id="copierTout">📋 ' + L("Copier titre + description", "Copy title + description") + "</button></div>" +
+      form = '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Annonce Vinted", "Vinted listing") + tagVinted() + '</h2><button class="petit" id="copierTout">' + L("Copier titre + description", "Copy title + description") + "</button></div>" +
         "<label>" + L("Titre", "Title") + '</label><input id="titre" maxlength="100" value="' + esc(a.titre) + '"' + (envoyee ? " disabled" : "") + ">" +
         "<label>" + L("Description", "Description") + '</label><textarea id="description" rows="9"' + (envoyee ? " disabled" : "") + ">" + esc(a.description) + "</textarea>" +
         '<div class="grille2"><div><label>' + L("Prix de vente (€)", "Selling price (€)") + '</label><input id="prix" type="number" step="0.01" min="1" value="' + esc(a.prix) + '"' + (envoyee && a.statut !== "publiee" ? " disabled" : "") + ">" +
-        (a.statut === "publiee" ? '<button class="principal petit" id="prixVinted" style="margin-top:6px">💶 ' + L("Changer le prix sur Vinted", "Change the price on Vinted") + "</button>" : "") + "</div>" +
+        (a.statut === "publiee" ? '<button class="principal petit" id="prixVinted" style="margin-top:6px">' + L("Changer le prix sur Vinted", "Change the price on Vinted") + "</button>" : "") + "</div>" +
         (!tailles.length && a.taille_requise === 0 ? '<div><input type="hidden" id="taille" value="' + esc(a.taille || "") + '"></div>' :
           "<div><label>" + L("Taille", "Size") + '</label><select id="taille"' + (envoyee ? " disabled" : "") + '><option value="">—</option>' + tailles.map(function (t) { return "<option" + (t === a.taille ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" +
           (a.taille && !a.size_id && a.taille_requise !== 0 ? '<p class="erreur">' + L("Taille introuvable dans cette catégorie Vinted : change la catégorie.", "Size not found in this Vinted category: change the category.") + "</p>" : "") + "</div>") + "</div>" +
         "<label>" + L("Catégorie Vinted", "Vinted category") + '</label><div class="alerte ' + (a.catalogue ? "vert" : "rouge") + '" style="margin:0 0 6px" id="catactuelle">' + (a.catalogue ? "✔ " + esc(a.catalogue) : L("Aucune catégorie : choisis-en une ci-dessous.", "No category: pick one below.")) + "</div>" +
-        (envoyee ? "" : '<input id="catfiltre" placeholder="🔎 ' + esc(L("Chercher une catégorie (ex : robe, porte-revues, collier)", "Search a category (e.g. robe, porte-revues, collier)")) + '"><select id="catsel" size="7" style="margin-top:6px"><option>…</option></select>') +
+        (envoyee ? "" : '<input id="catfiltre" placeholder="' + esc(L("Chercher une catégorie (ex : robe, porte-revues, collier)", "Search a category (e.g. robe, porte-revues, collier)")) + '"><select id="catsel" size="7" style="margin-top:6px"><option>…</option></select>') +
         ((a.attributs_libelles || []).length ? '<p class="aide">' + L("Autres champs Vinted : ", "Other Vinted fields: ") + "<b>" + esc(a.attributs_libelles.join(" · ")) + "</b></p>" : "") +
         "<label>" + L("Couleurs (2 max)", "Colours (2 max)") + '</label><div class="cases" id="couleurs">' + Object.keys(COULEURS).map(function (k) { var c = a.color_ids.indexOf(Number(k)) >= 0; return '<label class="' + (c ? "coche" : "") + '"><input type="checkbox" value="' + k + '"' + (c ? " checked" : "") + (envoyee ? " disabled" : "") + "> " + COULEURS[k] + "</label>"; }).join("") + "</div>" +
         '<div class="grille2"><div><label>' + L("État", "Condition") + '</label><select id="etat"' + (envoyee ? " disabled" : "") + ">" + Object.keys(ETATS).map(function (k) { return '<option value="' + k + '"' + (Number(k) === a.status_id ? " selected" : "") + ">" + ETATS[k] + "</option>"; }).join("") + "</select></div>" +
         "<div><label>" + L("Colis", "Parcel") + '</label><select id="colis"' + (envoyee ? " disabled" : "") + ">" + Object.keys(COLIS).map(function (k) { return '<option value="' + k + '"' + (Number(k) === a.package_size_id ? " selected" : "") + ">" + COLIS[k] + "</option>"; }).join("") + "</select></div></div>" +
-        (envoyee ? "" : '<div class="ligne" style="margin-top:16px"><button class="principal" id="enreg">💾 ' + L("Enregistrer", "Save") + '</button><button id="regen">✍️ ' + L("Réécrire avec l'IA", "Rewrite with AI") + "</button></div>") + "</div>";
+        (envoyee ? "" : '<div class="ligne" style="margin-top:16px"><button class="principal" id="enreg">' + L("Enregistrer", "Save") + '</button><button id="regen">' + L("Réécrire avec l'IA", "Rewrite with AI") + "</button></div>") + "</div>";
     }
     var droite = "";
     if (a.statut !== "variante" && !enCours) {
-      droite = blocPhotos(a) + '<div class="carte"><h2>🚀 ' + L("Publication", "Publishing") + "</h2>" + actions(a) + '<p id="msg" class="aide">' + esc(a.essai || "") + "</p></div>";
+      droite = blocPhotos(a) + '<div class="carte"><h2>' + L("Publication", "Publishing") + "</h2>" + actions(a) + '<p id="msg" class="aide">' + esc(a.essai || "") + "</p></div>";
     }
     html += '<div class="col-art"><div>' + produit + form + "</div><div>" + droite +
-      '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">🖼️ ' + L("Photos du site", "Shop photos") + '</h2><button class="petit" id="copierLiens">📋 ' + L("Copier les liens", "Copy the links") + '</button></div><div class="photos-shein" style="margin-top:10px">' +
+      '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Photos du site", "Shop photos") + '</h2><button class="petit" id="copierLiens">' + L("Copier les liens", "Copy the links") + '</button></div><div class="photos-shein" style="margin-top:10px">' +
       (f.images || []).map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer"></a>'; }).join("") + "</div></div>" +
       "</div></div>";
     $("#a").innerHTML = html;
@@ -923,7 +935,7 @@ function pageArticle(h) {
     $("#catsel").onchange = function () {
       catChoisie = Number(this.value);
       var c = (ETAT.toutesCats || []).filter(function (x) { return x.id === catChoisie; })[0];
-      $("#catactuelle").innerHTML = "➡️ " + esc(c ? c.chemin : "") + ' <span class="aide">(' + L("clique sur « Enregistrer »", "click “Save”") + ")</span>";
+      $("#catactuelle").innerHTML = "" + esc(c ? c.chemin : "") + ' <span class="aide">(' + L("clique sur « Enregistrer »", "click “Save”") + ")</span>";
     };
     var titre0 = a.titre, desc0 = a.description, taille0 = a.taille;
     $("#enreg").onclick = function () {
@@ -962,16 +974,16 @@ function pageArticle(h) {
 function actions(a) {
   var b = "";
   if (a.attend_verif || a.verif === "signalee") {
-    b += '<div class="alerte orange" style="flex-basis:100%">' + (a.verif === "signalee" ? "⚑ " + L("Signalée par ton employée : ", "Flagged by your employee: ") + esc(a.verif_note) : "🔎 " + L("Pas encore vérifiée : elle ne partira pas sur Vinted avant le « C'est bon ».", "Not checked yet: it won't go to Vinted before “Looks good”.")) +
-      ' <button class="petit" id="verifOk">✅ ' + L("C'est bon", "Looks good") + "</button></div>";
+    b += '<div class="alerte orange" style="flex-basis:100%">' + (a.verif === "signalee" ? "" + L("Signalée par ton employée : ", "Flagged by your employee: ") + esc(a.verif_note) : "" + L("Pas encore vérifiée : elle ne partira pas sur Vinted avant le « C'est bon ».", "Not checked yet: it won't go to Vinted before “Looks good”.")) +
+      ' <button class="petit" id="verifOk">' + L("C'est bon", "Looks good") + "</button></div>";
   }
   if (["prete", "echec", "annulee"].indexOf(a.statut) >= 0) {
-    b += '<button class="principal gros" id="publier">🚀 ' + L("Publier sur Vinted", "Publish on Vinted") + '</button> <button id="essai">🧪 ' + L("Essai à blanc", "Dry run") + "</button> ";
+    b += '<button class="principal gros" id="publier">' + L("Publier sur Vinted", "Publish on Vinted") + '</button> <button id="essai">' + L("Essai à blanc", "Dry run") + "</button> ";
   }
   if (a.statut === "a_photographier") b += '<p class="aide">' + L("Il faut d'abord les photos.", "The photos are needed first.") + (ETAT.etat && ETAT.etat.publier_auto ? " " + L("Publication automatique activée : l'annonce partira toute seule.", "Automatic publishing is on: the listing will go by itself.") : "") + "</p>";
-  if (a.statut === "en_file") b += '<button class="danger" id="annuler">✋ ' + L("Retirer de la file d'attente", "Remove from the queue") + "</button> ";
-  if (a.statut === "publiee") b += '<button class="danger" id="retirerVinted">❌ ' + L("Supprimer l'annonce de Vinted", "Delete the listing from Vinted") + "</button> ";
-  if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger fantome" id="supprimer">🗑️ ' + L("Retirer ce compte", "Remove this account") + "</button>";
+  if (a.statut === "en_file") b += '<button class="danger" id="annuler">' + L("Retirer de la file d'attente", "Remove from the queue") + "</button> ";
+  if (a.statut === "publiee") b += '<button class="danger" id="retirerVinted">' + L("Supprimer l'annonce de Vinted", "Delete the listing from Vinted") + "</button> ";
+  if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger fantome" id="supprimer">' + L("Retirer ce compte", "Remove this account") + "</button>";
   if (a.statut === "echec" && /Doublon/.test(a.erreur)) b += '<div class="sep"></div><button id="forcer">' + L("Publier quand même (ce n'est pas un doublon)", "Publish anyway (it's not a duplicate)") + "</button>";
   return '<div class="ligne">' + b + "</div>";
 }
@@ -1039,24 +1051,24 @@ function blocPhotos(a, opts) {
   var zip = "/api/annonces/" + a.id + "/images.zip";
   var total = n - 1 + (a.images_article || []).length;
   var boutons = local
-    ? '<button class="' + (deja ? "" : "principal ") + 'img-ouvrir" data-quoi="tout">📂 ' + L("Ouvrir les images", "Open the images") + " (" + total + ")</button>" +
+    ? '<button class="' + (deja ? "" : "principal ") + 'img-ouvrir" data-quoi="tout">' + L("Ouvrir les images", "Open the images") + " (" + total + ")</button>" +
       (fond ? '<button class="' + (deja ? "principal " : "") + 'img-ouvrir" data-quoi="scene">' + L("Fond du compte seulement", "Account background only") + "</button>" : "") +
       ' <a class="aide img-zip" href="' + zip + '?quoi=tout" download>' + L("ou en ZIP", "or as ZIP") + "</a>"
-    : '<a class="bouton ' + (deja ? "" : "principal ") + 'img-zip" href="' + zip + '?quoi=tout" download>⬇️ ' + L("Télécharger les images (ZIP)", "Download the images (ZIP)") + "</a>" +
+    : '<a class="bouton ' + (deja ? "" : "principal ") + 'img-zip" href="' + zip + '?quoi=tout" download>' + L("Télécharger les images (ZIP)", "Download the images (ZIP)") + "</a>" +
       (fond ? '<a class="bouton ' + (deja ? "principal " : "") + 'img-zip" data-quoi="scene" href="' + zip + '?quoi=scene" download>' + L("Fond du compte seulement", "Account background only") + "</a>" : "");
   function depot(vue, titre) {
     var p = a["photo_" + vue];
     return '<div class="depot ' + (p ? "rempli" : "") + '" data-vue="' + vue + '">' + (p ? '<img src="' + img(p) + '">' : "<b>" + esc(nomVue(titre)) + "</b><span>" + L("Glisse la photo ici<br>ou clique, ou Ctrl+V", "Drop the photo here<br>or click, or Ctrl+V") + "</span>") + "</div>";
   }
   function etapeP(num, vue, titre) {
-    return '<div><div class="ligne"><h3 class="etire" style="margin:8px 0">' + num + " " + esc(nomVue(titre)) + '</h3><button class="cp principal petit" data-v="' + vue + '">📋 ' + L("Copier le prompt", "Copy the prompt") + "</button></div>" +
+    return '<div><div class="ligne"><h3 class="etire" style="margin:8px 0">' + num + " " + esc(nomVue(titre)) + '</h3><button class="cp principal petit" data-v="' + vue + '">' + L("Copier le prompt", "Copy the prompt") + "</button></div>" +
       '<details><summary class="aide">' + L("Voir le prompt", "Show the prompt") + "</summary>" + (LANGUE === "en" ? '<p class="aide">' + L("", "The prompt is in French: Gemini understands it perfectly.") + "</p>" : "") + '<div class="prompt">' + esc(a["prompt_" + vue]) + "</div></details>" +
       (envoyee ? (a["photo_" + vue] ? '<img style="width:100%;border-radius:10px;margin-top:6px" src="' + img(a["photo_" + vue]) + '">' : "") : depot(vue, titre)) + "</div>";
   }
   var auto = "";
-  if (a.photos_auto_en_cours) auto = '<div class="alerte bleu" id="auto-encours-' + a.id + '">🤖 ' + L("Les photos se créent toutes seules (1 à 3 minutes)… La page se met à jour toute seule.", "The photos are being made (1 to 3 minutes)… The page updates by itself.") + "</div>";
+  if (a.photos_auto_en_cours) auto = '<div class="alerte bleu" id="auto-encours-' + a.id + '">' + L("Les photos se créent toutes seules (1 à 3 minutes)… La page se met à jour toute seule.", "The photos are being made (1 to 3 minutes)… The page updates by itself.") + "</div>";
   else if (!envoyee && !opts.manuel && !(a.photo_face && a.photo_dos) && (modeApi || cle)) {
-    auto = '<div class="ligne" style="margin-bottom:10px"><button class="' + (modeApi ? "principal" : "") + '" data-auto="1">🤖 ' + L("Créer les photos par l'API", "Make the photos with the API") + "</button>" +
+    auto = '<div class="ligne" style="margin-bottom:10px"><button class="' + (modeApi ? "principal" : "") + '" data-auto="1">' + L("Créer les photos par l'API", "Make the photos with the API") + "</button>" +
       (modeApi ? "" : '<span class="aide">' + L("ou fais-les à la main ci-dessous (mode manuel)", "or make them by hand below (manual mode)") + "</span>") + "</div>";
   }
   if (!a.photos_auto_en_cours && (a.erreur || "").indexOf("Photos auto") === 0) auto += '<div class="alerte rouge">' + esc(a.erreur) + "</div>";
@@ -1068,13 +1080,13 @@ function blocPhotos(a, opts) {
   var manuel = '<h3>① ' + L("Images à mettre dans Gemini", "Images to add in Gemini") + '</h3><div class="images-compte">' + vignettes + "</div>" +
     (envoyee ? "" : '<div class="ligne" style="margin-top:8px">' + boutons + "</div>" +
       (deja ? '<p class="aide ok">' + L("Photos du produit déjà téléchargées (pour un autre compte) : prends seulement le fond de ce compte.", "Product photos already downloaded (for another account): just get this account's background.") + "</p>" : "") +
-      '<p class="aide">' + L("Dans Gemini : ＋ › choisis les fichiers (Ctrl+A) › Ouvrir. Outil « Créer des images » 🍌, modèle « Pro ». L'ordre n'a pas d'importance.", "In Gemini: ＋ › choose the files (Ctrl+A) › Open. “Create images” 🍌 tool, “Pro” model. The order doesn't matter.") + "</p>") +
+      '<p class="aide">' + L("Dans Gemini : ＋ › choisis les fichiers (Ctrl+A) › Ouvrir. Outil « Créer des images », modèle « Pro ». L'ordre n'a pas d'importance.", "In Gemini: ＋ › choose the files (Ctrl+A) › Open. “Create images” tool, “Pro” model. The order doesn't matter.") + "</p>") +
     '<div class="grille2" style="margin-top:6px">' + etapeP("②", "face", vues.face) + etapeP("③", "dos", vues.dos) + "</div>" +
     (a.photo_zoom ? '<div style="margin-top:8px"><h3 style="margin:8px 0">' + L("Photo 2 : zoom de la photo 1 (fait tout seul, sans API)", "Photo 2: zoom of photo 1 (made automatically, no API)") + '</h3><img style="width:50%;border-radius:10px" src="' + img(a.photo_zoom) + '"></div>'
       : '<p class="aide">' + L("La photo 2 (zoom de la photo 1) se fait toute seule, sans API, dès que la photo 1 est là.", "Photo 2 (zoom of photo 1) is made automatically, no API, as soon as photo 1 is there.") + "</p>") +
     (envoyee ? "" : '<p class="aide">' + L("Astuce : dans Gemini, clic droit sur la photo › Copier l'image, puis survole la zone et fais Ctrl+V.", "Tip: in Gemini, right-click the photo › Copy image, then hover the drop zone and press Ctrl+V.") + "</p>" +
-      ((a.photo_face || a.photo_dos) ? '<div class="ligne"><button class="petit" data-act="refaire">🔁 ' + L("Refaire les photos", "Redo the photos") + "</button></div>" : ""));
-  return '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">📸 ' + L("Photos", "Photos") + '</h2><span class="badge sans">' + (modeApi ? "🤖 API" : "✋ " + L("manuel", "manual")) + "</span></div>" +
+      ((a.photo_face || a.photo_dos) ? '<div class="ligne"><button class="petit" data-act="refaire">' + L("Refaire les photos", "Redo the photos") + "</button></div>" : ""));
+  return '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Photos", "Photos") + "</h2></div>" +
     '<div style="margin-top:10px">' + auto + manque + info + "</div>" +
     (modeApi && !opts.manuel && !(a.photo_face || a.photo_dos) && !envoyee ? "<details><summary class=\"aide\">" + L("Faire les photos à la main quand même", "Make the photos by hand anyway") + "</summary>" + manuel + "</details>" : manuel) + "</div>";
 }
@@ -1134,7 +1146,7 @@ function pagePhotos() {
     '</p></div></div><div id="pl"><p class="vide">…</p></div>';
   function bloc(a) {
     var fini = a.statut !== "a_photographier";
-    return '<div class="bloc" id="b' + a.id + '"><div class="ligne" style="margin-bottom:8px"><h2 class="etire" style="margin:0">' + (fini ? "✅ " : "") + esc(a.titre) + ' <span class="aide">· ' + esc(a.compte) + "</span></h2>" + badgeType(a.type) + "</div>" +
+    return '<div class="bloc" id="b' + a.id + '"><div class="ligne" style="margin-bottom:8px"><h2 class="etire" style="margin:0">' + (fini ? "" : "") + esc(a.titre) + ' <span class="aide">· ' + esc(a.compte) + "</span></h2>" + badgeType(a.type) + "</div>" +
       (fini ? '<p class="aide ok">' + L("Terminé. Merci !", "Done. Thank you!") + "</p>" : blocPhotos(a)) + "</div>";
   }
   function brancher(a) {
@@ -1149,7 +1161,7 @@ function pagePhotos() {
   function charger() {
     api("GET", "/api/annonces?statut=a_photographier").then(function (r) {
       var pl = $("#pl"); if (!pl) return;
-      if (!r.annonces.length) { pl.innerHTML = '<p class="vide">🎉 ' + L("Aucune photo à faire pour le moment.", "No photos to do right now.") + "</p>"; return; }
+      if (!r.annonces.length) { pl.innerHTML = '<p class="vide">' + L("Aucune photo à faire pour le moment.", "No photos to do right now.") + "</p>"; return; }
       var ids = r.annonces.slice(0, 15).map(function (a) { return a.id; });
       Promise.all(ids.map(function (i) { return api("GET", "/api/annonces/" + i); })).then(function (liste) {
         var pl2 = $("#pl"); if (!pl2) return;
@@ -1173,7 +1185,7 @@ var FONDS = [
 function pageComptes() {
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Comptes Vinted", "Vinted accounts") + '</h1><p class="sous-titre">' +
     L("L'état réel de chaque compte (lu dans Scalency toutes les 10 minutes) et son identité : un fond par type d'annonce, pour que toutes ses photos se ressemblent.", "Each account's real status (read from Scalency every 10 minutes) and its identity: one background per listing type, so all its photos look alike.") +
-    '</p></div><button id="sync">🔄 ' + L("Mettre à jour depuis Scalency", "Refresh from Scalency") + '</button></div><div id="lc"><p class="vide">…</p></div>';
+    '</p></div><button id="sync">' + L("Mettre à jour depuis Scalency", "Refresh from Scalency") + '</button></div><div id="lc"><p class="vide">…</p></div>';
   $("#sync").onclick = function () {
     this.disabled = true;
     api("POST", "/api/comptes/synchroniser").then(function (r) { toast(r.nombre + L(" comptes lus dans Scalency ✔", " accounts read from Scalency ✔")); pageComptes(); }).catch(function (e) { toast(e.message, 6000); $("#sync").disabled = false; });
@@ -1188,30 +1200,27 @@ function pageComptes() {
 
 function carteCompte(c) {
   var fonds = FONDS.concat(c.bijou_fichier && !c.scene_fichier ? [{ q: "bijou", e: "💍", fr: "Ancienne mannequin bijoux", en: "Old jewellery model", aideFr: "", aideEn: "" }] : []).map(function (F) {
-    var fichier = c[F.q + "_fichier"], desc = c[F.q + "_description"] || "", prompt = c["prompt_" + F.q];
-    return '<div class="fond-bloc"><h4>' + F.e + " " + esc(L(F.fr, F.en)) + (fichier ? ' <span class="ok">✔</span>' : "") + "</h4>" +
+    var fichier = c[F.q + "_fichier"], desc = c[F.q + "_description"] || "";
+    return '<div class="fond-bloc"><h4>' + esc(L(F.fr, F.en)) + (fichier ? ' <span class="ok">✔</span>' : "") + "</h4>" +
       '<div class="depot ' + (fichier ? "rempli" : "") + '" data-quoi="' + F.q + '">' + (fichier ? '<img src="' + img(fichier) + '">' : "<b>" + L("Glisse l'image ici", "Drop the image here") + "</b><span>" + L("ou clique pour la choisir", "or click to choose it") + "</span>") + "</div>" +
-      (fichier ? '<div class="ligne"><a class="bouton petit" href="' + img(fichier) + '" download>⬇️</a><button class="danger petit" data-suppr="' + F.q + '">' + L("Retirer", "Remove") + "</button></div>" +
-        "<label>" + L("Ce qu'on y voit (rempli par l'IA)", "What it shows (filled by AI)") + '</label><textarea rows="2" data-desc="' + F.q + '_description">' + esc(desc) + '</textarea><button class="petit" data-save>💾 ' + L("Enregistrer", "Save") + "</button>"
+      (fichier ? '<div class="ligne"><a class="bouton petit" href="' + img(fichier) + '" download>' + L("Télécharger", "Download") + '</a><button class="danger petit" data-suppr="' + F.q + '">' + L("Retirer", "Remove") + "</button></div>" +
+        "<label>" + L("Ce qu'on y voit (rempli par l'IA)", "What it shows (filled by AI)") + '</label><textarea rows="2" data-desc="' + F.q + '_description">' + esc(desc) + '</textarea><button class="petit" data-save>' + L("Enregistrer", "Save") + "</button>"
         : '<p class="aide">' + esc(L(F.aideFr, F.aideEn)) + "</p>" +
           '<input data-idee="' + F.q + '" placeholder="' + esc(L("Ton idée en quelques mots (facultatif)", "Your idea in a few words (optional)")) + '">' +
-          '<div class="ligne"><button class="petit" data-gen="' + F.q + '">✨ ' + L("Prompt pour Gemini", "Prompt for Gemini") + '</button><button class="petit principal" data-api="' + F.q + '">🤖 ' + L("Créer par l'API", "Create with the API") + "</button></div>" +
-          (prompt ? '<div class="prompt">' + esc(prompt) + '</div><button class="petit" data-cpp="' + F.q + '">📋 ' + L("Copier ce prompt", "Copy this prompt") + '</button><p class="aide">' + (F.q === "scene" && c.objet_fichier ? L("Joins le fond du compte dans Gemini, ", "Attach the account's background in Gemini, ") : F.q !== "scene" && c.scene_fichier ? L("Joins le mannequin du compte dans Gemini, ", "Attach the account's model in Gemini, ") : "") + L("Colle-le dans Gemini (« Créer des images », modèle Pro), puis glisse l'image obtenue au-dessus.", "Paste it in Gemini (“Create images”, Pro model), then drop the resulting image above.") + "</p>" : "")) +
+          '<div class="ligne"><button class="petit principal" data-api="' + F.q + '">' + L("Créer par l'API", "Create with the API") + "</button></div>" +
+          "") +
       "</div>";
   }).join("");
-  var autres = (ETAT.comptes || []).filter(function (x) { return x.id !== c.id && x.relie && x.statut !== "bloque"; });
   return '<div class="carte" id="c-' + esc(c.id) + '"><div class="compte-tete">' + avatar(c) +
     '<div class="etire"><h2 style="margin:0">' + esc(c.login) + '</h2><div class="aide">' + badgeCompte(c.statut) + " " + esc(c.statut_detail || "") + "</div></div>" +
     '<label class="inter ' + (c.actif ? "on" : "") + '" data-actif style="margin:0"><span class="pastille"></span>' + L("Utiliser ce compte", "Use this account") + "</label></div>" +
     '<div class="fonds">' + fonds + "</div>" +
-    '<details style="margin-top:14px"><summary class="aide">🙂 ' + L("Photo de profil du compte", "Account profile picture") + "</summary>" +
+    '<details style="margin-top:14px"><summary class="aide">' + L("Photo de profil du compte", "Account profile picture") + "</summary>" +
     '<div class="grille2" style="margin-top:10px"><div><div class="depot profil ' + (c.profil_fichier ? "rempli" : "") + '" data-quoi="profil">' + (c.profil_fichier ? '<img src="' + img(c.profil_fichier) + '">' : "<b>" + L("Glisse la photo de profil ici", "Drop the profile picture here") + "</b>") + "</div>" +
-    (c.profil_fichier ? '<div class="ligne"><a class="bouton petit" href="' + img(c.profil_fichier) + '" download>⬇️ ' + L("Télécharger", "Download") + '</a><button class="danger petit" data-suppr="profil">' + L("Retirer", "Remove") + "</button></div>" : "") + "</div>" +
-    '<div><p class="aide">' + L("Joins le mannequin du compte (ou son fond) dans Gemini avec ce prompt :", "Attach the account's model (or its background) in Gemini with this prompt:") + '</p><div class="prompt">' + esc(c.prompt_profil) + '</div><button class="petit" data-cpp="profil">📋 ' + L("Copier ce prompt", "Copy this prompt") + "</button>" +
-    (c.scene_fichier || c.objet_fichier ? ' <button class="petit principal" data-api="profil">🤖 ' + L("Créer par l'API", "Create with the API") + "</button>" : "") + "</div></div></details>" +
-    (autres.length ? '<details style="margin-top:8px"><summary class="aide">📑 ' + L("Copier ces fonds vers d'autres comptes", "Copy these backgrounds to other accounts") + '</summary><div class="cases" style="margin-top:8px">' +
-      autres.map(function (x) { return '<label><input type="checkbox" data-vers="' + esc(x.id) + '"> ' + esc(x.login) + "</label>"; }).join("") + '</div><button class="petit" data-copier-fonds style="margin-top:8px">' + L("Copier", "Copy") + '</button><p class="aide">' +
-      L("Attention : deux comptes avec le même fond se ressemblent sur Vinted. À utiliser seulement au début.", "Careful: two accounts with the same background look alike on Vinted. Only use this at the start.") + "</p></details>" : "") + "</div>";
+    (c.profil_fichier ? '<div class="ligne"><a class="bouton petit" href="' + img(c.profil_fichier) + '" download>' + L("Télécharger", "Download") + '</a><button class="danger petit" data-suppr="profil">' + L("Retirer", "Remove") + "</button></div>" : "") + "</div>" +
+    '<div><p class="aide">' + L("La photo de profil est créée à partir du mannequin (ou du fond) du compte.", "The profile picture is made from the account's model (or background).") + "</p>" +
+    (c.scene_fichier || c.objet_fichier ? '<button class="petit principal" data-api="profil">' + L("Créer par l'API", "Create with the API") + "</button>" : '<p class="aide">' + L("Ajoute d'abord le fond du compte.", "First add the account's background.") + "</p>") + "</div></div></details>" +
+    "</div>";
 }
 
 function brancherCompte(c) {
@@ -1226,13 +1235,6 @@ function brancherCompte(c) {
     });
   });
   $$("[data-suppr]", el).forEach(function (b) { b.onclick = function () { if (!confirm(L("Retirer cette image du compte ?", "Remove this image from the account?"))) return; api("POST", url + "/image/" + b.dataset.suppr + "?supprimer=1").then(maj).catch(function (e) { toast(e.message); }); }; });
-  $$("[data-gen]", el).forEach(function (b) {
-    b.onclick = function () {
-      b.disabled = true; b.textContent = "…";
-      api("POST", url + "/prompt/" + b.dataset.gen, { idee: $('[data-idee="' + b.dataset.gen + '"]', el).value }).then(maj)
-        .catch(function (e) { toast(e.message, 6000); maj(); });
-    };
-  });
   $$("[data-api]", el).forEach(function (b) {
     b.onclick = function () {
       var e = ETAT.etat || {};
@@ -1243,7 +1245,6 @@ function brancherCompte(c) {
         .catch(function (er) { toast(er.message, 9000); maj(); });
     };
   });
-  $$("[data-cpp]", el).forEach(function (b) { b.onclick = function () { copier(c["prompt_" + b.dataset.cpp], L("Prompt", "Prompt")); }; });
   $("[data-actif]", el).onclick = function () { var on = !c.actif; api("POST", url, { actif: on }).then(function () { toast(L("Enregistré ✔", "Saved ✔")); maj(); }); };
   $$("[data-save]", el).forEach(function (b) {
     b.onclick = function () {
@@ -1251,12 +1252,6 @@ function brancherCompte(c) {
       api("POST", url, d).then(function () { toast(L("Enregistré ✔ (prompts mis à jour)", "Saved ✔ (prompts updated)")); }).catch(function (e) { toast(e.message); });
     };
   });
-  var cf = $("[data-copier-fonds]", el);
-  if (cf) cf.onclick = function () {
-    var vers = $$("[data-vers]", el).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.vers; });
-    if (!vers.length) return toast(L("Coche au moins un compte.", "Tick at least one account."));
-    api("POST", url + "/copier", { vers: vers, quoi: ["scene", "objet", "bijou"] }).then(function () { toast(L("Fonds copiés ✔", "Backgrounds copied ✔")); pageComptes(); }).catch(function (e) { toast(e.message); });
-  };
 }
 
 // ------------------------------------------------------------ page : réglages
@@ -1280,7 +1275,7 @@ function pageReglages() {
     var modOA = g.openai_modele || "gpt-image-2.6-sunburst";
     function prixOA(q, estim) { var v = mesures[modOA + "|" + q]; return v != null ? L("prix réel : ", "real price: ") + v.toFixed(3) + " $" : "≈ " + estim + " $"; }
     $("#r").innerHTML =
-      '<div class="carte"><h2>💶 ' + L("Prix de vente", "Selling price") + "</h2>" +
+      '<div class="carte"><h2>' + L("Prix de vente", "Selling price") + "</h2>" +
       '<p class="aide">' + L("Tu touches au moins « prix d'achat × objectif » APRÈS la négociation de Scalency. Le prix affiché couvre le pire cas : une offre acceptée avec la remise max, ou l'offre envoyée à ceux qui likent. Puis il est arrondi au ,90 au-dessus. Si tu changes ces réglages dans Scalency, change-les ici aussi : les annonces pas encore envoyées sont recalculées (sauf un prix tapé à la main).", "You get at least “purchase price × target” AFTER Scalency's negotiation. The listed price covers the worst case: an offer accepted at the max discount, or the offer sent to people who like the item. Then it is rounded up to ,90. If you change these settings in Scalency, change them here too: listings not sent yet are recalculated (except a price typed by hand).") + "</p>" +
       '<div class="grille3"><div><label>' + L("Objectif après négo : prix d'achat ×", "Target after negotiation: purchase price ×") + '</label><input data-r="prix_coef" value="' + esc(g.prix_coef) + '"></div>' +
       "<div><label>" + L("Remise max acceptée par Scalency (%)", "Max discount accepted by Scalency (%)") + '</label><input data-r="prix_remise_max" value="' + esc(g.prix_remise_max) + '"></div>' +
@@ -1290,19 +1285,18 @@ function pageReglages() {
       '<div class="grille3"><div><label>' + L("État par défaut", "Default condition") + "</label>" + sel("etat_id", Object.keys(ETATS).map(function (k) { return [k, ETATS[k]]; }), "2") + "</div>" +
       "<div><label>" + L("Taille de colis par défaut", "Default parcel size") + "</label>" + sel("colis_id", Object.keys(COLIS).map(function (k) { return [k, COLIS[k]]; }), "1") + "</div>" +
       "<div><label>" + L("Minutes entre 2 publications d'un même compte", "Minutes between 2 posts on the same account") + '</label><input data-r="espacement_min" value="' + esc(g.espacement_min) + '"></div></div>' +
-      '<div class="ligne" style="margin-top:14px"><button class="principal" id="sauverR">💾 ' + L("Enregistrer", "Save") + "</button></div></div>" +
-      '<div class="carte"><h2>📸 ' + L("Photos et publication", "Photos and publishing") + "</h2>" +
-      '<label><input type="checkbox" data-r="photos_auto" style="width:auto"' + (g.photos_auto === "1" ? " checked" : "") + "> 🤖 " + L("Photos par l'API (sinon mode manuel : prompt à copier dans Gemini)", "Photos with the API (otherwise manual mode: prompt to copy into Gemini)") + "</label>" +
-      '<label><input type="checkbox" data-r="publier_auto" style="width:auto"' + (g.publier_auto === "1" ? " checked" : "") + "> 🚀 " + L("Publier automatiquement dès que les photos sont faites (sinon bouton « Publier »)", "Publish automatically as soon as the photos are done (otherwise “Publish” button)") + "</label>" +
-      '<p class="aide">' + L("Ces 2 réglages sont aussi en haut de chaque page.", "These 2 settings are also at the top of every page.") + "</p>" +
-      '<label><input type="checkbox" data-r="verification" style="width:auto"' + (g.verification !== "0" ? " checked" : "") + "> 🔎 " + L("Vérification avant publication : une annonce ne part sur Vinted qu'après la validation de ton employée (onglet « Vérification », avec contrôle de l'IA avant : environ 0,001 € par annonce)", "Check before publishing: a listing only goes to Vinted after your employee approves it (“Checking” tab, with an AI review first: about €0.001 per listing)") + "</label>" +
+      '<div class="ligne" style="margin-top:14px"><button class="principal" id="sauverR">' + L("Enregistrer", "Save") + "</button></div></div>" +
+      '<div class="carte"><h2>' + L("Photos et publication", "Photos and publishing") + "</h2>" +
+      '<label><input type="checkbox" data-r="publier_auto" style="width:auto"' + (g.publier_auto === "1" ? " checked" : "") + ">" + L("Publier automatiquement dès que les photos sont faites (sinon bouton « Publier »)", "Publish automatically as soon as the photos are done (otherwise “Publish” button)") + "</label>" +
+      '<p class="aide">' + L("Les photos sont toujours créées par l'API (le moteur choisi ci-dessous). Sans clé, elles attendent dans « Photos à faire ».", "Photos are always made by the API (the engine chosen below). Without a key, they wait in “Photos to do”.") + "</p>" +
+      '<label><input type="checkbox" data-r="verification" style="width:auto"' + (g.verification !== "0" ? " checked" : "") + ">" + L("Vérification avant publication : une annonce ne part sur Vinted qu'après la validation de ton employée (onglet « Vérification », avec contrôle de l'IA avant : environ 0,001 € par annonce)", "Check before publishing: a listing only goes to Vinted after your employee approves it (“Checking” tab, with an AI review first: about €0.001 per listing)") + "</label>" +
       '<div class="grille2"><div><label>' + L("Qui fait les photos ?", "Who makes the photos?") + "</label>" + sel("photos_moteur", [["gemini", "Gemini (Google)"], ["openai", "ChatGPT (OpenAI)"]], "gemini") + "</div>" +
       "<div><label>" + L("Modèle Gemini", "Gemini model") + "</label>" + sel("gemini_modele", [["gemini-3-pro-image", "Nano Banana Pro (≈ 0,13 $)"], ["gemini-nano-banana-2.1", "Nano Banana 2.1 (≈ 0,05 $)"]], "gemini-3-pro-image") + "</div>" +
       "<div><label>" + L("Modèle ChatGPT", "ChatGPT model") + "</label>" + sel("openai_modele", [["gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst"], ["gpt-image-2.6-flare", "GPT Image 2.6 Flare"], ["gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst"]], "gpt-image-2.6-sunburst") + "</div>" +
       "<div><label>" + L("Qualité ChatGPT", "ChatGPT quality") + "</label>" + sel("openai_qualite", [["low", L("Basse", "Low") + " · " + prixOA("low", "0,01")], ["medium", L("Moyenne", "Medium") + " · " + prixOA("medium", "0,05")], ["high", L("Haute", "High") + " · " + prixOA("high", "0,17")]], "medium") + "</div>" +
       "<div><label>" + L("Photo 2 : zoom de la photo 1 (gratuit)", "Photo 2: zoom of photo 1 (free)") + "</label>" + sel("zoom_photo", [["1", L("Pas de zoom (2 photos)", "No zoom (2 photos)")], ["1.5", L("Zoom léger (x1,5)", "Light zoom (x1.5)")], ["2", L("Zoom x2 : ¼ de la photo (conseillé)", "Zoom x2: ¼ of the photo (recommended)")], ["3", L("Zoom x3 (plus flou)", "Zoom x3 (blurrier)")], ["4", L("Zoom x4 (flou)", "Zoom x4 (blurry)")]], "2") + "</div></div>" +
-      '<div class="ligne" style="margin-top:14px"><button class="principal" id="sauverR2">💾 ' + L("Enregistrer", "Save") + "</button></div></div>" +
-      '<div class="carte"><h2>🔑 ' + L("Tes clés", "Your keys") + '</h2><p class="aide">' + (enLigne()
+      '<div class="ligne" style="margin-top:14px"><button class="principal" id="sauverR2">' + L("Enregistrer", "Save") + "</button></div></div>" +
+      '<div class="carte"><h2>' + L("Tes clés", "Your keys") + '</h2><p class="aide">' + (enLigne()
         ? L("Elles restent sur le site en ligne, jamais sur GitHub. Ton employée ne peut pas les voir.", "They stay on the online site, never on GitHub. Your employee can't see them.")
         : L("Elles restent uniquement sur ce PC (fichier .env dans ", "They stay only on this PC (.env file in ") + "<code>" + esc(ETAT.etat.donnees) + "</code>)" + L(", jamais sur GitHub.", ", never on GitHub.")) + "</p>" +
       cle("ANTHROPIC_API_KEY", L('Sur <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> › API Keys. Commence par <code>sk-ant-</code>.', 'On <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> › API Keys. Starts with <code>sk-ant-</code>.'), "anthropic") +
@@ -1311,27 +1305,27 @@ function pageReglages() {
       cle("SCALENCY_API_KEY", L("Dans Scalency › Paramètres › Clé API. Commence par <code>scal_live_</code>.", "In Scalency › Settings › API key. Starts with <code>scal_live_</code>."), "scalency") +
       cle("SUPABASE_URL", L("Supabase › ton projet › Project Settings › Data API › « Project URL ».", "Supabase › your project › Project Settings › Data API › “Project URL”."), "") +
       cle("SUPABASE_KEY", L("Même endroit : API Keys › la clé <b>secret</b>. Elle sert à héberger les photos.", "Same place: API Keys › the <b>secret</b> key. It hosts the photos."), "supabase") +
-      '<button class="principal" id="sauver">💾 ' + L("Enregistrer les clés", "Save the keys") + "</button></div>" +
-      '<div class="carte" id="carteAcces"><h2>👩‍💻 ' + L("Accès de ton employée", "Your employee's access") + '</h2><p class="aide">' +
+      '<button class="principal" id="sauver">' + L("Enregistrer les clés", "Save the keys") + "</button></div>" +
+      '<div class="carte" id="carteAcces"><h2>' + L("Accès de ton employée", "Your employee's access") + '</h2><p class="aide">' +
         (enLigne() ? L("Elle ouvre ", "She opens ") + "<code>" + esc(location.origin) + '</code> <button class="petit" data-copier-lien="' + esc(location.origin) + '">📋</button>' + L(" dans Chrome, avec son mot de passe. Elle peut passer le site en anglais.", " in Chrome, with her password. She can switch the site to English.")
           : L("Elle ouvre le site avec un mot de passe (elle peut passer le site en anglais).", "She opens the site with a password (she can switch the site to English).")) + "</p>" +
       cle("EMPLOYEE_PASSWORD", enLigne() ? L("Choisis un mot de passe long : le site est sur internet.", "Pick a long password: the site is on the internet.") : L("La première fois, le site redémarre tout seul.", "The first time, the site restarts by itself."), "") +
       (enLigne() ? "" : '<details><summary class="aide">' + L("Un mot de passe pour toi aussi", "A password for you too") + "</summary>" + cle("ADMIN_PASSWORD", L("Toi, tu verras tout le site.", "You will see the whole site."), "") + "</details>") +
-      '<button class="principal" id="sauverM">💾 ' + L("Enregistrer", "Save") + "</button>" +
+      '<button class="principal" id="sauverM">' + L("Enregistrer", "Save") + "</button>" +
       "<label>" + L("Ce qu'elle peut faire", "What she can do") + "</label>" + sel("employe_acces", [["tout", L("Tout le site, sauf les Réglages (clés, mots de passe)", "The whole site, except Settings (keys, passwords)")], ["photos", L("Seulement la page Photos", "Only the Photos page")]], "tout") +
-      ' <button id="sauverA">💾 ' + L("Enregistrer", "Save") + '</button><div id="acces"></div></div>' +
-      (enLigne() ? "" : '<div class="carte"><h2>🖥️ ' + L("Ouvrir Vinted Auto", "Opening Vinted Auto") + "</h2>" +
+      ' <button id="sauverA">' + L("Enregistrer", "Save") + '</button><div id="acces"></div></div>' +
+      (enLigne() ? "" : '<div class="carte"><h2>' + L("Ouvrir Vinted Auto", "Opening Vinted Auto") + "</h2>" +
       '<p class="aide">' + L("Icône « Vinted Auto » sur le Bureau, ou touche Windows › « vinted » › Entrée. Adresse : ", "“Vinted Auto” icon on the Desktop, or Windows key › “vinted” › Enter. Address: ") + "<code>http://localhost:8000</code></p>" +
       (d.profils_chrome && d.profils_chrome.length ? "<label>" + L("Ouvrir le site dans ce profil Chrome", "Open the site in this Chrome profile") + '</label><select id="profilChrome"><option value="">' + L("Navigateur par défaut de Windows", "Windows default browser") + "</option>" +
         d.profils_chrome.map(function (p) { return '<option value="' + esc(p.dossier) + '"' + (p.dossier === g.chrome_profil ? " selected" : "") + ">" + esc(p.nom + (p.email ? " (" + p.email + ")" : "")) + "</option>"; }).join("") + "</select>" : "") +
       '<div id="demarrage"></div></div>') +
-      '<div class="carte"><h2>🧩 ' + L("Extension Chrome", "Chrome extension") + '</h2><p><a href="#extension">' + L("Installer ou vérifier l'extension « lecteur Shein et Temu »", "Install or check the “Shein and Temu reader” extension") + "</a></p></div>" +
+      '<div class="carte"><h2>' + L("Extension Chrome", "Chrome extension") + '</h2><p><a href="#extension">' + L("Installer ou vérifier l'extension « lecteur Shein et Temu »", "Install or check the “Shein and Temu reader” extension") + "</a></p></div>" +
       (enLigne()
-        ? '<div class="carte"><h2>⬆️ ' + L("Mise à jour", "Update") + '</h2><p class="aide">' + L("Version : ", "Version: ") + esc(ETAT.etat.version) + L(". Le site se met à jour tout seul, pour toi et ton employée, à chaque modification envoyée sur GitHub.", ". The site updates by itself, for you and your employee, every time a change is sent to GitHub.") + "</p></div>"
-        : '<div class="carte"><h2>⬆️ ' + L("Mise à jour", "Update") + '</h2><p id="mv" class="aide">' + L("Version installée : ", "Installed version: ") + esc(ETAT.etat.version) + '</p><button id="maj">⬆️ ' + L("Mettre à jour maintenant", "Update now") + "</button></div>") +
-      '<div class="carte"><h2>📦 ' + L("Tes données", "Your data") + '</h2><p class="aide">' + L("Comptes, articles, annonces, photos et clés, dans un seul fichier. Garde-le pour toi : il contient tes clés.", "Accounts, items, listings, photos and keys, in a single file. Keep it to yourself: it contains your keys.") + "</p>" +
-        '<p><a class="bouton" href="/api/donnees.zip" download>⬇️ ' + (enLigne() ? L("Télécharger une sauvegarde", "Download a backup") : L("Exporter mes données (pour la mise en ligne)", "Export my data (to go online)")) + "</a></p>" +
-        (enLigne() ? "<label>" + L("Importer les données d'un PC (fichier exporté depuis Vinted Auto sur ce PC)", "Import data from a PC (file exported from Vinted Auto on that PC)") + '</label><div class="ligne"><input type="file" id="fichierImport" accept=".zip" class="etire"><button id="importer">⬆️ ' + L("Importer", "Import") + '</button></div><p class="aide">' +
+        ? '<div class="carte"><h2>' + L("Mise à jour", "Update") + '</h2><p class="aide">' + L("Version : ", "Version: ") + esc(ETAT.etat.version) + L(". Le site se met à jour tout seul, pour toi et ton employée, à chaque modification envoyée sur GitHub.", ". The site updates by itself, for you and your employee, every time a change is sent to GitHub.") + "</p></div>"
+        : '<div class="carte"><h2>' + L("Mise à jour", "Update") + '</h2><p id="mv" class="aide">' + L("Version installée : ", "Installed version: ") + esc(ETAT.etat.version) + '</p><button id="maj">' + L("Mettre à jour maintenant", "Update now") + "</button></div>") +
+      '<div class="carte"><h2>' + L("Tes données", "Your data") + '</h2><p class="aide">' + L("Comptes, articles, annonces, photos et clés, dans un seul fichier. Garde-le pour toi : il contient tes clés.", "Accounts, items, listings, photos and keys, in a single file. Keep it to yourself: it contains your keys.") + "</p>" +
+        '<p><a class="bouton" href="/api/donnees.zip" download>' + (enLigne() ? L("Télécharger une sauvegarde", "Download a backup") : L("Exporter mes données (pour la mise en ligne)", "Export my data (to go online)")) + "</a></p>" +
+        (enLigne() ? "<label>" + L("Importer les données d'un PC (fichier exporté depuis Vinted Auto sur ce PC)", "Import data from a PC (file exported from Vinted Auto on that PC)") + '</label><div class="ligne"><input type="file" id="fichierImport" accept=".zip" class="etire"><button id="importer">' + L("Importer", "Import") + '</button></div><p class="aide">' +
           L("Cela remplace les articles, annonces et comptes du site par ceux du fichier (une copie de l'ancienne base est gardée). Les clés déjà réglées ici sont gardées.", "This replaces the site's items, listings and accounts with those in the file (a copy of the old base is kept). Keys already set here are kept.") + "</p>" : "") + "</div>";
     function enregistrerCles() {
       var cles = {}; $$("[data-cle]").forEach(function (i) { if (i.value.trim()) cles[i.dataset.cle] = i.value.trim(); });
@@ -1359,7 +1353,7 @@ function pageReglages() {
         });
       }
       envoyerDepuis(0).then(function (r) { b.textContent = "✔"; toast(r.message, 9000); attendreRedemarrage(); })
-        .catch(function (e) { toast(e.message, 12000); b.disabled = false; b.textContent = "⬆️ " + L("Importer", "Import"); });
+        .catch(function (e) { toast(e.message, 12000); b.disabled = false; b.textContent = "" + L("Importer", "Import"); });
     };
     $("#sauverR").onclick = $("#sauverR2").onclick = $("#sauverA").onclick = function () {
       var r = {}; $$("[data-r]").forEach(function (i) { r[i.dataset.r] = i.type === "checkbox" ? (i.checked ? "1" : "0") : i.value; });
@@ -1372,7 +1366,7 @@ function pageReglages() {
         b.disabled = true; b.textContent = "…";
         avant.then(function () { return api("POST", "/api/tester", { quoi: b.dataset.test }); })
           .then(function (r) { toast("✔ " + r.message, 7000); rafraichirEtat().then(pageReglages); })
-          .catch(function (e) { toast("✖ " + e.message, 9000); b.disabled = false; b.textContent = L("Tester", "Test"); });
+          .catch(function (e) { toast("" + e.message, 9000); b.disabled = false; b.textContent = L("Tester", "Test"); });
       };
     });
     if ($("#profilChrome")) $("#profilChrome").onchange = function () {
@@ -1393,7 +1387,7 @@ function pageReglages() {
     if ($("#maj")) $("#maj").onclick = function () {
       var b = this; b.disabled = true; b.textContent = L("Téléchargement…", "Downloading…");
       api("POST", "/api/maj").then(function (r) { toast(r.message, 8000); attendreRedemarrage(); })
-        .catch(function (e) { toast(e.message, 8000); b.disabled = false; b.textContent = "⬆️ " + L("Mettre à jour maintenant", "Update now"); });
+        .catch(function (e) { toast(e.message, 8000); b.disabled = false; b.textContent = "" + L("Mettre à jour maintenant", "Update now"); });
     };
   }).catch(function (e) { $("#r").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
 }
@@ -1408,9 +1402,9 @@ function blocAcces(a) {
   if (!a.ouvert) { el.innerHTML = '<p class="erreur">' + L("Le site doit redémarrer : ferme la fenêtre noire puis relance Vinted Auto.", "The site must restart: close the black window then start Vinted Auto again.") + "</p>"; return; }
   var lien = function (ip) { return "http://" + ip + ":" + a.port; };
   var ts = a.tailscale[0], lo = a.local[0];
-  var html = '<div class="grille2" style="margin-top:12px"><div><h3>🏠 ' + L("Même wifi", "Same wifi") + "</h3>" +
+  var html = '<div class="grille2" style="margin-top:12px"><div><h3>' + L("Même wifi", "Same wifi") + "</h3>" +
     (lo ? '<p><code>' + esc(lien(lo)) + '</code> <button class="petit" data-copier-lien="' + esc(lien(lo)) + '">📋</button></p>' : '<p class="aide">' + L("Pas de réseau local.", "No local network.") + "</p>") +
-    "</div><div><h3>🌍 Tailscale</h3>" +
+    "</div><div><h3>Tailscale</h3>" +
     (ts ? '<p><code>' + esc(lien(ts)) + '</code> <button class="petit" data-copier-lien="' + esc(lien(ts)) + '">📋</button></p>' : '<p class="aide">' + L("Installe Tailscale sur ce PC pour un accès depuis chez elle.", "Install Tailscale on this PC for access from her home.") + "</p>") + "</div></div>";
   el.innerHTML = html;
   $$("[data-copier-lien]", el).forEach(function (b) { b.onclick = function () { copier(b.dataset.copierLien, L("Lien", "Link")); }; });
@@ -1425,7 +1419,7 @@ function pageExtension() {
     (ok ? '<div class="alerte vert">✔ ' + L("L'extension est installée dans ce navigateur.", "The extension is installed in this browser.") + (extensionAncienne() ? " " + L("Mets-la à jour : chrome://extensions › ↻ sur « Vinted Auto ».", "Update it: chrome://extensions › ↻ on “Vinted Auto”.") : "") + "</div>" : "") +
     '<div class="carte"><p>' + L("Shein et Temu bloquent les robots. Cette extension lit les fiches <b>dans ton propre Chrome</b>, connecté à tes comptes (donc avec tes prix). Elle ne lit jamais ton mot de passe. À installer une seule fois :", "Shein and Temu block robots. This extension reads the pages <b>in your own Chrome</b>, signed in to your accounts (so with your prices). It never reads your password. Install it once:") + "</p>" +
     '<ol class="etapes">' +
-    '<li><button id="ouvrir">📂 ' + L("Ouvrir le dossier de l'extension", "Open the extension folder") + '</button><br><span class="aide"><code>' + esc(dossier) + '</code> <button class="petit" id="cpd">📋</button></span></li>' +
+    '<li><button id="ouvrir">' + L("Ouvrir le dossier de l'extension", "Open the extension folder") + '</button><br><span class="aide"><code>' + esc(dossier) + '</code> <button class="petit" id="cpd">📋</button></span></li>' +
     "<li>" + L("Dans Chrome, ouvre ", "In Chrome, open ") + '<code>chrome://extensions</code> <button class="petit" id="cpu">📋</button></li>' +
     "<li>" + L("Active <b>Mode développeur</b> (en haut à droite).", "Turn on <b>Developer mode</b> (top right).") + "</li>" +
     "<li>" + L("Clique sur <b>Charger l'extension non empaquetée</b>.", "Click <b>Load unpacked</b>.") + "</li>" +
@@ -1451,7 +1445,7 @@ function pageExtensionADistance() {
     (ok ? '<div class="alerte vert">✔ ' + L("L'extension est installée dans ce navigateur.", "The extension is installed in this browser.") + (extensionAncienne() ? " " + L("Elle est ancienne : refais les étapes ci-dessous.", "It is outdated: do the steps below again.") : "") + "</div>" : "") +
     '<div class="carte"><p>' + L("Shein et Temu bloquent les robots. Cette extension lit les fiches <b>dans ce Chrome</b>, puis les envoie au site. À installer une seule fois sur chaque PC :", "Shein and Temu block robots. This extension reads the pages <b>in this Chrome</b>, then sends them to the site. Install it once on each PC:") + "</p>" +
     '<ol class="etapes">' +
-    '<li><a class="bouton principal" href="/extension.zip" download>⬇️ ' + L("Télécharger l'extension", "Download the extension") + "</a></li>" +
+    '<li><a class="bouton principal" href="/extension.zip" download>' + L("Télécharger l'extension", "Download the extension") + "</a></li>" +
     "<li>" + L("Dans Téléchargements : clic droit sur <b>vinted-auto-extension.zip</b> › <b>Extraire tout…</b> › choisis par exemple <code>Documents</code> › <b>Extraire</b>.", "In Downloads: right-click <b>vinted-auto-extension.zip</b> › <b>Extract all…</b> › pick for example <code>Documents</code> › <b>Extract</b>.") + "</li>" +
     "<li>" + L("Dans Chrome, ouvre ", "In Chrome, open ") + '<code>chrome://extensions</code> <button class="petit" id="cpu">📋</button></li>' +
     "<li>" + L("Active <b>Mode développeur</b> (en haut à droite).", "Turn on <b>Developer mode</b> (top right).") + "</li>" +

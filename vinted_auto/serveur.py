@@ -448,7 +448,7 @@ def r_etat(h):
         "extension_dossier": str(EXTENSION_DOSSIER), "donnees": str(DONNEES),
         "publier_auto": db.reglage("publier_auto") == "1",
         "photos_auto": atelier.photos_auto_actives(),
-        "photos_mode_api": db.reglage("photos_auto") == "1",
+        "photos_mode_api": atelier.photos_auto_actives(),
         "prix_regle": {k: db.reglage(k) for k in CLES_PRIX},
         "moteur": db.reglage("photos_moteur") or "gemini",
     })
@@ -460,10 +460,8 @@ def r_tableau(h):
 
 
 def r_mode(h):
-    """Les 2 interrupteurs du haut : photos par l'API ou à la main ; publication automatique ou bouton « Publier »."""
+    """Publication automatique ou bouton « Publier » (les photos passent toujours par l'API depuis la 4.11)."""
     d = h.corps_json()
-    if "photos_api" in d:
-        db.set_reglage("photos_auto", "1" if d["photos_api"] else "0")
     if "publier_auto" in d:
         db.set_reglage("publier_auto", "1" if d["publier_auto"] else "0")
     r_etat(h)
