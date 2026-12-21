@@ -1,5 +1,6 @@
 """Appels à Claude Haiku 5.5 (le modèle le moins cher) pour les textes."""
 import json
+import random
 
 from . import config, db
 from .vinted import COULEURS, MATIERES
@@ -270,8 +271,8 @@ Réponds uniquement avec le prompt, sans titre ni explication, en 6 à 10 lignes
 
 
 # Le logement du compte : un vrai intérieur ordinaire où la personne vit, se déplace et prend ses affaires en photo.
-LOGEMENT = ("C'EST UN VRAI LOGEMENT ORDINAIRE ET HABITÉ, en intérieur : l'appartement d'une jeune femme normale en France, "
-            "propre et agréable mais pas une photo de magazine. Vrais meubles du quotidien (style IKEA, Maisons du Monde, "
+LOGEMENT = ("C'EST UN VRAI LOGEMENT ORDINAIRE ET HABITÉ, en intérieur : le logement d'une jeune femme normale en France, "
+            "avec SA personnalité, pas une photo de magazine. Vrais meubles du quotidien (style IKEA, Maisons du Monde, "
             "brocante), un peu de vie (plaid sur le canapé, coussins, quelques livres, une plante, un cadre, une prise ou un "
             "câble discret). Plusieurs meubles bien visibles qui serviront ensuite de supports pour poser des objets : table "
             "basse, meuble télé ou commode, bureau ou console, étagère, rebord de fenêtre ; et un grand miroir (sur pied ou "
@@ -280,7 +281,109 @@ LOGEMENT = ("C'EST UN VRAI LOGEMENT ORDINAIRE ET HABITÉ, en intérieur : l'appa
             "pièce.")
 
 
-def prompt_scene(idee: str, avec_fond: str = ""):
+# Chaque compte a SON logement, avec une vraie personnalité : on tire au hasard le type de pièce, le style, les couleurs,
+# la taille et la disposition, et un détail signature. Deux comptes ne doivent jamais avoir le même intérieur.
+PIECES = [
+    "un salon", "une chambre", "un studio où le lit et le coin salon partagent la même pièce", "une chambre sous les toits",
+    "un séjour avec coin salle à manger", "une chambre avec un coin bureau", "un salon d'appartement ancien",
+    "une grande pièce de vie ouverte sur la cuisine (la cuisine se voit à peine)", "une chambre d'étudiante",
+    "un salon de maison de campagne",
+]
+STYLES = [
+    ("rétro années 70", "fauteuil en velours côtelé, lampe champignon, papier peint géométrique orange et marron, tapis à poils longs"),
+    ("bohème", "tapis berbère, suspension en rotin, plantes partout, tissus à motifs, guirlande lumineuse"),
+    ("brocante / vintage chiné", "meubles dépareillés en bois patiné, vaisselier, miroir doré ancien, cadres anciens au mur"),
+    ("mid-century années 60", "enfilade en teck, fauteuil en cuir cognac, lampadaire arc, couleurs moutarde et vert"),
+    ("méditerranéen", "murs chaulés, terre cuite, lin, céramiques, bois flotté, bleu et blanc"),
+    ("maximaliste coloré", "murs peints en couleur vive, plein de cadres, coussins à motifs différents, objets chinés"),
+    ("industriel", "brique apparente, métal noir, étagère en bois brut et tubes, ampoules à filament"),
+    ("cottage / campagne anglaise", "papier peint fleuri, poutres, fauteuil à fleurs, plaid en laine, bois peint"),
+    ("art déco", "velours vert émeraude ou bleu nuit, laiton, miroir rond, motifs géométriques dorés"),
+    ("années 2000 / Y2K", "couleurs pastel acidulées, meubles en plastique ou en verre, posters, lampe à lave"),
+    ("scandinave coloré", "bois clair mais murs et textiles de couleur (vert sapin, rose, jaune), affiches graphiques"),
+    ("chambre de grand-mère revisitée", "napperons, meubles en merisier, papier peint à petites fleurs, abat-jour plissés"),
+    ("haussmannien", "moulures, parquet en point de Hongrie, cheminée en marbre, hauts plafonds, mélange ancien et moderne"),
+    ("japandi chaleureux", "bois sombre, lin, céramiques artisanales, futon bas, couleurs terre"),
+    ("étudiant récup", "meubles IKEA dépareillés, posters scotchés, guirlande, livres empilés, un peu de bazar"),
+    ("tropical", "papier peint feuillage, rotin, grandes plantes vertes, couleurs vert jungle et rose"),
+]
+PALETTES = [
+    "vert sauge et terracotta", "bleu canard et moutarde", "rose poudré et bordeaux", "orange brûlé et marron chocolat",
+    "vert bouteille et bois sombre", "jaune ocre et bleu marine", "lilas et vert d'eau", "rouge brique et crème",
+    "bleu ciel et jaune soleil", "kaki et rouille", "noir, blanc et rouge cerise", "violet prune et vieil or",
+]
+DISPOSITIONS = [
+    "petite pièce, fenêtre sur la gauche, le meuble principal contre le mur du fond",
+    "grande pièce haute de plafond, deux fenêtres au fond, meubles répartis le long des murs",
+    "pièce étroite et en longueur, vue depuis la porte, fenêtre tout au bout",
+    "pièce mansardée, plafond en pente, velux qui fait entrer la lumière d'en haut",
+    "pièce d'angle, fenêtres sur deux murs, lumière qui arrive de côté",
+    "pièce moyenne, fenêtre à droite avec un rideau coloré, coin lecture dans l'angle",
+    "petit studio vu de biais, porte-fenêtre ouverte sur un balcon (le balcon se devine à peine)",
+    "pièce carrée vue de face, fenêtre derrière le meuble principal, contre-jour doux",
+]
+LUMIERES = [
+    "lumière du matin un peu froide", "soleil de fin d'après-midi qui fait des taches de lumière au sol",
+    "jour gris et doux d'hiver avec une lampe allumée", "lumière chaude d'une lampe le soir mélangée au jour qui tombe",
+    "plein jour lumineux, ombres franches",
+]
+REALISME = ("RENDU D'UNE VRAIE PHOTO, PAS D'IA : photo prise à l'iPhone par une vraie personne, légèrement de travers, avec du "
+            "grain, des ombres et une lumière irrégulière. Le logement est VÉCU : un peu de désordre naturel (un pull sur une "
+            "chaise, des chargeurs, une tasse, des livres de travers, des plantes un peu fatiguées), des textures réelles (bois "
+            "abîmé, tissu froissé, mur pas parfaitement lisse, traces d'usure). Des COULEURS franches et un STYLE marqué : "
+            "INTERDIT le tout gris-beige fade, le rendu lisse et symétrique, le décor de catalogue ou de magazine, la pièce trop "
+            "rangée, la perfection d'image générée.")
+# Le mannequin : une personne normale, pas une top modèle
+MANNEQUINS = [
+    "une femme de 24 ans, taille moyenne, silhouette normale avec un peu de hanches",
+    "une femme de 29 ans, plutôt petite, ronde et à l'aise dans son corps",
+    "une femme de 21 ans, grande et fine, un peu de taches de rousseur sur les bras",
+    "une femme de 33 ans, silhouette moyenne, épaules larges",
+    "une femme de 26 ans, petite et menue",
+    "une femme de 30 ans, taille moyenne, formes généreuses",
+    "une femme de 23 ans, grande, silhouette sportive",
+]
+CHEVEUX = [
+    "cheveux bruns mi-longs un peu ondulés", "cheveux blonds foncés longs et raides", "cheveux châtains courts au carré",
+    "cheveux roux longs bouclés", "cheveux noirs longs attachés en queue de cheval", "cheveux châtain clair avec une frange",
+    "cheveux bruns frisés volumineux", "cheveux blond cendré mi-longs",
+]
+TENUES_MANNEQUIN = [
+    "un pull en maille vert bouteille et un jean brut", "un sweat bordeaux et un jean noir", "un t-shirt rayé marine et "
+    "blanc et un jean droit", "une chemise en jean ouverte sur un débardeur noir et un pantalon beige foncé",
+    "un pull moutarde et un pantalon large marron", "un t-shirt rouille et une jupe en jean", "un gilet bleu ciel et un "
+    "pantalon cargo kaki", "un sweat gris chiné un peu trop grand et un legging noir",
+]
+
+
+def personnalite_fond(exclure=()) -> str:
+    """Une personnalité de logement tirée au hasard, différente des styles déjà pris par les autres comptes."""
+    r = random.SystemRandom()
+    libres = [s for s in STYLES if s[0] not in set(exclure)] or STYLES
+    style, details = r.choice(libres)
+    return (f"PERSONNALITÉ DE CE LOGEMENT (imposée, rien de générique) : {r.choice(PIECES)}, style {style} ({details}) ; "
+            f"couleurs dominantes : {r.choice(PALETTES)} ; disposition : {r.choice(DISPOSITIONS)} ; lumière : "
+            f"{r.choice(LUMIERES)}. Ajoute un ou deux détails uniques qui donnent une âme à la pièce (objet de famille, "
+            f"collection, affiche, souvenir de voyage). Style : {style}")
+
+
+def style_de_personnalite(texte: str) -> str:
+    """Le nom du style tiré (mémorisé pour que deux comptes n'aient pas le même)."""
+    return texte.rsplit("Style : ", 1)[-1].strip() if "Style : " in texte else ""
+
+
+def personnalite_mannequin() -> str:
+    r = random.SystemRandom()
+    return (f"LA PERSONNE (imposée) : {r.choice(MANNEQUINS)}, {r.choice(CHEVEUX)}, visage ordinaire et sympathique (PAS une "
+            f"top modèle, pas parfaite : une vraie personne normale, peau naturelle avec son grain, ses petites imperfections), "
+            f"habillée de {r.choice(TENUES_MANNEQUIN)} (des couleurs réelles, jamais un t-shirt blanc trop lumineux). ")
+
+
+GARDER = ("Reprends dans le prompt TOUTE la personnalité imposée ci-dessus (pièce, style, couleurs, disposition, lumière, "
+          "personne) sans l'adoucir ni la rendre plus neutre, et la consigne de rendu réaliste. ")
+
+
+def prompt_scene(idee: str, avec_fond: str = "", personnalite: str = ""):
     """Le MANNEQUIN du compte : la femme dans son logement (le fond). avec_fond = description du fond du compte, s'il
     sera joint à la demande : la femme est alors placée DANS ce logement-là."""
     if avec_fond:
@@ -288,46 +391,49 @@ def prompt_scene(idee: str, avec_fond: str = ""):
                 "dire de placer la femme DANS ce logement-là, en gardant exactement les murs, le sol, les meubles et la "
                 "lumière de la photo jointe, sans rien ajouter ni enlever. ")
     else:
-        lieu = LOGEMENT + " "
+        lieu = LOGEMENT + " " + (personnalite or personnalite_fond()) + ". " + REALISME + " "
     demande = ("Écris un prompt pour générer LE MANNEQUIN d'un compte Vinted : UNE femme chez elle, dans SON "
                "LOGEMENT, en une seule image. Elle servira de base à toutes les photos du compte où quelqu'un apparaît : c'est "
                "dans ce logement qu'elle prendra ses affaires en photo en s'y déplaçant (selfie dans le miroir, poignet ou cou "
                "en gros plan pour un bijou), et c'est ELLE qui portera les vêtements et les bijoux. " + lieu +
-               "La femme : européenne d'une vingtaine d'années, naturelle (pas une pose de mannequin pro, pas figée), debout, "
+               personnalite_mannequin() +
+               "Elle est naturelle (pas une pose de mannequin pro, pas figée), debout, "
                "posture détendue et spontanée (poids du corps sur une jambe, épaules relâchées, bras souples), comme "
-               "photographiée par une amie ; tenue neutre et ajustée (t-shirt blanc uni et jean clair) ; visage coupé juste "
-               "sous le menton ou caché par un téléphone. Cadrage : photo verticale 3:4 prise au smartphone avec un peu de recul, "
+               "photographiée par une amie ; visage coupé juste sous le menton ou caché par un téléphone. "
+               "Photo d'une vraie personne prise au téléphone, avec du grain et une lumière naturelle irrégulière, "
+               "pas un rendu lisse d'IA. Cadrage : photo verticale 3:4 prise au smartphone avec un peu de recul, "
                "elle en pied sur un côté de l'image, et LA PIÈCE bien visible et nette autour d'elle (on doit pouvoir décrire "
                "chaque meuble). Décris précisément peau, silhouette, longueur et couleur des cheveux, et chaque meuble de la "
                "pièce (matière, couleur, place), pour qu'on les reconnaisse d'une photo à l'autre. "
-               f"Idée de la vendeuse (adapte-la à un intérieur ordinaire si besoin) : {idee or 'salon lumineux, canapé beige, table basse en bois clair, meuble télé blanc, femme mince aux cheveux châtains'}")
+               + GARDER +
+               (f"Idée de la vendeuse (elle passe avant la personnalité tirée au hasard) : {idee}" if idee else ""))
     return _appel("prompt de scène", max_tokens=1500, system=SYSTEME_PROMPTS,
                   output_config={"effort": "low"}, messages=[{"role": "user", "content": demande}])
 
 
-def prompt_identite(quoi: str, idee: str, avec_scene: str = "", avec_fond: str = ""):
+def prompt_identite(quoi: str, idee: str, avec_scene: str = "", avec_fond: str = "", personnalite: str = ""):
     """Prompt pour créer le fond de référence d'un compte : « scene » (la femme dans son logement, pour les vêtements),
     « objet » (le même logement sans personne, où poser les objets) ou « bijou » (la même femme en gros plan).
     avec_scene = description de la scène du compte, si elle sera jointe à la demande : le décor et la femme en viennent."""
     if quoi == "scene":
-        return prompt_scene(idee, avec_fond)
+        return prompt_scene(idee, avec_fond, personnalite)
     if quoi == "objet":
         if avec_scene:
             source = ("La photo de la SCÈNE du compte sera jointe (on y voit " + avec_scene + ") : c'est le MÊME LOGEMENT, sans "
                       "la femme. Le prompt doit dire de garder exactement ce logement (mêmes murs, même sol, mêmes meubles, même "
                       "lumière) et de le montrer depuis un autre endroit de la pièce, plus près des meubles. ")
         else:
-            source = LOGEMENT + " "
+            source = LOGEMENT + " " + (personnalite or personnalite_fond()) + ". " + REALISME + " " + GARDER
         demande = ("Écris un prompt pour générer LE FOND d'un compte Vinted : son LOGEMENT, SANS PERSONNE, la pièce où "
                    "la vendeuse pose ensuite chaque objet vendu sur un de ses meubles (déco, lampe, rangement, électronique…), "
                    "et où l'on placera ensuite son mannequin. "
                    + source +
                    "Exigences : photo verticale 3:4 prise au smartphone, à hauteur d'yeux, comme si elle venait d'entrer dans la "
                    "pièce ; plusieurs meubles nets et bien visibles avec de la place libre dessus (table basse, meuble télé, "
-                   "commode, bureau, étagère) ; un intérieur ordinaire et vivant, pas de studio ni de décor de magazine ; "
-                   "lumière naturelle d'une fenêtre. Décris précisément les murs, le sol, chaque meuble, les matières et les "
-                   "couleurs pour qu'on reconnaisse ce logement d'une photo à l'autre. "
-                   f"Idée de la vendeuse : {idee or 'salon lumineux, canapé beige, table basse en bois clair, meuble télé blanc, murs crème, plante verte'}")
+                   "commode, bureau, étagère) ; un intérieur vivant avec du caractère, pas de studio ni de décor de "
+                   "magazine. Décris précisément les murs, le sol, chaque meuble, les matières et les couleurs pour qu'on "
+                   "reconnaisse ce logement d'une photo à l'autre. "
+                   + (f"Idée de la vendeuse (elle passe avant la personnalité tirée au hasard) : {idee}" if idee else ""))
     elif quoi == "bijou":
         if avec_scene:
             source = ("La photo de la SCÈNE du compte sera jointe (on y voit " + avec_scene + ") : c'est la MÊME FEMME, dans le "

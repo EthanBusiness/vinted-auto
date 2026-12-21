@@ -160,6 +160,25 @@ def test_objet_hors_piece_de_vie_sans_fond():
     assert "papier toilette" in regle and "guirlandes d'extérieur" in regle   # la règle donnée à l'IA
 
 
+
+def test_fonds_avec_personnalite_differente():
+    """Chaque nouveau logement a sa personnalité (pièce, style, couleurs, disposition), jamais le style d'un autre compte."""
+    from vinted_auto import ia, serveur
+    vus = []
+    ia._appel = lambda quoi, **kw: (vus.append(kw["messages"][0]["content"]) or "PROMPT", 0.0)
+    styles = set()
+    for i in range(6):
+        db.ex("INSERT OR REPLACE INTO comptes(id, login) VALUES (?, ?)", (f"p{i}", f"compte{i}"))
+        c = db.q1("SELECT * FROM comptes WHERE id = ?", (f"p{i}",))
+        serveur._prompt_fond(c, "objet", "")
+        assert "PERSONNALITÉ DE CE LOGEMENT" in vus[-1] and "PAS D'IA" in vus[-1] and "gris-beige" in vus[-1]
+        styles.add(db.q1("SELECT fond_style FROM comptes WHERE id = ?", (f"p{i}",))["fond_style"])
+    assert len(styles) == 6, styles                      # 6 comptes, 6 styles différents
+    serveur._prompt_fond(db.q1("SELECT * FROM comptes WHERE id = 'p0'"), "scene", "")
+    assert "PAS une top modèle" in vus[-1] and "t-shirt blanc uni et jean clair" not in vus[-1]
+    assert "beige, crème" not in atelier.AESTHETIC
+
+
 if __name__ == "__main__":
     for nom, f in list(globals().items()):
         if nom.startswith("test_"):
