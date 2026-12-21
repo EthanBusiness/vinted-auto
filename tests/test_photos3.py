@@ -72,7 +72,7 @@ def test_vetement_meme_cadrage_et_dos_sans_miroir():
     # Photo 3 : retouche de la photo 1, de dos sur place, pas d'image inversée, sans renvoyer le fond
     assert "RETOUCHE de la 1re photo" in dos and "PAS de miroir" in dos and "pas d'image inversée" in dos
     assert "SCÈNE du compte" not in dos and "MANNEQUIN du compte" not in dos
-    assert "miroir" not in face.replace("Pas de miroir", "")
+    assert "SELFIE DANS LE MIROIR" not in face and "n'ajoute AUCUN miroir" in face   # jamais de miroir ajouté
 
 
 def test_look_change_mais_meme_personne():
@@ -178,6 +178,8 @@ def test_fonds_avec_personnalite_differente():
         styles.add(db.q1("SELECT fond_style FROM comptes WHERE id = ?", (f"p{i}",))["fond_style"])
     assert len(styles) == 6, styles                      # 6 comptes, 6 styles différents
     serveur._prompt_fond(db.q1("SELECT * FROM comptes WHERE id = 'p0'"), "scene", "")
+    assert "PAS de miroir" in vus[-1] and "n'ajoute aucun miroir" in vus[-1]
+    assert "selfie dans le miroir" not in serveur.prompt_profil(db.q1("SELECT * FROM comptes WHERE id = 'p0'") | {"scene_fichier": "x.jpg"})
     assert "européenne" in vus[-1] and all(int(m.split(" de ")[1][:2]) <= 27 for m in ia.MANNEQUINS)
     assert "PAS une top modèle" in vus[-1] and "silhouette moyenne" in vus[-1] and "t-shirt blanc uni et jean clair" not in vus[-1]
     assert "beige, crème" not in atelier.AESTHETIC

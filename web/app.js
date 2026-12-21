@@ -1178,7 +1178,7 @@ function pagePhotos() {
 // ------------------------------------------------------------ page : comptes (état réel + identité)
 var FONDS = [
   { q: "objet", e: "🏠", fr: "① Fond : le logement, sans personne", en: "① Background: the home, nobody in it",
-    aideFr: "À faire en premier. L'environnement du compte (salon, chambre…), un intérieur normal avec des meubles et un miroir. Les objets sont posés sur ses meubles.", aideEn: "Do this first. The account's environment (living room, bedroom…), a normal interior with furniture and a mirror. Items are placed on its furniture." },
+    aideFr: "À faire en premier. L'environnement du compte (salon, chambre…), un intérieur normal avec ses meubles. Les objets sont posés sur ses meubles.", aideEn: "Do this first. The account's environment (living room, bedroom…), a normal interior with its furniture. Items are placed on its furniture." },
   { q: "scene", e: "👗", fr: "② Mannequin dans le fond", en: "② Model in the background",
     aideFr: "La personne du compte, créée DANS le fond. Elle porte les vêtements, les sacs et les bijoux (bijoux : seulement son poignet, son cou ou son oreille).", aideEn: "The account's person, made INSIDE the background. She wears the clothes, bags and jewellery (jewellery: only her wrist, neck or ear)." }
 ];
