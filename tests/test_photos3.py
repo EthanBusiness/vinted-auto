@@ -91,7 +91,7 @@ def test_objet_pose_sur_un_meuble_du_logement():
     face, dos = atelier.construire_prompts(analyse, FICHE, c, 3)
     assert "QU'ON VOIT SUR LA PHOTO DU FOND" in face and "s'était approchée" in face and "LOGEMENT" in face
     assert "REMPLIT 50 à 70 %" in face and "N'invente AUCUN meuble" in face and "jamais seul au milieu" in face
-    assert "ignore leur décor" in face and "ni trop lumineuse" in face          # pas la mise en scène Shein, pas surexposé
+    assert "Ignore leur décor" in face and "PRODUIT EN ACTION" in face and "DIFFÉRENTES de celles du site" in face and "ni trop lumineuse" in face          # pas la mise en scène Shein, pas surexposé
     assert "n'apparaît pas" in face                 # la femme de la scène n'est pas sur la photo de l'objet
     assert "AUTRE ANGLE" in dos and "câble" in dos and "RETOUCHE de la 1re photo" in dos and "même tasse" in dos
     assert "taille réelle" in face.lower() or "TAILLE RÉELLE" in face

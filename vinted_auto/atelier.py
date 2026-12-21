@@ -1357,9 +1357,15 @@ RIEN_INVENTE = ("RIEN D'INVENTÉ (aussi important que la règle n°1) : n'ajoute
                 "(décor, tenue de la personne) restent simples, neutres et clairement à part : on ne doit jamais croire qu'ils "
                 "sont vendus avec l'article. Si une partie de l'article n'est pas visible sur les photos, garde-la simple et "
                 "logique, sans y ajouter de détail.")
-PAS_SHEIN = ("LES PHOTOS DU SITE NE SERVENT QU'À COPIER LE PRODUIT : ignore leur décor, leur fond, leur éclairage de "
-             "studio et les objets posés sur ou autour du produit (vase, livres, fleurs, bougies, mannequin…). Ne les "
-             "reproduis pas : la photo se passe chez la personne, avec SES affaires à elle.")
+PAS_SHEIN = ("LES PHOTOS DU SITE NE SERVENT QU'À COPIER LE PRODUIT : ne recopie jamais leur mise en scène. Ignore leur "
+             "décor, leur fond, leur éclairage de studio et les objets posés sur, dans ou autour du produit (tasse, livres, "
+             "pinceaux, fleurs, bougies, mannequin…) : ne les reproduis pas tels quels. La photo se passe chez la personne, "
+             "avec SES affaires à elle.\n"
+             "PRODUIT EN ACTION : si le produit sert à contenir, ranger, porter ou présenter autre chose (pot, organiseur, "
+             "support, vase, étagère, boîte, plateau, porte-bijoux…), ne le laisse jamais vide : remplis-le de façon "
+             "logique pour montrer à quoi il sert, mais avec des choses DIFFÉRENTES de celles du site (autres modèles, "
+             "autres couleurs, autre quantité, autre disposition), banales et crédibles, comme ce que la personne a "
+             "vraiment chez elle. Ce contenu ne cache jamais la forme du produit.")
 LUMIERE_NATURELLE = ("LUMIÈRE : celle d'un vrai appartement, ni trop lumineuse ni surexposée : lumière de fenêtre de côté, "
                      "ombres douces mais présentes, coins de la pièce un peu plus sombres, blancs pas éclatants, couleurs "
                      "naturelles et un peu ternes comme sur une vraie photo de téléphone. Pas d'éclairage de studio, pas de "
@@ -2520,7 +2526,7 @@ def reparer_tailles_en_attente():
             db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
 
 
-VERSION_PROMPTS = "4.11.5"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
+VERSION_PROMPTS = "4.11.6"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
 
 
 def prompts_3_photos() -> int:
