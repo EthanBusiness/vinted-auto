@@ -1361,7 +1361,10 @@ PAS_SHEIN = ("LES PHOTOS DU SITE NE SERVENT QU'À COPIER LE PRODUIT : ne recopie
              "décor, leur fond, leur éclairage de studio et les objets posés sur, dans ou autour du produit (tasse, livres, "
              "pinceaux, fleurs, bougies, mannequin…) : ne les reproduis pas tels quels. La photo se passe chez la personne, "
              "avec SES affaires à elle.\n"
-             "PRODUIT EN ACTION : si le produit sert à contenir, ranger, porter ou présenter autre chose (pot, organiseur, "
+             "PRODUIT EN ACTION, quel qu'il soit : l'acheteur doit se projeter. Montre-le à l'endroit où on s'en sert "
+             "VRAIMENT et en train de servir (lampe allumée, support qui tient le téléphone, organiseur d'évier à côté de "
+             "l'évier avec une éponge et du liquide vaisselle dedans…), jamais dans une pièce où il n'a rien à faire. "
+             "Si le produit sert à contenir, ranger, porter ou présenter autre chose (pot, organiseur, "
              "support, vase, étagère, boîte, plateau, porte-bijoux…), ne le laisse jamais vide : remplis-le de façon "
              "logique pour montrer à quoi il sert, mais avec des choses DIFFÉRENTES de celles du site (autres modèles, "
              "autres couleurs, autre quantité, autre disposition), banales et crédibles, comme ce que la personne a "
@@ -1419,7 +1422,7 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
             "- S'il y a un tableau des tailles, un schéma de dimensions ou une image avec du texte, ignore-la.",
             f"Le produit : {produit}",
         ]
-        place = ("OÙ EST LE PRODUIT : la personne a posé le produit sur le meuble le plus logique de son logement pour ce "
+        place = ("OÙ EST LE PRODUIT : la personne a posé le produit là où elle s'en sert vraiment, sur le meuble le plus logique pour ce "
                  "produit (table basse, meuble télé, bureau, commode, étagère, table de chevet, rebord de fenêtre…) PARMI "
                  "CEUX QU'ON VOIT SUR LA PHOTO DU FOND. Un produit qui se pose au sol (petite table, meuble, panier, lampe "
                  "sur pied) est posé au sol CONTRE un meuble ou un mur existant (à côté du canapé, près de la fenêtre), "
@@ -2526,7 +2529,7 @@ def reparer_tailles_en_attente():
             db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
 
 
-VERSION_PROMPTS = "4.11.6"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
+VERSION_PROMPTS = "4.11.7"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
 
 
 def prompts_3_photos() -> int:
