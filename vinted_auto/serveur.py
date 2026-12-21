@@ -1054,7 +1054,15 @@ def _prompt_fond(c: dict, quoi: str, idee: str) -> str:
         texte, _ = ia.prompt_identite(quoi, idee, avec_fond=c.get("objet_description") or "un logement")
         texte = texte.strip() + "\nLA PHOTO JOINTE est le fond du compte : place la femme dans CE logement, sans le changer."
     else:
-        texte, _ = ia.prompt_identite(quoi, idee, (c.get("scene_description") or "une femme chez elle") if ref else "")
+        perso = ""
+        if not ref and quoi in ("objet", "scene"):
+            # Nouveau logement : une personnalité tirée au hasard, avec un style qu'aucun autre compte n'a déjà
+            pris = [x["fond_style"] for x in db.q("SELECT fond_style FROM comptes WHERE id != ? AND fond_style != ''",
+                                                  (c["id"],))]
+            perso = ia.personnalite_fond(pris)
+            db.ex("UPDATE comptes SET fond_style = ? WHERE id = ?", (ia.style_de_personnalite(perso), c["id"]))
+        texte, _ = ia.prompt_identite(quoi, idee, (c.get("scene_description") or "une femme chez elle") if ref else "",
+                                      personnalite=perso)
         texte = texte.strip()
         if ref:
             texte += ("\nLA PHOTO JOINTE est le mannequin du compte dans son logement : garde exactement le même logement" +

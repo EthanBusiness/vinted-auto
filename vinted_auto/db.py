@@ -142,6 +142,7 @@ COLONNES_AJOUTEES["comptes"].update({
     # Identité du compte : un fond par type d'article (la scène = mannequin dans son décor, pour les vêtements)
     "objet_fichier": "TEXT DEFAULT ''", "objet_description": "TEXT DEFAULT ''", "prompt_objet": "TEXT DEFAULT ''",
     "bijou_fichier": "TEXT DEFAULT ''", "bijou_description": "TEXT DEFAULT ''", "prompt_bijou": "TEXT DEFAULT ''",
+    "fond_style": "TEXT DEFAULT ''",   # style tiré pour le logement du compte (deux comptes n'ont jamais le même)
 })
 
 

@@ -1316,10 +1316,10 @@ def _pose(liste: list, graine: int) -> str:
 
 # Style « Pinterest / aesthetic » qui donne envie, mais qui reste une photo de particulière crédible sur Vinted
 # (pas une pub de catalogue : sinon l'acheteur se méfie).
-AESTHETIC = ("STYLE : esthétique « Pinterest / aesthetic » qui donne envie de cliquer : lumière naturelle douce et dorée "
-             "(lumière de fenêtre, fin d'après-midi), tons chauds et doux (beige, crème, bois clair, blanc cassé, touches de "
-             "vert), ambiance cosy, calme et soignée, composition épurée avec de l'espace autour, quelques détails de vie "
-             "choisis (plante, livre, linge froissé, tasse) qui restent discrets. MAIS on est sur Vinted : ça reste une vraie "
+AESTHETIC = ("STYLE : une photo qui donne envie de cliquer, avec de la personnalité : lumière naturelle (lumière de "
+             "fenêtre), les couleurs et le style propres au logement du compte (jamais tout gris-beige fade), quelques "
+             "détails de vie (plante, livre, linge froissé, tasse) qui restent discrets, du grain et de petites "
+             "imperfections de vraie photo, pas un rendu lisse d'IA. MAIS on est sur Vinted : ça reste une vraie "
              "photo de particulière qui a du goût, prise chez elle au smartphone, pas une publicité ni un shooting de "
              "catalogue : pas de décor trop parfait ou trop luxueux, pas de filtre exagéré, pas de flou artificiel excessif. "
              "Les couleurs de l'article ne sont JAMAIS modifiées par la lumière ou l'ambiance : elles restent fidèles au site. "
