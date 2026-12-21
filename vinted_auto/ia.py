@@ -342,12 +342,12 @@ REALISME = ("RENDU D'UNE VRAIE PHOTO, PAS D'IA : photo prise à l'iPhone par une
             "est assorti, tout beige et lisse, rendu de catalogue ou de magazine, perfection d'image générée.")
 # Le mannequin : une personne normale, silhouette moyenne, ni top modèle, ni caricature
 MANNEQUINS = [
-    "une femme de 24 ans, taille moyenne, silhouette moyenne et naturelle",
-    "une femme de 27 ans, taille moyenne, plutôt mince sans être maigre",
-    "une femme de 22 ans, plutôt grande, silhouette moyenne",
-    "une femme de 30 ans, taille moyenne, silhouette normale, un peu de hanches",
-    "une femme de 25 ans, plutôt petite, silhouette moyenne",
-    "une femme de 28 ans, taille moyenne, silhouette sportive sans excès",
+    "une jeune femme européenne de 22 ans, taille moyenne, silhouette moyenne et naturelle",
+    "une jeune femme européenne de 25 ans, taille moyenne, plutôt mince sans être maigre",
+    "une jeune femme européenne de 21 ans, plutôt grande, silhouette moyenne",
+    "une jeune femme européenne de 26 ans, taille moyenne, silhouette normale, un peu de hanches",
+    "une jeune femme européenne de 23 ans, plutôt petite, silhouette moyenne",
+    "une jeune femme européenne de 24 ans, taille moyenne, silhouette sportive sans excès",
 ]
 CHEVEUX = [
     "cheveux bruns mi-longs un peu ondulés", "cheveux blond foncé longs et raides", "cheveux châtains mi-longs",
