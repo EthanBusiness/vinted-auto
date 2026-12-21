@@ -20,9 +20,9 @@ function pastillesComptes(liste, coul) {
 
 function pageBestsellers() {
   var minuteur = null;
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>🏆 ' + L("Best-sellers", "Best-sellers") + '</h1><p class="sous-titre" id="bsSous">' +
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Best-sellers", "Best-sellers") + '</h1><p class="sous-titre" id="bsSous">' +
     L("Ce qui se vend, sur quel compte, et où le remettre.", "What sells, on which account, and where to post it next.") + '</p></div>' +
-    '<button id="bsMaj">🔄 ' + L("Actualiser", "Refresh") + "</button></div>" +
+    '<button id="bsMaj">' + L("Actualiser", "Refresh") + "</button></div>" +
     '<div class="filtres"><div class="segment">' + [[7, L("7 derniers jours", "Last 7 days")], [30, L("30 derniers jours", "Last 30 days")]].map(function (x) {
       return '<button data-j="' + x[0] + '" class="' + (x[0] === BEST.jours ? "actif" : "") + '">' + x[1] + "</button>";
     }).join("") + '</div><select id="bsCompte" style="width:auto"><option value="">' + L("Tous les comptes", "All accounts") + "</option></select></div>" +
@@ -48,7 +48,7 @@ function pageBestsellers() {
       if (!$("#bs")) return;
       // 502 / 503 / 504 : le site en ligne redémarre (mise à jour Railway) : on réessaie tout seul
       if (/\b(502|503|504)\b/.test(e.message)) {
-        $("#bs").innerHTML = '<div class="carte"><p>⏳ ' + L("Le site redémarre (mise à jour en cours). Je réessaie tout seul dans quelques secondes…", "The site is restarting (update in progress). Retrying in a few seconds…") + "</p></div>";
+        $("#bs").innerHTML = '<div class="carte"><p>' + L("Le site redémarre (mise à jour en cours). Je réessaie tout seul dans quelques secondes…", "The site is restarting (update in progress). Retrying in a few seconds…") + "</p></div>";
         clearTimeout(minuteur); minuteur = setTimeout(function () { if ($("#bs")) charger(); }, 8000);
         return;
       }
@@ -63,7 +63,7 @@ function pageBestsellers() {
     }
     if (!r.pret) {
       $("#bs").innerHTML = r.erreur ? '<p class="erreur">' + esc(r.erreur) + "</p>" :
-        '<div class="carte"><p>⏳ ' + L("Lecture de tes ventes des 30 derniers jours dans Scalency…", "Reading your last 30 days of sales from Scalency…") + (r.progression ? " " + esc(r.progression) : "") + "</p></div>";
+        '<div class="carte"><p>' + L("Lecture de tes ventes des 30 derniers jours dans Scalency…", "Reading your last 30 days of sales from Scalency…") + (r.progression ? " " + esc(r.progression) : "") + "</p></div>";
       return;
     }
     var sel = $("#bsCompte");
@@ -82,13 +82,13 @@ function pageBestsellers() {
       kpi("↩️", t.annulees, L("annulées", "cancelled") + (t.ventes + t.annulees ? " (" + Math.round(100 * t.annulees / (t.ventes + t.annulees)) + " %)" : ""), "var(--rouge)") + "</div>";
 
     if (!BEST.compte && r.comptes.length) {
-      h += '<div class="carte"><h2>👤 ' + L("Ventes par compte", "Sales per account") + '</h2><div class="tableau"><table><thead><tr><th>' + L("Compte", "Account") + "</th><th>" + L("Ventes", "Sales") + "</th><th>" + L("Chiffre d'affaires", "Revenue") + "</th><th>" + L("Annulées", "Cancelled") + "</th><th>" + L("Annonces en ligne", "Live listings") + "</th></tr></thead><tbody>" +
+      h += '<div class="carte"><h2>' + L("Ventes par compte", "Sales per account") + '</h2><div class="tableau"><table><thead><tr><th>' + L("Compte", "Account") + "</th><th>" + L("Ventes", "Sales") + "</th><th>" + L("Chiffre d'affaires", "Revenue") + "</th><th>" + L("Annulées", "Cancelled") + "</th><th>" + L("Annonces en ligne", "Live listings") + "</th></tr></thead><tbody>" +
         r.comptes.map(function (c) {
           return '<tr><td><a href="#" data-compte="' + esc(c.login) + '"><b>' + esc(c.login) + "</b></a> " + (c.statut && c.statut !== "ok" ? badgeCompte(c.statut) : "") + "</td><td>" + c.ventes + "</td><td>" + euros(c.ca) + "</td><td>" + (c.annulees || "–") + "</td><td>" + (r.lecture_en_ligne ? c.en_ligne : "–") + "</td></tr>";
         }).join("") + "</tbody></table></div></div>";
     }
 
-    h += '<div class="carte"><h2>🏆 ' + L("Articles les plus vendus", "Best-selling items") + '</h2><p class="aide">' +
+    h += '<div class="carte"><h2>' + L("Articles les plus vendus", "Best-selling items") + '</h2><p class="aide">' +
       L("Clique sur un article pour voir ses comptes et le mettre sur d'autres comptes. La marge = prix moyen moins le prix Shein connu par Vinted Auto (vide si l'article n'est pas passé par Vinted Auto).", "Click an item to see its accounts and post it on other accounts. Margin = average price minus the Shein price Vinted Auto knows (empty if the item didn't go through Vinted Auto).") + "</p>" +
       (r.lignes.length ? '<div class="liste">' + r.lignes.map(ligne).join("") + "</div>" : '<p class="vide">' + L("Aucune vente sur cette période.", "No sales in this period.") + "</p>") + "</div>";
     $("#bs").innerHTML = h;
@@ -124,14 +124,14 @@ function pageBestsellers() {
       '<div style="text-align:right"><b style="font-size:22px">' + l.ventes + "</b><div class=\"aide\">" + (l.libres.length ? l.libres.length + L(" compte(s) libre(s)", " free account(s)") : L("partout", "everywhere")) + "</div></div>";
     if (ouvert) {
       h += '<div class="bs-detail" style="grid-column:1/-1;border-top:1px solid var(--bord);padding-top:12px;cursor:default">' +
-        '<p class="aide">🟢 ' + L("En ligne sur : ", "Live on: ") + (l.en_ligne_sur.length ? pastillesComptes(l.en_ligne_sur) : L("aucun compte en ce moment", "no account right now")) + "</p>" +
-        (l.en_cours_sur.length ? '<p class="aide">⏳ ' + L("En préparation dans Vinted Auto sur : ", "Being prepared in Vinted Auto on: ") + pastillesComptes(l.en_cours_sur) + "</p>" : "") +
-        (l.prix_achat ? '<p class="aide">💶 ' + L("Prix d'achat : ", "Purchase price: ") + euros(l.prix_achat) + "</p>" : "") +
-        '<p class="aide">' + (l.lien ? '<a href="' + esc(l.lien) + '" target="_blank" rel="noopener noreferrer">🔗 ' + L("Fiche Shein / Temu", "Shein / Temu page") + "</a>" : L("Lien Shein inconnu", "Shein link unknown")) +
-        (l.produit_id ? ' · <a href="#articles?produit=' + l.produit_id + '">🗂️ ' + L("Voir dans Articles", "See in Items") + "</a>" : "") + "</p>" +
+        '<p class="aide">' + L("En ligne sur : ", "Live on: ") + (l.en_ligne_sur.length ? pastillesComptes(l.en_ligne_sur) : L("aucun compte en ce moment", "no account right now")) + "</p>" +
+        (l.en_cours_sur.length ? '<p class="aide">' + L("En préparation dans Vinted Auto sur : ", "Being prepared in Vinted Auto on: ") + pastillesComptes(l.en_cours_sur) + "</p>" : "") +
+        (l.prix_achat ? '<p class="aide">' + L("Prix d'achat : ", "Purchase price: ") + euros(l.prix_achat) + "</p>" : "") +
+        '<p class="aide">' + (l.lien ? '<a href="' + esc(l.lien) + '" target="_blank" rel="noopener noreferrer">' + L("Fiche Shein / Temu", "Shein / Temu page") + "</a>" : L("Lien Shein inconnu", "Shein link unknown")) +
+        (l.produit_id ? ' · <a href="#articles?produit=' + l.produit_id + '">' + L("Voir dans Articles", "See in Items") + "</a>" : "") + "</p>" +
         (l.libres.length ? "<h3>" + L("Le mettre aussi sur :", "Also post it on:") + '</h3><div class="comptes-choix">' + l.libres.map(function (c) {
           return '<label class="compte-case"><input type="checkbox" class="bs-cc" value="' + esc(c.id) + '"><span>' + esc(c.login) + "</span></label>";
-        }).join("") + '</div><div class="ligne" style="margin-top:10px"><button class="principal" data-remettre="' + esc(l.cle) + '">🚀 ' + L("Mettre sur ces comptes", "Post on these accounts") + '</button><span class="aide">' +
+        }).join("") + '</div><div class="ligne" style="margin-top:10px"><button class="principal" data-remettre="' + esc(l.cle) + '">' + L("Mettre sur ces comptes", "Post on these accounts") + '</button><span class="aide">' +
           L("Une nouvelle annonce par compte (texte et photos propres au compte), comme une nouvelle annonce normale.", "One new listing per account (its own text and photos), like a normal new listing.") + "</span></div>" :
           '<p class="aide">' + L("Il est déjà sur tous tes comptes actifs.", "It's already on all your active accounts.") + "</p>") +
         "</div>";

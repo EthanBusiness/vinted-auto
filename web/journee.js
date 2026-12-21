@@ -5,11 +5,11 @@
 function pageJournee() {
   var admin = ETAT.role === "admin";
   var ouvert = {};      // formulaire ouvert par annonce : "photos" ou "signaler"
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + (admin ? "👥 " + L("Équipe", "Team") : "☀️ " + L("Ma journée", "My day")) +
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + (admin ? "" + L("Équipe", "Team") : "" + L("Ma journée", "My day")) +
     '</h1><p class="sous-titre">' + (admin
       ? L("La liste de tâches de ton employée, et ce qu'elle a fait aujourd'hui.", "Your employee's task list, and what she did today.")
       : L("Tes 3 missions du jour, dans l'ordre. Commence par la 1re, puis passe à la suivante.", "Your 3 missions for today, in order. Start with the 1st, then move on.")) +
-    '</p></div><button id="jrMaj">🔄 ' + L("Actualiser", "Refresh") + '</button></div><div id="jr"><p class="vide">…</p></div>';
+    '</p></div><button id="jrMaj">' + L("Actualiser", "Refresh") + '</button></div><div id="jr"><p class="vide">…</p></div>';
   $("#jrMaj").onclick = charger;
   var minuteur = null;
 
@@ -50,19 +50,19 @@ function pageJournee() {
         (admin ? L("Tu peux la remettre dans ", "You can turn it back on in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>." : "") + "</p>";
     } else {
       h += r.nb_a_verifier
-        ? '<p><b>' + r.nb_a_verifier + "</b> " + L("annonce(s) à vérifier, déjà contrôlées par l'IA.", "listing(s) to check, already reviewed by the AI.") + '</p><a class="bouton principal gros" href="#verification">🔎 ' + L("Commencer la vérification", "Start checking") + "</a>"
-        : '<p class="vide">🎉 ' + L("Rien à vérifier pour le moment.", "Nothing to check right now.") +
+        ? '<p><b>' + r.nb_a_verifier + "</b> " + L("annonce(s) à vérifier, déjà contrôlées par l'IA.", "listing(s) to check, already reviewed by the AI.") + '</p><a class="bouton principal gros" href="#verification">' + L("Commencer la vérification", "Start checking") + "</a>"
+        : '<p class="vide">' + L("Rien à vérifier pour le moment.", "Nothing to check right now.") +
           (r.photos_en_preparation ? " " + r.photos_en_preparation + L(" annonce(s) attendent encore leurs photos : elles arriveront dans « Vérification ».", " listing(s) still waiting for photos: they will come to “Checking”.") : "") + "</p>";
     }
     h += "</div>";
 
     // Signalées (Ethan les traite ; l'employée voit juste qu'elles attendent)
     if (r.signalees.length) {
-      h += '<div class="carte" id="jrSignal"><h2>⚑ ' + (admin ? L("Ce que ton employée t'a signalé", "What your employee flagged") : L("Signalées à Ethan", "Flagged to Ethan")) + " (" + r.signalees.length + ")</h2>" +
+      h += '<div class="carte" id="jrSignal"><h2>' + (admin ? L("Ce que ton employée t'a signalé", "What your employee flagged") : L("Signalées à Ethan", "Flagged to Ethan")) + " (" + r.signalees.length + ")</h2>" +
         (admin ? '<p class="aide">' + L("Corrige l'annonce (bouton « Ouvrir »), puis clique ✅ pour la laisser partir. Ou refais les photos.", "Fix the listing (“Open” button), then click ✅ to let it go. Or redo the photos.") + "</p>" +
           r.signalees.map(function (a) { return carteVerif(a, r, true); }).join("")
           : '<div class="liste">' + r.signalees.map(function (a) {
-            return '<div class="aide">⚑ <b>' + esc(a.titre) + "</b> · " + esc(a.compte) + " — " + esc(a.verif_note) + "</div>";
+            return '<div class="aide"><b>' + esc(a.titre) + "</b> · " + esc(a.compte) + " — " + esc(a.verif_note) + "</div>";
           }).join("") + "</div>") + "</div>";
     }
 
@@ -70,8 +70,8 @@ function pageJournee() {
     h += '<div class="carte" id="jrRemises"><h2>② ' + L("Remettre les best-sellers sur d'autres comptes", "Re-post best-sellers on other accounts") + '</h2><p class="aide">' +
       L("Ces articles se sont vendus ces 30 derniers jours et ne sont pas encore sur tous les comptes. Les comptes libres sont cochés : décoche ceux que tu ne veux pas, puis clique. Les nouvelles annonces arriveront dans ① pour être vérifiées.", "These items sold in the last 30 days and aren't on every account yet. Free accounts are ticked: untick the ones you don't want, then click. The new listings will come to ① to be checked.") + "</p>";
     if (rem.sans_cle) h += '<p class="aide">' + L("La clé Scalency n'est pas encore remplie.", "The Scalency key isn't filled in yet.") + "</p>";
-    else if (!rem.pret) { h += rem.erreur ? '<p class="erreur">' + esc(rem.erreur) + "</p>" : '<p class="aide">⏳ ' + L("Lecture des ventes dans Scalency…", "Reading sales from Scalency…") + "</p>"; minuteur = setTimeout(function () { if ($("#jr")) charger(); }, 6000); }
-    else if (!rem.lignes.length) h += '<p class="vide">🎉 ' + L("Tous les best-sellers sont déjà sur tous les comptes.", "All best-sellers are already on every account.") + "</p>";
+    else if (!rem.pret) { h += rem.erreur ? '<p class="erreur">' + esc(rem.erreur) + "</p>" : '<p class="aide">' + L("Lecture des ventes dans Scalency…", "Reading sales from Scalency…") + "</p>"; minuteur = setTimeout(function () { if ($("#jr")) charger(); }, 6000); }
+    else if (!rem.lignes.length) h += '<p class="vide">' + L("Tous les best-sellers sont déjà sur tous les comptes.", "All best-sellers are already on every account.") + "</p>";
     else {
       h += '<div class="liste">' + rem.lignes.map(ligneRemise).join("") + "</div>";
       if (rem.total > rem.lignes.length) h += '<p class="aide">' + L("… et ", "… and ") + (rem.total - rem.lignes.length) + L(" autres dans ", " more in ") + '<a href="#bestsellers">' + L("Best-sellers", "Best-sellers") + "</a>.</p>";
@@ -85,7 +85,7 @@ function pageJournee() {
       '<p><b>' + f.ajoutes + " / " + r.objectif_sourcing + "</b> " + L("articles ajoutés aujourd'hui", "items added today") + (fini3 ? " 🎉" : "") + "</p>" +
       '<p class="aide">' + L("Cherche sur Shein des articles qui ont l'air de bien se vendre (toutes catégories), puis ajoute-les avec le bouton de l'extension ou dans « Nouvelle annonce ». Idées : regarde ce qui marche dans ", "Look on Shein for items that seem to sell well (any category), then add them with the extension button or in “New listing”. Ideas: see what works in ") +
       '<a href="#bestsellers">' + L("Best-sellers", "Best-sellers") + "</a>.</p>" +
-      '<div class="ligne"><a class="bouton principal" href="#ajouter">➕ ' + L("Ajouter des articles", "Add items") + "</a>" +
+      '<div class="ligne"><a class="bouton principal" href="#ajouter">' + L("Ajouter des articles", "Add items") + "</a>" +
       (admin ? '<span class="aide" style="margin-left:auto">' + L("Objectif par jour :", "Daily goal:") + '</span><input id="jrObj" type="number" min="0" max="500" value="' + r.objectif_sourcing + '" style="width:90px"><button id="jrObjOk">💾</button>' : "") +
       "</div></div>";
 
@@ -95,7 +95,7 @@ function pageJournee() {
 
   function blocAdmin(r) {
     var f = r.fait;
-    var h = '<div class="carte"><h2>📋 ' + L("Ce que ton employée a fait aujourd'hui", "What your employee did today") + '</h2><div class="grille4" style="margin-bottom:14px">' +
+    var h = '<div class="carte"><h2>' + L("Ce que ton employée a fait aujourd'hui", "What your employee did today") + '</h2><div class="grille4" style="margin-bottom:14px">' +
       kpi("✅", f.verifiees, L("annonces validées", "listings approved"), "var(--vert)") +
       kpi("🔁", f.refaites, L("photos à refaire", "photos to redo"), "var(--orange)") +
       kpi("⚑", f.signalees, L("signalées", "flagged"), "var(--rouge)") +
@@ -116,26 +116,26 @@ function pageJournee() {
   function carteVerif(a, r, signalee) {
     var shein = (a.images_article || []).slice(0, 4);
     var infos = [];
-    if (a.prix) infos.push("💶 <b>" + euros(a.prix) + "</b>" + (a.prix_achat ? ' <span class="aide">(' + L("achat ", "bought ") + euros(a.prix_achat) + ")</span>" : ""));
-    if (a.taille) infos.push("📏 " + L("Taille : ", "Size: ") + "<b>" + esc(a.taille) + "</b>");
-    if (a.variante) infos.push("🎯 " + esc(a.variante) + (a.variante_auto ? ' <span class="aide" style="color:var(--orange)">' + L("(choisie toute seule : vérifie que c'est bien celle des photos)", "(chosen automatically: check it matches the photos)") + "</span>" : ""));
-    if (a.catalogue) infos.push("🗂️ " + esc(a.catalogue));
+    if (a.prix) infos.push("<b>" + euros(a.prix) + "</b>" + (a.prix_achat ? ' <span class="aide">(' + L("achat ", "bought ") + euros(a.prix_achat) + ")</span>" : ""));
+    if (a.taille) infos.push("" + L("Taille : ", "Size: ") + "<b>" + esc(a.taille) + "</b>");
+    if (a.variante) infos.push("" + esc(a.variante) + (a.variante_auto ? ' <span class="aide" style="color:var(--orange)">' + L("(choisie toute seule : vérifie que c'est bien celle des photos)", "(chosen automatically: check it matches the photos)") + "</span>" : ""));
+    if (a.catalogue) infos.push("" + esc(a.catalogue));
     var h = '<div class="bloc jr-verif" id="v' + a.id + '">' +
       '<div class="ligne" style="margin-bottom:8px"><h2 class="etire" style="margin:0">' + esc(a.titre) + ' <span class="aide">· ' + esc(a.compte) + "</span></h2>" + badgeType(a.type) + "</div>" +
-      (signalee && a.verif_note ? '<div class="alerte rouge">⚑ ' + esc(a.verif_note) + "</div>" : "") +
-      (a.photos_auto_en_cours ? '<p class="aide">⏳ ' + L("Nouvelles photos en cours…", "New photos in progress…") + "</p>" : "") +
-      '<div class="jr-compare"><div><h3>🛍️ ' + L("Sur le site", "On the site") + ' <a class="aide" href="' + esc(a.lien) + '" target="_blank" rel="noopener noreferrer">' + L("ouvrir ↗", "open ↗") + '</a></h3><div class="jr-shein">' +
+      (signalee && a.verif_note ? '<div class="alerte rouge">' + esc(a.verif_note) + "</div>" : "") +
+      (a.photos_auto_en_cours ? '<p class="aide">' + L("Nouvelles photos en cours…", "New photos in progress…") + "</p>" : "") +
+      '<div class="jr-compare"><div><h3>' + L("Sur le site", "On the site") + ' <a class="aide" href="' + esc(a.lien) + '" target="_blank" rel="noopener noreferrer">' + L("ouvrir ↗", "open ↗") + '</a></h3><div class="jr-shein">' +
       (shein.length ? shein.map(function (u) { return '<img src="' + esc(u) + '" data-zoom="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer">'; }).join("") : '<p class="aide">' + L("Pas de photo du site.", "No site photo.") + "</p>") +
-      '</div></div><div><h3>📸 ' + L("Photos créées", "Created photos") + '</h3><div class="jr-crees">' +
+      '</div></div><div><h3>' + L("Photos créées", "Created photos") + '</h3><div class="jr-crees">' +
       (a.photo_face ? photoGrande(img(a.photo_face), L("1re photo", "1st photo")) : "") + (a.photo_zoom ? photoGrande(img(a.photo_zoom), L("2e photo (zoom)", "2nd photo (zoom)")) : "") + (a.photo_dos ? photoGrande(img(a.photo_dos), L("3e photo", "3rd photo")) : "") +
       "</div></div></div>" +
       '<p class="m">' + infos.join(" · ") + "</p>" +
-      (a.mesures ? '<p class="aide">📐 ' + L("Mesures du site : ", "Site measurements: ") + esc(a.mesures) + "</p>" : "") +
+      (a.mesures ? '<p class="aide">' + L("Mesures du site : ", "Site measurements: ") + esc(a.mesures) + "</p>" : "") +
       '<details><summary class="aide">' + L("Voir la description ", "See the description ") + tagVinted() + '</summary><p style="white-space:pre-wrap">' + esc(a.description || "") + "</p></details>" +
       '<div class="ligne" style="margin-top:10px">' +
-      '<button class="principal" data-ok="' + a.id + '">✅ ' + L("C'est bon", "Looks good") + "</button>" +
-      '<button data-form="' + a.id + '" data-type="photos">🔁 ' + L("Refaire les photos", "Redo the photos") + "</button>" +
-      (signalee ? "" : '<button class="fantome" data-form="' + a.id + '" data-type="signaler">⚑ ' + L("Signaler à Ethan", "Flag to Ethan") + "</button>") +
+      '<button class="principal" data-ok="' + a.id + '">' + L("C'est bon", "Looks good") + "</button>" +
+      '<button data-form="' + a.id + '" data-type="photos">' + L("Refaire les photos", "Redo the photos") + "</button>" +
+      (signalee ? "" : '<button class="fantome" data-form="' + a.id + '" data-type="signaler">' + L("Signaler à Ethan", "Flag to Ethan") + "</button>") +
       (admin || signalee ? '<a class="aide" href="#article/' + a.id + '" style="margin-left:auto">' + L("Ouvrir l'annonce ↗", "Open the listing ↗") + "</a>" : "") +
       "</div>" + formulaire(a, r) + "</div>";
     return h;
@@ -148,7 +148,7 @@ function pageJournee() {
     return '<div class="jr-form"><label>' + (t === "photos" ? L("Qu'est-ce qui ne va pas sur la photo ?", "What's wrong with the photo?") : L("Qu'est-ce qui ne va pas ?", "What's wrong?")) + "</label>" +
       '<select id="raison' + a.id + '">' + raisons.map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(L(x[1], x[2])) + "</option>"; }).join("") + "</select>" +
       "<label>" + L("Précision (facultatif)", "Details (optional)") + '</label><input id="note' + a.id + '" maxlength="300" placeholder="' + esc(L("ex : le sac est 2 fois trop grand", "e.g. the bag is twice too big")) + '">' +
-      '<div class="ligne" style="margin-top:8px"><button class="principal" data-envoyer="' + a.id + '" data-type="' + t + '">' + (t === "photos" ? "🔁 " + L("Refaire avec cette correction", "Redo with this correction") : "⚑ " + L("Envoyer à Ethan", "Send to Ethan")) + '</button><button class="fantome" data-fermer="' + a.id + '">' + L("Annuler", "Cancel") + "</button></div></div>";
+      '<div class="ligne" style="margin-top:8px"><button class="principal" data-envoyer="' + a.id + '" data-type="' + t + '">' + (t === "photos" ? "" + L("Refaire avec cette correction", "Redo with this correction") : "" + L("Envoyer à Ethan", "Send to Ethan")) + '</button><button class="fantome" data-fermer="' + a.id + '">' + L("Annuler", "Cancel") + "</button></div></div>";
   }
 
   function ligneRemise(l) {
@@ -160,7 +160,7 @@ function pageJournee() {
       (l.en_cours_sur.length ? " · ⏳ " + L("en préparation sur ", "being prepared on ") + l.en_cours_sur.map(esc).join(", ") : "") + "</div>" +
       '<div class="comptes-choix" style="margin-top:8px">' + l.libres.map(function (c) {
         return '<label class="compte-case coche"><input type="checkbox" class="jr-cc" checked value="' + esc(c.id) + '"><span>' + esc(c.login) + "</span></label>";
-      }).join("") + '</div><div class="ligne" style="margin-top:8px"><button class="principal" data-remettre="' + esc(l.cle) + '">🚀 ' + L("Mettre sur ces comptes", "Post on these accounts") + "</button></div></div></div>";
+      }).join("") + '</div><div class="ligne" style="margin-top:8px"><button class="principal" data-remettre="' + esc(l.cle) + '">' + L("Mettre sur ces comptes", "Post on these accounts") + "</button></div></div></div>";
   }
 
   function brancher(r) {
