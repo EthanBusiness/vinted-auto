@@ -157,8 +157,9 @@ Puis réponds en JSON, en français.
      Termine toujours par une ligne de 4 à 6 hashtags adaptés (#robe #mode … ou #deco #lampe …). Jamais « Shein » ni « Temu », jamais de prix.
 9. fond_compte : true ou false. Chaque compte Vinted a un FOND SIGNATURE (le décor de sa scène : chambre, salon, terrasse…) qui donne au compte son identité : on le reconnaît d'une annonce à l'autre. Décide si CET article doit être photographié dans ce décor :
    Ce décor n'est pas un fond plaqué : c'est le LOGEMENT de la personne qui vend. L'article y est posé sur un meuble (table basse, meuble télé, bureau, commode…) ou porté, puis photographié de près, comme si elle se déplaçait chez elle.
-   - true : presque toujours : tout article porté par la femme du compte, et tout objet qui se pose sur un meuble ou au sol d'un logement (déco, lampe, bougie, vase, rangement, électronique, accessoire…).
-   - false : seulement si l'article a besoin d'un lieu qu'un logement n'offre pas (piscine, jardin, voiture, salle de sport…) ou s'il est porté par une autre personne à qui ce logement ne convient pas.
+   Ce logement est une PIÈCE DE VIE (salon, chambre ou bureau). Il faut que la photo reste logique et crédible :
+   - true : tout article porté par la femme du compte, et tout objet qui a sa place dans un salon, une chambre ou un bureau (déco, lampe, bougie, vase, cadre, plaid, coussin, rangement, électronique, papeterie, accessoire de mode posé…).
+   - false : objet qui appartient à une AUTRE pièce ou à l'extérieur, où il serait illogique dans un salon : toilettes (dérouleur ou support de papier toilette, brosse WC), salle de bain (porte-savon, tapis de bain, rangement de douche), cuisine (organiseur de cuisine, ustensiles, vaisselle, épices, rangement de frigo), buanderie, entrée technique, extérieur (lumières ou guirlandes d'extérieur, jardin, terrasse, piscine, barbecue), voiture, animalerie (litière, gamelle), salle de sport ; ou article porté par une autre personne à qui ce logement ne convient pas. L'IA crée alors elle-même le bon lieu (mise_en_situation).
 10. presentation : comment montrer l'article sur les photos :
    - « femme_du_compte » : article pour FEMME ADULTE qui se porte (vêtement, lingerie, maillot, chaussures, sac, bijou, accessoire de mode) : porté par la femme de la scène du compte.
    - « autre_personne » : article qui se porte mais PAS par une femme adulte : vêtement ou chaussures homme, enfant, bébé ; vêtement, harnais ou collier pour chien ou chat ; accessoire clairement masculin… Un vêtement ou des chaussures se montrent TOUJOURS portés (ça vend beaucoup mieux) : jamais « objet_seul » pour un vêtement.
@@ -268,48 +269,82 @@ Le prompt doit produire UNE photo très réaliste, comme prise au smartphone (iP
 Réponds uniquement avec le prompt, sans titre ni explication, en 6 à 10 lignes."""
 
 
-def prompt_scene(idee: str):
-    """Fond + modèle générés ENSEMBLE : une seule image de référence par compte."""
-    demande = ("Écris un prompt pour générer LA PHOTO DE RÉFÉRENCE d'un compte Vinted : UNE femme dans SON décor, en une seule "
-               "image. Elle servira de base à toutes les photos du compte : c'est SON LOGEMENT, dans lequel elle prendra ensuite chaque "
-               "article en photo (selfie dans le miroir, objet posé sur un meuble), et c'est ELLE qui portera les vêtements. "
-               "Exigences : femme européenne d'une vingtaine d'années, naturelle (pas une pose de mannequin pro, pas figée), debout "
-               "de face, posture détendue et spontanée (poids du corps sur une jambe, épaules relâchées, bras souples), comme "
-               "photographiée par une amie ; tenue neutre et ajustée (t-shirt blanc uni et jean clair) ; cadrage vertical 3:4 "
-               "pris au smartphone, visage coupé juste sous le menton (ou caché par un téléphone), en pied ; LA PIÈCE bien visible "
-               "et assez nette autour d'elle, avec plusieurs meubles reconnaissables (canapé ou lit, table basse, meuble télé ou "
-               "commode, étagère, plante, grand miroir) ; lumière naturelle. Décris précisément peau, silhouette, longueur "
-               "et couleur des cheveux, et chaque meuble de la pièce (matière, couleur), pour qu'on les reconnaisse d'une "
-               "photo à l'autre. "
-               f"Idée de la vendeuse : {idee or 'jardin avec terrasse en bois et verdure, femme mince, cheveux châtains'}")
+# Le logement du compte : un vrai intérieur ordinaire où la personne vit, se déplace et prend ses affaires en photo.
+LOGEMENT = ("C'EST UN VRAI LOGEMENT ORDINAIRE ET HABITÉ, en intérieur : l'appartement d'une jeune femme normale en France, "
+            "propre et agréable mais pas une photo de magazine. Vrais meubles du quotidien (style IKEA, Maisons du Monde, "
+            "brocante), un peu de vie (plaid sur le canapé, coussins, quelques livres, une plante, un cadre, une prise ou un "
+            "câble discret). Plusieurs meubles bien visibles qui serviront ensuite de supports pour poser des objets : table "
+            "basse, meuble télé ou commode, bureau ou console, étagère, rebord de fenêtre ; et un grand miroir (sur pied ou "
+            "mural) pour les selfies. Lumière naturelle qui vient d'une fenêtre. INTERDIT : studio photo, fond uni, toile de "
+            "fond, éclairage de studio ou flash, décor de luxe ou d'hôtel, pièce vide, extérieur, flou artistique qui cache la "
+            "pièce.")
+
+
+def prompt_scene(idee: str, avec_fond: str = ""):
+    """Le MANNEQUIN du compte : la femme dans son logement (le fond). avec_fond = description du fond du compte, s'il
+    sera joint à la demande : la femme est alors placée DANS ce logement-là."""
+    if avec_fond:
+        lieu = ("La photo du FOND du compte sera jointe (on y voit " + avec_fond + ") : c'est SON logement. Le prompt doit "
+                "dire de placer la femme DANS ce logement-là, en gardant exactement les murs, le sol, les meubles et la "
+                "lumière de la photo jointe, sans rien ajouter ni enlever. ")
+    else:
+        lieu = LOGEMENT + " "
+    demande = ("Écris un prompt pour générer LE MANNEQUIN d'un compte Vinted : UNE femme chez elle, dans SON "
+               "LOGEMENT, en une seule image. Elle servira de base à toutes les photos du compte où quelqu'un apparaît : c'est "
+               "dans ce logement qu'elle prendra ses affaires en photo en s'y déplaçant (selfie dans le miroir, poignet ou cou "
+               "en gros plan pour un bijou), et c'est ELLE qui portera les vêtements et les bijoux. " + lieu +
+               "La femme : européenne d'une vingtaine d'années, naturelle (pas une pose de mannequin pro, pas figée), debout, "
+               "posture détendue et spontanée (poids du corps sur une jambe, épaules relâchées, bras souples), comme "
+               "photographiée par une amie ; tenue neutre et ajustée (t-shirt blanc uni et jean clair) ; visage coupé juste "
+               "sous le menton ou caché par un téléphone. Cadrage : photo verticale 3:4 prise au smartphone avec un peu de recul, "
+               "elle en pied sur un côté de l'image, et LA PIÈCE bien visible et nette autour d'elle (on doit pouvoir décrire "
+               "chaque meuble). Décris précisément peau, silhouette, longueur et couleur des cheveux, et chaque meuble de la "
+               "pièce (matière, couleur, place), pour qu'on les reconnaisse d'une photo à l'autre. "
+               f"Idée de la vendeuse (adapte-la à un intérieur ordinaire si besoin) : {idee or 'salon lumineux, canapé beige, table basse en bois clair, meuble télé blanc, femme mince aux cheveux châtains'}")
     return _appel("prompt de scène", max_tokens=1500, system=SYSTEME_PROMPTS,
                   output_config={"effort": "low"}, messages=[{"role": "user", "content": demande}])
 
 
-def prompt_identite(quoi: str, idee: str):
-    """Prompt pour créer le fond de référence d'un compte : « scene » (mannequin dans son décor, pour les vêtements),
-    « objet » (décor vide où poser les objets) ou « bijou » (mannequin en gros plan pour porter les bijoux)."""
+def prompt_identite(quoi: str, idee: str, avec_scene: str = "", avec_fond: str = ""):
+    """Prompt pour créer le fond de référence d'un compte : « scene » (la femme dans son logement, pour les vêtements),
+    « objet » (le même logement sans personne, où poser les objets) ou « bijou » (la même femme en gros plan).
+    avec_scene = description de la scène du compte, si elle sera jointe à la demande : le décor et la femme en viennent."""
     if quoi == "scene":
-        return prompt_scene(idee)
+        return prompt_scene(idee, avec_fond)
     if quoi == "objet":
-        demande = ("Écris un prompt pour générer LE DÉCOR DE RÉFÉRENCE d'un compte Vinted, SANS PERSONNE : une pièce réelle "
-                   "d'appartement où l'on posera ensuite chaque objet vendu (déco, cuisine, rangement, électronique…). "
-                   "Exigences : photo verticale 3:4 prise au smartphone, lumière naturelle douce, esthétique « Pinterest » cosy "
-                   "mais crédible (pas un décor de luxe), au premier plan une SURFACE LIBRE et bien visible (table, buffet, "
-                   "plan de travail ou étagère) où poser un objet, décor reconnaissable au second plan, légèrement flou. "
-                   "Décris précisément les murs, le sol, les meubles, les matières et les couleurs pour qu'on reconnaisse ce "
-                   "décor d'une photo à l'autre. "
-                   f"Idée de la vendeuse : {idee or 'salle à manger lumineuse, table en bois clair, murs crème, plante verte'}")
+        if avec_scene:
+            source = ("La photo de la SCÈNE du compte sera jointe (on y voit " + avec_scene + ") : c'est le MÊME LOGEMENT, sans "
+                      "la femme. Le prompt doit dire de garder exactement ce logement (mêmes murs, même sol, mêmes meubles, même "
+                      "lumière) et de le montrer depuis un autre endroit de la pièce, plus près des meubles. ")
+        else:
+            source = LOGEMENT + " "
+        demande = ("Écris un prompt pour générer LE FOND d'un compte Vinted : son LOGEMENT, SANS PERSONNE, la pièce où "
+                   "la vendeuse pose ensuite chaque objet vendu sur un de ses meubles (déco, lampe, rangement, électronique…), "
+                   "et où l'on placera ensuite son mannequin. "
+                   + source +
+                   "Exigences : photo verticale 3:4 prise au smartphone, à hauteur d'yeux, comme si elle venait d'entrer dans la "
+                   "pièce ; plusieurs meubles nets et bien visibles avec de la place libre dessus (table basse, meuble télé, "
+                   "commode, bureau, étagère) ; un intérieur ordinaire et vivant, pas de studio ni de décor de magazine ; "
+                   "lumière naturelle d'une fenêtre. Décris précisément les murs, le sol, chaque meuble, les matières et les "
+                   "couleurs pour qu'on reconnaisse ce logement d'une photo à l'autre. "
+                   f"Idée de la vendeuse : {idee or 'salon lumineux, canapé beige, table basse en bois clair, meuble télé blanc, murs crème, plante verte'}")
     elif quoi == "bijou":
+        if avec_scene:
+            source = ("La photo de la SCÈNE du compte sera jointe (on y voit " + avec_scene + ") : c'est la MÊME FEMME, dans le "
+                      "même logement. Le prompt doit dire de garder exactement sa peau, ses cheveux (couleur, longueur) et sa "
+                      "silhouette, avec la pièce de la scène floue derrière elle. ")
+        else:
+            source = "Femme européenne d'une vingtaine d'années, naturelle, chez elle (pièce ordinaire floue derrière elle). "
         demande = ("Écris un prompt pour générer LA MANNEQUIN DE RÉFÉRENCE des bijoux d'un compte Vinted : une seule femme, "
                    "en cadrage serré, qui portera ensuite chaque bijou vendu (collier, boucles d'oreilles, bague, bracelet). "
-                   "Exigences : femme européenne d'une vingtaine d'années, naturelle ; photo verticale 3:4 au smartphone, du "
+                   + source +
+                   "Exigences : photo verticale 3:4 au smartphone, comme un selfie ou une photo prise par une amie chez elle, du "
                    "bas du visage (lèvres, menton, sans les yeux) jusqu'à la poitrine, une main relevée près du cou pour que "
                    "l'on voie aussi le poignet et les doigts ; cheveux attachés ou derrière les épaules pour dégager le cou et "
-                   "les oreilles ; haut simple uni (débardeur ou pull fin neutre), AUCUN bijou ; peau soignée, ongles naturels ; "
-                   "fond doux et flou ; lumière naturelle douce. Décris précisément peau, cheveux, haut et fond pour qu'on la "
-                   "reconnaisse d'une photo à l'autre. "
-                   f"Idée de la vendeuse : {idee or 'peau claire, cheveux châtains attachés, débardeur crème, fond chambre lumineuse'}")
+                   "les oreilles ; haut simple uni (débardeur ou pull fin neutre), AUCUN bijou ; peau naturelle, ongles "
+                   "naturels ; lumière naturelle d'une fenêtre, pas de studio ni de fond uni. Décris précisément peau, cheveux, "
+                   "haut et pièce derrière pour qu'on la reconnaisse d'une photo à l'autre. "
+                   f"Idée de la vendeuse : {idee or 'peau claire, cheveux châtains attachés, débardeur crème'}")
     else:
         raise ErreurIA("Type de fond inconnu.")
     return _appel("prompt de fond", max_tokens=1500, system=SYSTEME_PROMPTS,

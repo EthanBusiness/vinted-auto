@@ -741,11 +741,11 @@ def generer(produit_id: int, annonce_ids=None):
         ancienne = json.loads(p["analyse"] or "{}")
         if ancienne.get("fond_compte_manuel"):      # choix fait à la main : on le garde si l'article est refait
             analyse["fond_compte"], analyse["fond_compte_manuel"] = bool(ancienne.get("fond_compte")), True
-        elif type_p == "objet":
-            analyse["fond_compte"] = True           # objet : dans le décor « objet » du compte (identité homogène)
         else:
+            # Objet : dans le fond du compte s'il a sa place dans une pièce de vie ; sinon (toilettes, cuisine,
+            # extérieur…) l'IA crée elle-même un lieu logique.
             analyse["fond_compte"] = bool(res.get("fond_compte")) if isinstance(res.get("fond_compte"), bool) \
-                else style_de(analyse) not in ("objet", "autre")
+                else style_de(analyse) != "autre"
         if not p.get("type_manuel"):
             db.maj("produits", produit_id, type_produit=type_p)
         cat_ok = {i: c for i, c in cats}
@@ -1170,7 +1170,8 @@ def compte_photos(analyse: dict, compte: dict) -> dict:
         if c.get("objet_fichier"):
             return dict(base, fond_fichier=c["objet_fichier"], fond_description=c.get("objet_description") or "")
         return dict(base, **{k: c.get(k) for k in ("scene_fichier", "scene_description", "fond_fichier", "fond_description")})
-    if style == "bijou" and c.get("bijou_fichier"):
+    if style == "bijou" and not c.get("scene_fichier") and c.get("bijou_fichier"):
+        # anciens comptes : la mannequin « bijoux » en gros plan, tant que le mannequin dans le fond n'existe pas
         return dict(base, scene_fichier=c["bijou_fichier"],
                     scene_description=c.get("bijou_description") or "une femme en gros plan, sans bijou")
     return c
@@ -1302,7 +1303,9 @@ def construire_prompts(analyse: dict, fiche: dict, compte: dict, graine: int = 0
         return _prompts_autre(analyse, fiche, c, graine)
     if style == "objet":
         return _prompts_objet(analyse, fiche, c, graine)
-    if style in ("accessoire", "bijou"):
+    if style == "bijou":
+        return _prompts_bijou(analyse, fiche, c, graine)
+    if style == "accessoire":
         return _prompts_accessoire(analyse, fiche, c, graine)
     return _prompts_vetement(analyse, fiche, c, graine)
 
@@ -1564,6 +1567,64 @@ def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict, graine: int = 
         PHOTO3,
         "CE QUE MONTRE CETTE PHOTO : " + angle + ".",
         "Photo verticale 3:4 au smartphone ; le produit entier est visible et net, dans le même logement.",
+        f"Le produit : {produit}",
+        FIDELITE,
+        RENDU,
+    ])
+    return face, dos
+
+
+ZONES_BIJOU = {
+    "bracelet": "son POIGNET et le dos de sa main",
+    "montre": "son POIGNET et le dos de sa main",
+    "bague": "sa MAIN, doigts détendus",
+    "collier": "son COU et le haut de sa poitrine, du menton à la clavicule (on ne voit ni les yeux ni le nez)",
+    "pendentif": "son COU et le haut de sa poitrine, du menton à la clavicule (on ne voit ni les yeux ni le nez)",
+    "boucle": "son OREILLE et le côté de son cou, cheveux ramenés derrière l'oreille (on ne voit pas les yeux)",
+    "chaîne de cheville": "sa CHEVILLE et son pied nu",
+}
+
+
+def zone_bijou(analyse: dict) -> str:
+    for k in ("type_article", "description_visuelle"):   # le type d'article d'abord, la description ensuite
+        texte = str(analyse.get(k) or "").lower()
+        for mot, zone in ZONES_BIJOU.items():
+            if mot in texte:
+                return zone
+    return "la partie du corps où se porte le bijou (poignet, main, cou ou oreille)"
+
+
+def _prompts_bijou(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
+    """Bijou : photo 1 = porté, cadré SEULEMENT sur le poignet, le cou, l'oreille ou la main du mannequin, le logement un
+    peu visible derrière ; photo 3 = posé sur un meuble du logement (table basse, commode…), comme on le pose pour le vendre."""
+    produit = analyse.get("description_visuelle") or fiche.get("titre", "")
+    nom = _nom_produit(analyse, fiche)
+    zone = zone_bijou(analyse)
+    pieces, personne = _personne(compte, nom, "une chambre simple et lumineuse")
+    entete = ["Les images jointes peuvent être dans n'importe quel ordre :", *pieces,
+              "- S'il y a un tableau des tailles ou une image avec du texte, ignore-la."]
+    look = look_du_jour(graine, "accessoire")
+    face = "\n".join([
+        "Crée UNE photo réaliste pour une annonce Vinted : le bijou PORTÉ, en gros plan, chez elle.",
+        *entete, personne, look,
+        "CADRAGE : on ne voit PAS la femme en entier, seulement " + zone + ", avec un peu de son logement flou derrière "
+        "(un bout de canapé, de meuble ou de fenêtre). Le bijou est net, bien éclairé, AU CENTRE EXACT de l'image et occupe "
+        "une bonne partie de la photo, à sa taille réelle par rapport à la peau et aux doigts. Photo verticale 3:4 prise au "
+        "smartphone, comme une vraie personne qui prend son bijou en photo : geste naturel (main posée sur la cuisse, sur "
+        "un accoudoir, doigts qui touchent le collier), mains et doigts anatomiquement corrects, peau naturelle avec son "
+        "grain, pas de rendu lisse d'IA.",
+        f"Le produit : {produit}",
+        FIDELITE,
+        RENDU,
+    ])
+    dos = "\n".join([
+        "Crée UNE 3e photo réaliste pour la même annonce Vinted : le bijou POSÉ chez elle.",
+        *entete,
+        PHOTO3,
+        "CE QUE MONTRE CETTE PHOTO : le bijou retiré et posé à plat sur un meuble de son logement (table basse, commode, "
+        "table de chevet, rebord de fenêtre), éventuellement sur une petite coupelle ou un tissu simple, vu de près "
+        "(30 à 50 cm), légèrement en plongée. Personne sur la photo. Le meuble et un peu de la pièce se devinent autour, "
+        "flous. Le bijou entier est visible et net, sous un autre angle que sur la photo 1 (on voit le fermoir s'il y en a).",
         f"Le produit : {produit}",
         FIDELITE,
         RENDU,
@@ -2455,6 +2516,11 @@ def reprendre_au_demarrage():
     lancer(reparer_tailles_en_attente)
     for p in db.q("SELECT DISTINCT produit_id FROM annonces WHERE statut = 'generation'"):
         lancer(generer, p["produit_id"])
+    if db.reglage("prompts_fonds_logement") != "1":
+        # Version 4.8 : les fonds se créent avec la logique « logement » ; les anciens prompts (jamais utilisés pour une
+        # image déjà déposée) sont réécrits au prochain clic.
+        db.ex("UPDATE comptes SET prompt_scene = '', prompt_objet = '', prompt_bijou = ''")
+        db.set_reglage("prompts_fonds_logement", "1")
     try:
         prompts_3_photos()                      # une seule fois : annonces pas encore photographiées -> nouveaux prompts
     except Exception as e:  # noqa

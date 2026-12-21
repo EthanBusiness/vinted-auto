@@ -106,6 +106,60 @@ def test_accessoire_et_autre():
     assert "petit garçon" in face and "LOGEMENT" in face and "AUTRE ANGLE" in dos
 
 
+def test_fonds_du_compte_a_partir_de_la_scene():
+    """Décor « objets », mannequin « bijoux » et profil : faits à partir de la scène (même logement, même personne)."""
+    from vinted_auto import ia, serveur
+    vus = []
+    ia._appel = lambda quoi, **kw: (vus.append(kw["messages"][0]["content"]) or "PROMPT", 0.0)
+    (IMAGES / "scene.jpg").write_bytes(photo_test())
+    db.ex("INSERT OR REPLACE INTO comptes(id, login, scene_fichier, scene_description) VALUES ('c1', 'julie', 'scene.jpg', "
+          "'une femme brune dans un salon')")
+    c = db.q1("SELECT * FROM comptes WHERE id = 'c1'")
+    assert serveur._scene_jointe(c, "objet") and serveur._scene_jointe(c, "profil") and not serveur._scene_jointe(c, "scene")
+    t = serveur._prompt_fond(c, "objet", "")
+    assert "sans la femme" in t and "MÊME LOGEMENT" in vus[-1]
+    # Fond déposé : le mannequin est créé DANS ce fond, et le profil part du mannequin
+    (IMAGES / "fond.jpg").write_bytes(photo_test())
+    db.ex("UPDATE comptes SET objet_fichier = 'fond.jpg', objet_description = 'un salon beige' WHERE id = 'c1'")
+    c = db.q1("SELECT * FROM comptes WHERE id = 'c1'")
+    assert serveur._reference(c, "scene")[2] == "objet" and serveur._reference(c, "profil")[2] == "scene"
+    t = serveur._prompt_fond(c, "scene", "")
+    assert "place la femme dans CE logement" in t and "La photo du FOND du compte sera jointe" in vus[-1]
+    db.ex("UPDATE comptes SET objet_fichier = '' WHERE id = 'c1'")
+    c = db.q1("SELECT * FROM comptes WHERE id = 'c1'")
+    t = serveur._prompt_fond(c, "bijou", "")
+    assert "la même femme" in t and "MÊME FEMME" in vus[-1]
+    serveur._prompt_fond(c, "scene", "")
+    assert "VRAI LOGEMENT ORDINAIRE" in vus[-1] and "studio" in vus[-1] and "miroir" in vus[-1]
+    assert "terrasse" not in vus[-1]
+    assert "jamais un studio" in serveur.prompt_profil(c)
+
+
+
+def test_bijou_gros_plan_puis_pose_sur_un_meuble():
+    analyse = {"type": "bijou", "famille": "bijou", "presentation": "femme_du_compte", "type_article": "Bracelet jonc",
+               "description_visuelle": "bracelet jonc doré"}
+    c = atelier.compte_photos(analyse, SCENE)
+    assert c.get("scene_fichier") == "scene.jpg"          # le mannequin dans le fond, plus la mannequin « bijoux »
+    face, dos = atelier.construire_prompts(analyse, FICHE, c, 4)
+    assert "POIGNET" in face and "on ne voit PAS la femme en entier" in face and "logement" in face
+    assert "posé à plat sur un meuble" in dos and "Personne sur la photo" in dos
+    collier = dict(analyse, type_article="Collier fin")
+    assert "COU" in atelier.construire_prompts(collier, FICHE, c, 4)[0]
+
+
+def test_objet_hors_piece_de_vie_sans_fond():
+    """Dérouleur de papier toilette, organiseur de cuisine, guirlande d'extérieur : l'IA dit fond_compte = false,
+    et la photo se fait sans le fond du compte."""
+    analyse = {"type": "objet", "famille": "maison_deco", "presentation": "objet_seul", "fond_compte": False,
+               "type_article": "Support papier toilette", "mise_en_situation": "dans des toilettes lumineuses"}
+    assert atelier.compte_photos(analyse, dict(SCENE, objet_fichier="fond.jpg")) == {}
+    face, _ = atelier.construire_prompts(analyse, FICHE, {}, 1)
+    assert "toilettes" in face and "LOGEMENT" not in face
+    regle = (Path(__file__).resolve().parent.parent / "vinted_auto" / "ia.py").read_text(encoding="utf-8")
+    assert "papier toilette" in regle and "guirlandes d'extérieur" in regle   # la règle donnée à l'IA
+
+
 if __name__ == "__main__":
     for nom, f in list(globals().items()):
         if nom.startswith("test_"):

@@ -96,10 +96,10 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
       await fc.setFiles(png);
       await jusqua(async () => (await page.$(`#c-vt-1 .depot.rempli[data-quoi="${q}"] img`)), "fond " + q);
     }
-    await page.click('#c-vt-2 [data-gen="bijou"]');
-    await jusqua(async () => (await page.$('#c-vt-2 [data-cpp="bijou"]')), "prompt bijou");
+    await page.click('#c-vt-2 [data-gen="objet"]');
+    await jusqua(async () => (await page.$('#c-vt-2 [data-cpp="objet"]')), "prompt fond");
     await page.screenshot({ path: path.join(SORTIE, "2-comptes.png"), fullPage: true });
-    ok("Comptes : banni exclu ; fonds vêtement + objet déposés ; prompt Gemini du mannequin bijoux généré");
+    ok("Comptes : banni exclu ; fonds vêtement + objet déposés ; prompt Gemini du fond généré");
 
     // ---- Nouvelle annonce
     await page.goto(URL_SITE + "#ajouter");

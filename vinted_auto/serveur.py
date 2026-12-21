@@ -110,7 +110,7 @@ def fond_manquant(analyse: dict, cp: dict) -> str:
             return ""
         return "" if (cp.get("fond_fichier") and "objet" in (cp.get("fond_fichier") or "")) else "objet"
     if style == "bijou":
-        return "" if "bijou" in (cp.get("scene_fichier") or "") else "bijou"
+        return "" if cp.get("scene_fichier") else "scene"
     return "" if (cp.get("scene_fichier") or cp.get("fond_fichier")) else "scene"
 
 
@@ -945,19 +945,31 @@ def _rafraichir_prompts(compte_id):
 
 
 def prompt_profil(c: dict) -> str:
-    """Prompt Gemini pour la photo de profil du compte : même femme, même décor que la scène, style Instagram."""
-    vu = c.get("scene_description") or ""
-    return "\n".join(x for x in [
-        "Crée une photo de profil pour un compte Vinted, à partir de la photo jointe (la scène du compte"
-        + (f" : {vu}" if vu else "") + ").",
-        "Garde exactement la même femme (même peau, même silhouette, mêmes cheveux, mêmes bijoux) et le même décor, "
-        "avec la même lumière naturelle.",
-        "Style photo Instagram naturelle et tendance, prise à l'iPhone : par exemple un selfie miroir où le téléphone cache "
-        "le visage, ou une photo de trois quarts dos, tête légèrement tournée, cheveux devant le visage.",
-        "On ne voit PAS vraiment son visage (ni les yeux ni le nez), mais on reconnaît sa silhouette et le décor.",
-        "Tenue simple et jolie, dans le même style que le compte. Cadrage CARRÉ 1:1, sujet bien centré pour un rond de "
-        "photo de profil, rendu authentique (pas studio), sans texte, sans logo, sans filigrane.",
-    ] if x)
+    """Prompt de la photo de profil : le mannequin dans son fond (ou, sans mannequin, un joli coin du fond avec un objet)."""
+    if c.get("scene_fichier"):
+        vu = c.get("scene_description") or ""
+        return "\n".join([
+            "Crée une photo de profil pour un compte Vinted, à partir de la photo jointe (le mannequin du compte dans son "
+            "logement" + (f" : {vu}" if vu else "") + ").",
+            "Garde exactement la même femme (même peau, même silhouette, même couleur et même longueur de cheveux) dans le "
+            "même logement (mêmes murs, mêmes meubles, même lumière naturelle de fenêtre) : c'est chez elle, un intérieur "
+            "ordinaire et habité, jamais un studio ni un fond uni.",
+            "Photo naturelle prise à l'iPhone, comme une vraie personne, pas un rendu d'IA : par exemple un selfie dans le "
+            "miroir où le téléphone cache le visage, ou une photo de trois quarts dos, tête légèrement tournée, cheveux devant "
+            "le visage.",
+            "On ne voit PAS vraiment son visage (ni les yeux ni le nez), mais on reconnaît sa silhouette et son logement.",
+            "Tenue simple et jolie. Cadrage CARRÉ 1:1, sujet bien centré pour un rond de photo de profil, rendu authentique "
+            "(pas studio), sans texte, sans logo, sans filigrane.",
+        ])
+    vu = c.get("objet_description") or ""
+    return "\n".join([
+        "Crée une photo de profil pour un compte Vinted, à partir de la photo jointe (le logement du compte" +
+        (f" : {vu}" if vu else "") + ").",
+        "Un joli coin de CE logement, gardé tel quel (mêmes murs, mêmes meubles, même lumière naturelle), avec un objet "
+        "déco simple posé sur un meuble (bougie, plante, pile de livres). Aucune personne.",
+        "Photo naturelle prise à l'iPhone par une vraie personne, pas un rendu d'IA ni un studio. Cadrage CARRÉ 1:1, sujet "
+        "centré pour un rond de photo de profil, sans texte, sans logo, sans filigrane.",
+    ])
 
 
 def r_compte_modifier(h, id_):
@@ -1009,30 +1021,83 @@ def enregistrer_image_compte(c: dict, quoi: str, contenu: bytes, type_c: str):
             pass
 
 
+def _image(c: dict, champ: str):
+    f = c.get(champ)
+    if not f or not (IMAGES / f).is_file():
+        return None
+    o = (IMAGES / f).read_bytes()
+    return o, gemini.type_image(o)
+
+
+def _reference(c: dict, quoi: str):
+    """L'image du compte jointe à la création, pour que tout se passe dans le MÊME logement avec la MÊME personne :
+    mannequin (« scene ») -> le fond ; fond (« objet ») -> le mannequin s'il existe déjà ; bijoux -> le mannequin ;
+    profil -> le mannequin, sinon le fond. -> (octets, type, 'fond' ou 'scene') ou None."""
+    ordre = {"scene": ["objet"], "objet": ["scene"], "bijou": ["scene"], "profil": ["scene", "objet"]}.get(quoi, [])
+    for q in ordre:
+        img = _image(c, f"{q}_fichier")
+        if img:
+            return img[0], img[1], q
+    return None
+
+
+def _scene_jointe(c: dict, quoi: str):
+    ref = _reference(c, quoi)
+    return (ref[0], ref[1]) if ref else None
+
+
+def _prompt_fond(c: dict, quoi: str, idee: str) -> str:
+    if quoi == "profil":
+        return prompt_profil(c)
+    ref = _reference(c, quoi)
+    if ref and ref[2] == "objet":
+        texte, _ = ia.prompt_identite(quoi, idee, avec_fond=c.get("objet_description") or "un logement")
+        texte = texte.strip() + "\nLA PHOTO JOINTE est le fond du compte : place la femme dans CE logement, sans le changer."
+    else:
+        texte, _ = ia.prompt_identite(quoi, idee, (c.get("scene_description") or "une femme chez elle") if ref else "")
+        texte = texte.strip()
+        if ref:
+            texte += ("\nLA PHOTO JOINTE est le mannequin du compte dans son logement : garde exactement le même logement" +
+                      (" et la même femme" if quoi == "bijou" else ", sans la femme") + ".")
+    db.ex(f"UPDATE comptes SET prompt_{quoi} = ? WHERE id = ?", (texte, c["id"]))
+    return texte
+
+
 def r_compte_generer(h, id_, quoi):
-    """Crée le fond du compte directement par l'API (ChatGPT ou Gemini) à partir de son prompt, puis l'enregistre."""
+    """Crée le fond du compte (ou sa photo de profil) directement par l'API (ChatGPT ou Gemini), puis l'enregistre.
+    Décor « objets », mannequin « bijoux » et profil : à partir de la scène du compte (même logement, même personne)."""
     c = _compte(id_)
-    if quoi not in ("scene", "objet", "bijou"):
+    if quoi not in ("scene", "objet", "bijou", "profil"):
         raise Refus("Inconnu.")
+    if quoi == "profil" and not (c.get("scene_fichier") or c.get("objet_fichier")):
+        raise Refus("Crée d'abord le fond ou le mannequin du compte : la photo de profil est faite à partir d'eux.")
     d = h.corps_json()
-    prompt = str(d.get("prompt") or c.get(f"prompt_{quoi}") or "").strip()
-    if not prompt:
-        prompt, _ = ia.prompt_identite(quoi, str(d.get("idee") or "")[:600])
-        db.ex(f"UPDATE comptes SET prompt_{quoi} = ? WHERE id = ?", (prompt.strip(), c["id"]))
+    idee = str(d.get("idee") or "")[:600]
+    prompt = str(d.get("prompt") or "").strip()
+    if not prompt:   # toujours réécrit : il dépend de ce que le compte a déjà (fond, mannequin)
+        prompt = _prompt_fond(c, quoi, idee)
+    scene = _scene_jointe(c, quoi)
+    images = [scene] if scene else []
     moteur = str(d.get("moteur") or "")
     if moteur not in ("openai", "gemini"):
         moteur = "openai" if chatgpt.cle() else "gemini"
+    carre = quoi == "profil"
     try:
         if moteur == "openai":
-            octets = chatgpt.creer_image(prompt, db.reglage("openai_modele"))
+            if images:
+                octets = chatgpt.generer_image(prompt, images, db.reglage("openai_modele"),
+                                               "1024x1024" if carre else "1024x1536")
+            else:
+                octets = chatgpt.creer_image(prompt, db.reglage("openai_modele"))
             db.ajouter_cout(chatgpt.prix(db.reglage("openai_modele")), f"fond {quoi} compte {c['login']}")
         else:
-            octets = gemini.generer_image(prompt, [], db.reglage("gemini_modele"))
+            octets = gemini.generer_image(prompt, images, db.reglage("gemini_modele"), "1:1" if carre else "3:4")
             db.ajouter_cout(gemini.prix(db.reglage("gemini_modele")), f"fond {quoi} compte {c['login']}")
     except (chatgpt.ErreurChatGPT, gemini.ErreurGemini) as e:
         raise Refus(str(e))
     enregistrer_image_compte(c, quoi, octets, gemini.type_image(octets))
-    _rafraichir_prompts(c["id"])
+    if quoi != "profil":
+        _rafraichir_prompts(c["id"])
     h.json(_compte(id_))
 
 
@@ -1041,8 +1106,7 @@ def r_compte_prompt(h, id_, quoi):
     idee = str(h.corps_json().get("idee") or "")[:600]
     if quoi not in ("scene", "objet", "bijou"):
         raise Refus("Inconnu.")
-    texte, _ = ia.prompt_identite(quoi, idee)
-    db.ex(f"UPDATE comptes SET prompt_{quoi} = ? WHERE id = ?", (texte.strip(), c["id"]))
+    _prompt_fond(c, quoi, idee)
     h.json(_compte(id_))
 
 
@@ -1322,7 +1386,7 @@ ROUTES = [
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)", r_compte_modifier, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/image/(fond|modele|scene|profil|objet|bijou)", r_compte_image, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/prompt/(scene|objet|bijou)", r_compte_prompt, ADMIN),
-    ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/generer/(scene|objet|bijou)", r_compte_generer, ADMIN),
+    ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/generer/(scene|objet|bijou|profil)", r_compte_generer, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/copier", r_compte_copier, ADMIN),
     ("GET", r"/api/reglages", r_reglages, PATRON),
     ("POST", r"/api/reglages", r_reglages_enregistrer, PATRON),

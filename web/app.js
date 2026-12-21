@@ -1027,7 +1027,7 @@ function blocPhotos(a, opts) {
   var cle = ETAT.etat && ETAT.etat.cles && (ETAT.etat.cles.GEMINI_API_KEY || ETAT.etat.cles.OPENAI_API_KEY);
   var fond = a.scene || a.fond;
   var estObjet = a.style_photo === "objet" || a.style_photo === "autre";
-  var nomFond = { scene: L("mannequin du compte", "account model"), objet: L("décor « objets » du compte", "account's “items” setting"), bijou: L("mannequin « bijoux » du compte", "account's “jewellery” model") };
+  var nomFond = { scene: L("mannequin du compte", "account model"), objet: L("fond (logement) du compte", "account's background (home)"), bijou: L("mannequin « bijoux » du compte", "account's “jewellery” model") };
   var vignettes = "", n = 1;
   if (fond) { vignettes += '<figure class="fond"><img src="' + img(fond) + '">' + n + " · " + L("fond du compte", "account background") + "</figure>"; n++; }
   if (a.modele && !a.scene) { vignettes += '<figure class="fond"><img src="' + img(a.modele) + '">' + n + " · " + L("modèle", "model") + "</figure>"; n++; }
@@ -1165,12 +1165,10 @@ function pagePhotos() {
 
 // ------------------------------------------------------------ page : comptes (état réel + identité)
 var FONDS = [
-  { q: "scene", e: "👗", fr: "Vêtements : mannequin dans son décor", en: "Clothing: model in her setting",
-    aideFr: "La même femme dans le même décor : chaque vêtement lui est mis sur le dos.", aideEn: "The same woman in the same setting: every garment is put on her." },
-  { q: "objet", e: "🏠", fr: "Objets : décor", en: "Items: setting",
-    aideFr: "Une pièce sans personne (salle à manger, salon…) où chaque objet est posé.", aideEn: "A room with nobody in it (dining room, living room…) where every item is placed." },
-  { q: "bijou", e: "💍", fr: "Bijoux : mannequin", en: "Jewellery: model",
-    aideFr: "Une femme en gros plan, sans bijou : elle porte chaque collier, bague, boucle…", aideEn: "A close-up woman wearing no jewellery: she wears every necklace, ring, earring…" }
+  { q: "objet", e: "🏠", fr: "① Fond : le logement, sans personne", en: "① Background: the home, nobody in it",
+    aideFr: "À faire en premier. L'environnement du compte (salon, chambre…), un intérieur normal avec des meubles et un miroir. Les objets sont posés sur ses meubles.", aideEn: "Do this first. The account's environment (living room, bedroom…), a normal interior with furniture and a mirror. Items are placed on its furniture." },
+  { q: "scene", e: "👗", fr: "② Mannequin dans le fond", en: "② Model in the background",
+    aideFr: "La personne du compte, créée DANS le fond. Elle porte les vêtements, les sacs et les bijoux (bijoux : seulement son poignet, son cou ou son oreille).", aideEn: "The account's person, made INSIDE the background. She wears the clothes, bags and jewellery (jewellery: only her wrist, neck or ear)." }
 ];
 function pageComptes() {
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Comptes Vinted", "Vinted accounts") + '</h1><p class="sous-titre">' +
@@ -1189,7 +1187,7 @@ function pageComptes() {
 }
 
 function carteCompte(c) {
-  var fonds = FONDS.map(function (F) {
+  var fonds = FONDS.concat(c.bijou_fichier && !c.scene_fichier ? [{ q: "bijou", e: "💍", fr: "Ancienne mannequin bijoux", en: "Old jewellery model", aideFr: "", aideEn: "" }] : []).map(function (F) {
     var fichier = c[F.q + "_fichier"], desc = c[F.q + "_description"] || "", prompt = c["prompt_" + F.q];
     return '<div class="fond-bloc"><h4>' + F.e + " " + esc(L(F.fr, F.en)) + (fichier ? ' <span class="ok">✔</span>' : "") + "</h4>" +
       '<div class="depot ' + (fichier ? "rempli" : "") + '" data-quoi="' + F.q + '">' + (fichier ? '<img src="' + img(fichier) + '">' : "<b>" + L("Glisse l'image ici", "Drop the image here") + "</b><span>" + L("ou clique pour la choisir", "or click to choose it") + "</span>") + "</div>" +
@@ -1198,7 +1196,7 @@ function carteCompte(c) {
         : '<p class="aide">' + esc(L(F.aideFr, F.aideEn)) + "</p>" +
           '<input data-idee="' + F.q + '" placeholder="' + esc(L("Ton idée en quelques mots (facultatif)", "Your idea in a few words (optional)")) + '">' +
           '<div class="ligne"><button class="petit" data-gen="' + F.q + '">✨ ' + L("Prompt pour Gemini", "Prompt for Gemini") + '</button><button class="petit principal" data-api="' + F.q + '">🤖 ' + L("Créer par l'API", "Create with the API") + "</button></div>" +
-          (prompt ? '<div class="prompt">' + esc(prompt) + '</div><button class="petit" data-cpp="' + F.q + '">📋 ' + L("Copier ce prompt", "Copy this prompt") + '</button><p class="aide">' + L("Colle-le dans Gemini (« Créer des images », modèle Pro), puis glisse l'image obtenue au-dessus.", "Paste it in Gemini (“Create images”, Pro model), then drop the resulting image above.") + "</p>" : "")) +
+          (prompt ? '<div class="prompt">' + esc(prompt) + '</div><button class="petit" data-cpp="' + F.q + '">📋 ' + L("Copier ce prompt", "Copy this prompt") + '</button><p class="aide">' + (F.q === "scene" && c.objet_fichier ? L("Joins le fond du compte dans Gemini, ", "Attach the account's background in Gemini, ") : F.q !== "scene" && c.scene_fichier ? L("Joins le mannequin du compte dans Gemini, ", "Attach the account's model in Gemini, ") : "") + L("Colle-le dans Gemini (« Créer des images », modèle Pro), puis glisse l'image obtenue au-dessus.", "Paste it in Gemini (“Create images”, Pro model), then drop the resulting image above.") + "</p>" : "")) +
       "</div>";
   }).join("");
   var autres = (ETAT.comptes || []).filter(function (x) { return x.id !== c.id && x.relie && x.statut !== "bloque"; });
@@ -1209,7 +1207,8 @@ function carteCompte(c) {
     '<details style="margin-top:14px"><summary class="aide">🙂 ' + L("Photo de profil du compte", "Account profile picture") + "</summary>" +
     '<div class="grille2" style="margin-top:10px"><div><div class="depot profil ' + (c.profil_fichier ? "rempli" : "") + '" data-quoi="profil">' + (c.profil_fichier ? '<img src="' + img(c.profil_fichier) + '">' : "<b>" + L("Glisse la photo de profil ici", "Drop the profile picture here") + "</b>") + "</div>" +
     (c.profil_fichier ? '<div class="ligne"><a class="bouton petit" href="' + img(c.profil_fichier) + '" download>⬇️ ' + L("Télécharger", "Download") + '</a><button class="danger petit" data-suppr="profil">' + L("Retirer", "Remove") + "</button></div>" : "") + "</div>" +
-    '<div><p class="aide">' + L("Joins la scène vêtements du compte dans Gemini avec ce prompt :", "Attach the account's clothing scene in Gemini with this prompt:") + '</p><div class="prompt">' + esc(c.prompt_profil) + '</div><button class="petit" data-cpp="profil">📋 ' + L("Copier ce prompt", "Copy this prompt") + "</button></div></div></details>" +
+    '<div><p class="aide">' + L("Joins le mannequin du compte (ou son fond) dans Gemini avec ce prompt :", "Attach the account's model (or its background) in Gemini with this prompt:") + '</p><div class="prompt">' + esc(c.prompt_profil) + '</div><button class="petit" data-cpp="profil">📋 ' + L("Copier ce prompt", "Copy this prompt") + "</button>" +
+    (c.scene_fichier || c.objet_fichier ? ' <button class="petit principal" data-api="profil">🤖 ' + L("Créer par l'API", "Create with the API") + "</button>" : "") + "</div></div></details>" +
     (autres.length ? '<details style="margin-top:8px"><summary class="aide">📑 ' + L("Copier ces fonds vers d'autres comptes", "Copy these backgrounds to other accounts") + '</summary><div class="cases" style="margin-top:8px">' +
       autres.map(function (x) { return '<label><input type="checkbox" data-vers="' + esc(x.id) + '"> ' + esc(x.login) + "</label>"; }).join("") + '</div><button class="petit" data-copier-fonds style="margin-top:8px">' + L("Copier", "Copy") + '</button><p class="aide">' +
       L("Attention : deux comptes avec le même fond se ressemblent sur Vinted. À utiliser seulement au début.", "Careful: two accounts with the same background look alike on Vinted. Only use this at the start.") + "</p></details>" : "") + "</div>";
@@ -1239,7 +1238,8 @@ function brancherCompte(c) {
       var e = ETAT.etat || {};
       if (!(e.cles.OPENAI_API_KEY || e.cles.GEMINI_API_KEY)) return toast(L("Ajoute d'abord une clé OpenAI ou Gemini dans Réglages.", "First add an OpenAI or Gemini key in Settings."), 6000);
       b.disabled = true; b.textContent = L("Création… (1 à 2 min)", "Creating… (1 to 2 min)");
-      api("POST", url + "/generer/" + b.dataset.api, { idee: $('[data-idee="' + b.dataset.api + '"]', el).value }).then(function () { toast(L("Fond créé et enregistré ✔", "Background created and saved ✔")); maj(); })
+      var champIdee = $('[data-idee="' + b.dataset.api + '"]', el);
+      api("POST", url + "/generer/" + b.dataset.api, { idee: champIdee ? champIdee.value : "" }).then(function () { toast(L("Image créée et enregistrée ✔", "Image created and saved ✔")); maj(); })
         .catch(function (er) { toast(er.message, 9000); maj(); });
     };
   });
