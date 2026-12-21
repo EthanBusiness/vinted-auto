@@ -1025,7 +1025,7 @@ function noterTelecharge(produitId) { try { localStorage.setItem("va_tel_" + pro
 function nomVue(v) {
   var m = { "Photo de FACE": ["Photo de face", "Front photo"], "Photo de DOS": ["Photo de dos", "Back photo"], "Photo portée": ["Photo portée", "Worn photo"],
     "Photo en gros plan": ["Photo en gros plan", "Close-up photo"], "Photo en situation": ["Photo en situation", "Lifestyle photo"], "2e photo (détail)": ["2e photo (détail)", "2nd photo (detail)"],
-    "Photo 1 : selfie miroir de face": ["Photo 1 : selfie miroir de face", "Photo 1: front mirror selfie"], "Photo 3 : de dos": ["Photo 3 : de dos", "Photo 3: from the back"],
+    "Photo 1 : portée, de face": ["Photo 1 : portée, de face", "Photo 1: worn, from the front"], "Photo 3 : de dos": ["Photo 3 : de dos", "Photo 3: from the back"],
     "Photo 1 : porté, de face": ["Photo 1 : porté, de face", "Photo 1: worn, from the front"], "Photo 3 : autre angle": ["Photo 3 : autre angle", "Photo 3: another angle"],
     "Photo 1 : posé chez soi, de face": ["Photo 1 : posé chez soi, de face", "Photo 1: placed at home, from the front"] }[v];
   return m ? L(m[0], m[1]) : v;

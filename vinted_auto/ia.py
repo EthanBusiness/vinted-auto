@@ -276,7 +276,7 @@ LOGEMENT = ("C'EST UN VRAI LOGEMENT ORDINAIRE ET HABITÉ, en intérieur : le log
             "brocante), un peu de vie (plaid sur le canapé, coussins, quelques livres, une plante, un cadre, une prise ou un "
             "câble discret). Plusieurs meubles bien visibles qui serviront ensuite de supports pour poser des objets : table "
             "basse, meuble télé ou commode, bureau ou console, étagère, rebord de fenêtre ; et un grand miroir (sur pied ou "
-            "mural) pour les selfies. Lumière naturelle qui vient d'une fenêtre. INTERDIT : studio photo, fond uni, toile de "
+            "mural). Lumière naturelle qui vient d'une fenêtre. INTERDIT : studio photo, fond uni, toile de "
             "fond, éclairage de studio ou flash, décor de luxe ou d'hôtel, pièce vide, extérieur, flou artistique qui cache la "
             "pièce.")
 
@@ -295,17 +295,13 @@ STYLES = [
     ("brocante / vintage chiné", "meubles dépareillés en bois patiné, vaisselier, miroir doré ancien, cadres anciens au mur"),
     ("mid-century années 60", "enfilade en teck, fauteuil en cuir cognac, lampadaire arc, couleurs moutarde et vert"),
     ("méditerranéen", "murs chaulés, terre cuite, lin, céramiques, bois flotté, bleu et blanc"),
-    ("maximaliste coloré", "murs peints en couleur vive, plein de cadres, coussins à motifs différents, objets chinés"),
     ("industriel", "brique apparente, métal noir, étagère en bois brut et tubes, ampoules à filament"),
     ("cottage / campagne anglaise", "papier peint fleuri, poutres, fauteuil à fleurs, plaid en laine, bois peint"),
-    ("art déco", "velours vert émeraude ou bleu nuit, laiton, miroir rond, motifs géométriques dorés"),
-    ("années 2000 / Y2K", "couleurs pastel acidulées, meubles en plastique ou en verre, posters, lampe à lave"),
     ("scandinave coloré", "bois clair mais murs et textiles de couleur (vert sapin, rose, jaune), affiches graphiques"),
     ("chambre de grand-mère revisitée", "napperons, meubles en merisier, papier peint à petites fleurs, abat-jour plissés"),
     ("haussmannien", "moulures, parquet en point de Hongrie, cheminée en marbre, hauts plafonds, mélange ancien et moderne"),
     ("japandi chaleureux", "bois sombre, lin, céramiques artisanales, futon bas, couleurs terre"),
     ("étudiant récup", "meubles IKEA dépareillés, posters scotchés, guirlande, livres empilés, un peu de bazar"),
-    ("tropical", "papier peint feuillage, rotin, grandes plantes vertes, couleurs vert jungle et rose"),
 ]
 PALETTES = [
     "vert sauge et terracotta", "bleu canard et moutarde", "rose poudré et bordeaux", "orange brûlé et marron chocolat",
@@ -330,7 +326,7 @@ LUMIERES = [
 REALISME = ("RENDU D'UNE VRAIE PHOTO, PAS D'IA : photo prise à l'iPhone par une vraie personne, légèrement de travers, avec du "
             "grain, des ombres et une lumière irrégulière. Le logement est VÉCU : un peu de désordre naturel (un pull sur une "
             "chaise, des chargeurs, une tasse, des livres de travers, des plantes un peu fatiguées), des textures réelles (bois "
-            "abîmé, tissu froissé, mur pas parfaitement lisse, traces d'usure). Des COULEURS franches et un STYLE marqué : "
+            "abîmé, tissu froissé, mur pas parfaitement lisse, traces d'usure). Un style et quelques couleurs, mais crédibles : "
             "INTERDIT le tout gris-beige fade, le rendu lisse et symétrique, le décor de catalogue ou de magazine, la pièce trop "
             "rangée, la perfection d'image générée.")
 # Le mannequin : une personne normale, pas une top modèle
@@ -364,7 +360,9 @@ def personnalite_fond(exclure=()) -> str:
     return (f"PERSONNALITÉ DE CE LOGEMENT (imposée, rien de générique) : {r.choice(PIECES)}, style {style} ({details}) ; "
             f"couleurs dominantes : {r.choice(PALETTES)} ; disposition : {r.choice(DISPOSITIONS)} ; lumière : "
             f"{r.choice(LUMIERES)}. Ajoute un ou deux détails uniques qui donnent une âme à la pièce (objet de famille, "
-            f"collection, affiche, souvenir de voyage). Style : {style}")
+            f"collection, affiche, souvenir de voyage). Le style se reconnaît mais reste CRÉDIBLE : un vrai appartement "
+            f"où quelqu'un vit, pas un décor de film ni une pièce où tout est assorti ; la couleur vient d'une ou deux "
+            f"touches (un mur, le canapé, des rideaux, un tapis), le reste est naturel. Style : {style}")
 
 
 def style_de_personnalite(texte: str) -> str:
@@ -394,8 +392,8 @@ def prompt_scene(idee: str, avec_fond: str = "", personnalite: str = ""):
         lieu = LOGEMENT + " " + (personnalite or personnalite_fond()) + ". " + REALISME + " "
     demande = ("Écris un prompt pour générer LE MANNEQUIN d'un compte Vinted : UNE femme chez elle, dans SON "
                "LOGEMENT, en une seule image. Elle servira de base à toutes les photos du compte où quelqu'un apparaît : c'est "
-               "dans ce logement qu'elle prendra ses affaires en photo en s'y déplaçant (selfie dans le miroir, poignet ou cou "
-               "en gros plan pour un bijou), et c'est ELLE qui portera les vêtements et les bijoux. " + lieu +
+               "dans ce logement qu'elle sera prise en photo avec les vêtements (même cadrage que cette photo), et son poignet "
+               "ou son cou en gros plan pour un bijou, et c'est ELLE qui portera les vêtements et les bijoux. " + lieu +
                personnalite_mannequin() +
                "Elle est naturelle (pas une pose de mannequin pro, pas figée), debout, "
                "posture détendue et spontanée (poids du corps sur une jambe, épaules relâchées, bras souples), comme "
