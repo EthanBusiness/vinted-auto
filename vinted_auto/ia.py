@@ -285,84 +285,91 @@ LOGEMENT = ("C'EST UN VRAI LOGEMENT ORDINAIRE ET HABITÉ, en intérieur : le log
 # la taille et la disposition, et un détail signature. Deux comptes ne doivent jamais avoir le même intérieur.
 PIECES = [
     "un salon", "une chambre", "un studio où le lit et le coin salon partagent la même pièce", "une chambre sous les toits",
-    "un séjour avec coin salle à manger", "une chambre avec un coin bureau", "un salon d'appartement ancien",
-    "une grande pièce de vie ouverte sur la cuisine (la cuisine se voit à peine)", "une chambre d'étudiante",
-    "un salon de maison de campagne",
+    "un séjour avec coin repas", "une chambre avec un petit bureau", "un salon d'appartement ancien",
+    "une pièce de vie ouverte sur la cuisine (la cuisine se voit à peine)",
 ]
+# Des intérieurs de gens NORMAUX (classe moyenne), chacun avec une petite particularité : ni luxe, ni décor excentrique,
+# ni tout beige. (Retour d'Ethan du 21/12 : « personne n'a ça chez soi ».)
 STYLES = [
-    ("rétro années 70", "fauteuil en velours côtelé, lampe champignon, papier peint géométrique orange et marron, tapis à poils longs"),
-    ("bohème", "tapis berbère, suspension en rotin, plantes partout, tissus à motifs, guirlande lumineuse"),
-    ("brocante / vintage chiné", "meubles dépareillés en bois patiné, vaisselier, miroir doré ancien, cadres anciens au mur"),
-    ("mid-century années 60", "enfilade en teck, fauteuil en cuir cognac, lampadaire arc, couleurs moutarde et vert"),
-    ("méditerranéen", "murs chaulés, terre cuite, lin, céramiques, bois flotté, bleu et blanc"),
-    ("industriel", "brique apparente, métal noir, étagère en bois brut et tubes, ampoules à filament"),
-    ("cottage / campagne anglaise", "papier peint fleuri, poutres, fauteuil à fleurs, plaid en laine, bois peint"),
-    ("scandinave coloré", "bois clair mais murs et textiles de couleur (vert sapin, rose, jaune), affiches graphiques"),
-    ("chambre de grand-mère revisitée", "napperons, meubles en merisier, papier peint à petites fleurs, abat-jour plissés"),
-    ("haussmannien", "moulures, parquet en point de Hongrie, cheminée en marbre, hauts plafonds, mélange ancien et moderne"),
-    ("japandi chaleureux", "bois sombre, lin, céramiques artisanales, futon bas, couleurs terre"),
-    ("étudiant récup", "meubles IKEA dépareillés, posters scotchés, guirlande, livres empilés, un peu de bazar"),
+    ("appartement de jeune active", "canapé gris en tissu, table basse IKEA en bois clair, étagère Kallax avec des livres "
+     "et des boîtes, une plante verte, un plaid à carreaux, une affiche encadrée"),
+    ("appartement d'un couple", "canapé bleu foncé avec des coussins dépareillés, meuble télé blanc, tapis à motifs simples, "
+     "photos de famille dans des cadres, une lampe sur pied"),
+    ("chambre d'étudiante", "lit avec une couette à motifs, bureau blanc avec une lampe, guirlande lumineuse, quelques "
+     "photos accrochées au mur, une chaise avec un pull dessus"),
+    ("vieil appartement retapé", "parquet un peu usé, murs blancs, cheminée condamnée avec des bougies, meubles mélangés : "
+     "un buffet hérité et un canapé moderne"),
+    ("appartement chiné", "commode en bois chinée, fauteuil d'occasion, miroir rond, quelques plantes, rideaux en lin vert"),
+    ("maison de banlieue", "carrelage ou stratifié, canapé d'angle gris, meuble télé en bois foncé, rideaux colorés, "
+     "quelques bibelots, une horloge au mur"),
+    ("studio de jeune parisienne", "petit espace optimisé, lit mezzanine ou canapé-lit, étagères murales chargées, plantes "
+     "sur le rebord de fenêtre, tapis rayé"),
+    ("appartement familial", "canapé en tissu chiné, bibliothèque bien remplie, tapis coloré un peu usé, panier à plaid, "
+     "dessins encadrés"),
+    ("appartement sobre mais vivant", "murs blancs avec UN mur peint (vert sauge, bleu ou terracotta), meubles simples, "
+     "coussins colorés, une grande plante"),
+    ("chambre cocooning", "tête de lit en tissu, linge de lit coloré, table de chevet avec livres et lampe, petit fauteuil, "
+     "rideaux épais"),
+    ("appartement d'un passionné", "intérieur ordinaire avec une passion visible : vinyles et platine, ou livres partout, "
+     "ou plantes, ou souvenirs de voyage sur une étagère"),
+    ("appartement récent", "sol stratifié clair, grandes fenêtres, meubles de grande enseigne, quelques touches de couleur "
+     "(coussins, tapis, affiche)"),
 ]
 PALETTES = [
-    "vert sauge et terracotta", "bleu canard et moutarde", "rose poudré et bordeaux", "orange brûlé et marron chocolat",
-    "vert bouteille et bois sombre", "jaune ocre et bleu marine", "lilas et vert d'eau", "rouge brique et crème",
-    "bleu ciel et jaune soleil", "kaki et rouille", "noir, blanc et rouge cerise", "violet prune et vieil or",
+    "quelques touches de vert sauge", "quelques touches de bleu", "quelques touches de terracotta", "quelques touches de jaune moutarde",
+    "quelques touches de rose pâle", "quelques touches de vert foncé", "des couleurs mélangées comme chez tout le monde",
+    "quelques touches de rouge brique",
 ]
 DISPOSITIONS = [
     "petite pièce, fenêtre sur la gauche, le meuble principal contre le mur du fond",
-    "grande pièce haute de plafond, deux fenêtres au fond, meubles répartis le long des murs",
-    "pièce étroite et en longueur, vue depuis la porte, fenêtre tout au bout",
-    "pièce mansardée, plafond en pente, velux qui fait entrer la lumière d'en haut",
+    "pièce moyenne, deux fenêtres au fond, meubles le long des murs",
+    "pièce en longueur, vue depuis la porte, fenêtre tout au bout",
+    "pièce mansardée, plafond en pente, velux",
     "pièce d'angle, fenêtres sur deux murs, lumière qui arrive de côté",
-    "pièce moyenne, fenêtre à droite avec un rideau coloré, coin lecture dans l'angle",
-    "petit studio vu de biais, porte-fenêtre ouverte sur un balcon (le balcon se devine à peine)",
-    "pièce carrée vue de face, fenêtre derrière le meuble principal, contre-jour doux",
+    "pièce moyenne, fenêtre à droite avec un rideau, coin lecture dans l'angle",
+    "petit studio vu de biais, porte-fenêtre sur un balcon (le balcon se devine à peine)",
+    "pièce carrée vue de face, fenêtre derrière le meuble principal",
 ]
 LUMIERES = [
-    "lumière du matin un peu froide", "soleil de fin d'après-midi qui fait des taches de lumière au sol",
-    "jour gris et doux d'hiver avec une lampe allumée", "lumière chaude d'une lampe le soir mélangée au jour qui tombe",
-    "plein jour lumineux, ombres franches",
+    "lumière du matin", "soleil de fin d'après-midi", "jour gris et doux avec une lampe allumée",
+    "plein jour, lumière normale d'appartement",
 ]
-REALISME = ("RENDU D'UNE VRAIE PHOTO, PAS D'IA : photo prise à l'iPhone par une vraie personne, légèrement de travers, avec du "
-            "grain, des ombres et une lumière irrégulière. Le logement est VÉCU : un peu de désordre naturel (un pull sur une "
-            "chaise, des chargeurs, une tasse, des livres de travers, des plantes un peu fatiguées), des textures réelles (bois "
-            "abîmé, tissu froissé, mur pas parfaitement lisse, traces d'usure). Un style et quelques couleurs, mais crédibles : "
-            "INTERDIT le tout gris-beige fade, le rendu lisse et symétrique, le décor de catalogue ou de magazine, la pièce trop "
-            "rangée, la perfection d'image générée.")
-# Le mannequin : une personne normale, pas une top modèle
+REALISME = ("RENDU D'UNE VRAIE PHOTO, PAS D'IA : photo prise à l'iPhone par une vraie personne, avec du grain et une lumière "
+            "naturelle, pas parfaite. C'est l'intérieur de gens NORMAUX, de classe moyenne, qui vivent là tranquillement : "
+            "meubles de grandes enseignes (IKEA, Conforama, Maisons du Monde) mélangés à des meubles hérités ou chinés, un "
+            "peu de désordre de vie (un pull sur une chaise, un chargeur, une tasse, des livres de travers), des matières "
+            "réelles un peu usées. INTERDIT : intérieur de riche ou d'architecte, décor excentrique ou de film, pièce où tout "
+            "est assorti, tout beige et lisse, rendu de catalogue ou de magazine, perfection d'image générée.")
+# Le mannequin : une personne normale, silhouette moyenne, ni top modèle, ni caricature
 MANNEQUINS = [
-    "une femme de 24 ans, taille moyenne, silhouette normale avec un peu de hanches",
-    "une femme de 29 ans, plutôt petite, ronde et à l'aise dans son corps",
-    "une femme de 21 ans, grande et fine, un peu de taches de rousseur sur les bras",
-    "une femme de 33 ans, silhouette moyenne, épaules larges",
-    "une femme de 26 ans, petite et menue",
-    "une femme de 30 ans, taille moyenne, formes généreuses",
-    "une femme de 23 ans, grande, silhouette sportive",
+    "une femme de 24 ans, taille moyenne, silhouette moyenne et naturelle",
+    "une femme de 27 ans, taille moyenne, plutôt mince sans être maigre",
+    "une femme de 22 ans, plutôt grande, silhouette moyenne",
+    "une femme de 30 ans, taille moyenne, silhouette normale, un peu de hanches",
+    "une femme de 25 ans, plutôt petite, silhouette moyenne",
+    "une femme de 28 ans, taille moyenne, silhouette sportive sans excès",
 ]
 CHEVEUX = [
-    "cheveux bruns mi-longs un peu ondulés", "cheveux blonds foncés longs et raides", "cheveux châtains courts au carré",
-    "cheveux roux longs bouclés", "cheveux noirs longs attachés en queue de cheval", "cheveux châtain clair avec une frange",
-    "cheveux bruns frisés volumineux", "cheveux blond cendré mi-longs",
+    "cheveux bruns mi-longs un peu ondulés", "cheveux blond foncé longs et raides", "cheveux châtains mi-longs",
+    "cheveux châtain clair longs", "cheveux noirs longs", "cheveux châtains avec une frange", "cheveux bruns longs ondulés",
 ]
 TENUES_MANNEQUIN = [
     "un pull en maille vert bouteille et un jean brut", "un sweat bordeaux et un jean noir", "un t-shirt rayé marine et "
-    "blanc et un jean droit", "une chemise en jean ouverte sur un débardeur noir et un pantalon beige foncé",
-    "un pull moutarde et un pantalon large marron", "un t-shirt rouille et une jupe en jean", "un gilet bleu ciel et un "
-    "pantalon cargo kaki", "un sweat gris chiné un peu trop grand et un legging noir",
+    "blanc et un jean droit", "un pull gris chiné et un jean clair", "un pull moutarde et un jean droit",
+    "un t-shirt noir et un jean bleu", "un gilet bleu marine sur un t-shirt gris et un jean",
 ]
 
 
 def personnalite_fond(exclure=()) -> str:
-    """Une personnalité de logement tirée au hasard, différente des styles déjà pris par les autres comptes."""
+    """Un logement de gens normaux tiré au hasard, avec une ambiance différente de celles des autres comptes."""
     r = random.SystemRandom()
     libres = [s for s in STYLES if s[0] not in set(exclure)] or STYLES
     style, details = r.choice(libres)
-    return (f"PERSONNALITÉ DE CE LOGEMENT (imposée, rien de générique) : {r.choice(PIECES)}, style {style} ({details}) ; "
-            f"couleurs dominantes : {r.choice(PALETTES)} ; disposition : {r.choice(DISPOSITIONS)} ; lumière : "
-            f"{r.choice(LUMIERES)}. Ajoute un ou deux détails uniques qui donnent une âme à la pièce (objet de famille, "
-            f"collection, affiche, souvenir de voyage). Le style se reconnaît mais reste CRÉDIBLE : un vrai appartement "
-            f"où quelqu'un vit, pas un décor de film ni une pièce où tout est assorti ; la couleur vient d'une ou deux "
-            f"touches (un mur, le canapé, des rideaux, un tapis), le reste est naturel. Style : {style}")
+    return (f"LOGEMENT DE CE COMPTE (imposé) : {r.choice(PIECES)}, {style} ({details}) ; couleurs : {r.choice(PALETTES)}, "
+            f"le reste neutre et naturel ; disposition : {r.choice(DISPOSITIONS)} ; lumière : {r.choice(LUMIERES)}. Un ou "
+            f"deux petits détails personnels (photos, souvenir, plante préférée) rendent la pièce unique, sans en faire un "
+            f"décor. Ça doit ressembler à l'appartement d'une personne normale, que n'importe qui pourrait avoir. "
+            f"Style : {style}")
 
 
 def style_de_personnalite(texte: str) -> str:
@@ -373,12 +380,13 @@ def style_de_personnalite(texte: str) -> str:
 def personnalite_mannequin() -> str:
     r = random.SystemRandom()
     return (f"LA PERSONNE (imposée) : {r.choice(MANNEQUINS)}, {r.choice(CHEVEUX)}, visage ordinaire et sympathique (PAS une "
-            f"top modèle, pas parfaite : une vraie personne normale, peau naturelle avec son grain, ses petites imperfections), "
+            f"top modèle, pas parfaite, une femme qu'on croiserait dans la rue : peau naturelle avec son grain, petites "
+            f"imperfections ; silhouette moyenne, pas une silhouette de défilé), "
             f"habillée de {r.choice(TENUES_MANNEQUIN)} (des couleurs réelles, jamais un t-shirt blanc trop lumineux). ")
 
 
 GARDER = ("Reprends dans le prompt TOUTE la personnalité imposée ci-dessus (pièce, style, couleurs, disposition, lumière, "
-          "personne) sans l'adoucir ni la rendre plus neutre, et la consigne de rendu réaliste. ")
+          "personne) sans l'exagérer ni la rendre fade, et la consigne de rendu réaliste. ")
 
 
 def prompt_scene(idee: str, avec_fond: str = "", personnalite: str = ""):
