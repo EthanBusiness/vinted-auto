@@ -62,18 +62,17 @@ def test_trois_photos_dans_l_ordre():
     assert atelier.photo_zoom("casse.jpg") == ""   # jamais bloquant : l'annonce part avec 2 photos
 
 
-def test_vetement_selfie_miroir_et_logement():
-    analyse = {"type": "vetement", "famille": "vetement", "presentation": "femme_du_compte", "type_article": "Robe midi",
-               "description_visuelle": "robe midi rouge"}
+def test_vetement_meme_cadrage_et_dos_sans_miroir():
+    analyse = {"type": "vetement", "famille": "vetement", "presentation": "femme_du_compte", "type_article": "Trench long",
+               "description_visuelle": "trench long beige"}
     face, dos = atelier.construire_prompts(analyse, FICHE, SCENE, 5)
-    assert "SELFIE DANS LE MIROIR" in face and "CENTRE EXACT" in face
-    assert "LOGEMENT" in face and "PAS un fond à recopier" in face
-    assert "VUE DE DOS" in dos and "3e photo" in dos and "Ce n'est PAS un gros plan" in dos
-    assert "même femme que sur la scène" in face
-    assert "LOOK DU JOUR" in face and "LOOK DU JOUR" in dos
-    # Photo 1 et photo 3 d'une même annonce : même look
-    look = face[face.index("LOOK DU JOUR"):].split("\n")[0]
-    assert look in dos
+    assert "MÊME CADRAGE" in face and "Pas de miroir" in face and "CENTRE EXACT" in face
+    assert "ne change JAMAIS" in face and "N'invente aucun" in face
+    assert "même femme que sur la scène" in face and "LOOK DU JOUR" in face
+    # Photo 3 : retouche de la photo 1, de dos sur place, pas d'image inversée, sans renvoyer le fond
+    assert "RETOUCHE de la 1re photo" in dos and "PAS de miroir" in dos and "pas d'image inversée" in dos
+    assert "SCÈNE du compte" not in dos and "MANNEQUIN du compte" not in dos
+    assert "miroir" not in face.replace("Pas de miroir", "")
 
 
 def test_look_change_mais_meme_personne():
@@ -90,16 +89,17 @@ def test_objet_pose_sur_un_meuble_du_logement():
                "second_angle": "la lampe tournée pour montrer son câble"}
     c = atelier.compte_photos(analyse, SCENE)
     face, dos = atelier.construire_prompts(analyse, FICHE, c, 3)
-    assert "meuble télé" in face and "DE PRÈS" in face and "LOGEMENT" in face
+    assert "QU'ON VOIT SUR LA PHOTO DU FOND" in face and "même point de vue" in face and "LOGEMENT" in face
     assert "n'apparaît pas" in face                 # la femme de la scène n'est pas sur la photo de l'objet
-    assert "AUTRE ANGLE" in dos and "câble" in dos and "Même meuble" in dos
+    assert "AUTRE ANGLE" in dos and "câble" in dos and "RETOUCHE de la 1re photo" in dos and "même tasse" in dos
     assert "taille réelle" in face.lower() or "TAILLE RÉELLE" in face
 
 
 def test_accessoire_et_autre():
-    sac = {"type": "vetement", "famille": "sac", "presentation": "femme_du_compte", "type_article": "Sac"}
-    face, dos = atelier.construire_prompts(sac, FICHE, SCENE, 2)
-    assert "LOOK DU JOUR" in face and "miroir" in face and "AUTRE ANGLE" in dos
+    sac = {"type": "vetement", "famille": "sac", "presentation": "femme_du_compte", "type_article": "Sac", "fond_compte": True}
+    assert atelier.style_de(sac) == "objet"              # sac : posé sur un meuble, sans mannequin
+    face, dos = atelier.construire_prompts(sac, FICHE, atelier.compte_photos(sac, SCENE), 2)
+    assert "LOOK DU JOUR" not in face and "n'apparaît pas" in face and "AUTRE ANGLE" in dos
     enfant = {"type": "vetement", "famille": "vetement", "presentation": "autre_personne", "fond_compte": True,
               "porteur": "un petit garçon de 4 ans", "type_article": "Pull"}
     face, dos = atelier.construire_prompts(enfant, FICHE, atelier.compte_photos(enfant, SCENE), 2)
