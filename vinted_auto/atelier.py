@@ -1250,16 +1250,21 @@ def look_du_jour(graine: int, style: str = "porte") -> str:
             "cheveux).")
 
 
-def maison(vu: str = "", quoi: str = "scene") -> str:
-    """La photo du logement du compte : la photo à créer garde son point de vue et TOUT ce qu'on y voit.
-    (L'IA redessine toute l'image : si on lui laisse inventer « un autre coin », elle invente un autre logement.)"""
+def maison(vu: str = "", quoi: str = "scene", deplacement: bool = True) -> str:
+    """La photo du logement du compte. Équilibre trouvé avec Ethan (21/12) : on se DÉPLACE dans la pièce et on s'approche
+    d'un meuble qui EXISTE sur la photo ; on ne recopie pas son point de vue, mais on n'invente aucun meuble."""
     image = (f"UNE photo jointe est la photo du MANNEQUIN du compte chez elle (on y voit {vu})" if quoi == "scene" else
              f"UNE photo jointe est le FOND du compte : son logement, sans personne" + (f" (on y voit {vu})" if vu else ""))
-    return (image + ". C'est LE LOGEMENT, et il ne change JAMAIS : garde le MÊME POINT DE VUE que cette photo (même côté "
-            "de la pièce, même fenêtre au même endroit), tout au plus un peu plus près du meuble utilisé. TOUT ce qui est "
-            "visible sur la photo à créer doit déjà exister sur cette photo, à la même place, avec la même forme, la même "
-            "couleur et le même motif : murs, sol, meubles, rideaux, plantes, tasses, cadres, objets de déco. N'invente aucun "
-            "meuble ni aucun objet, n'en déplace aucun, ne change aucune couleur. On doit pouvoir superposer les deux photos.")
+    if not deplacement:   # personne photographiée : même cadrage que la photo du mannequin, décor identique
+        return (image + ". C'est LE LOGEMENT, et il ne change JAMAIS : garde le MÊME POINT DE VUE que cette photo. TOUT "
+                "ce qui est visible doit déjà exister sur cette photo, à la même place, avec la même forme, la même couleur "
+                "et le même motif. N'invente aucun meuble ni aucun objet, n'en déplace aucun, ne change aucune couleur.")
+    return (image + ". C'est LE LOGEMENT de la personne qui vend. La photo à créer est prise DANS ce logement, comme si "
+            "elle s'était levée, avait traversé la pièce et s'était approchée d'UN de SES meubles pour prendre la photo de "
+            "près : la caméra n'est PAS au même endroit que sur cette photo, elle est tout près du meuble choisi. Ce meuble "
+            "EXISTE sur cette photo : même forme, même matière, même couleur. Ce qu'on devine derrière (mur, rideau, plante, "
+            "bout de canapé) vient aussi de ce logement, avec les mêmes couleurs. N'invente AUCUN meuble (pas de table "
+            "ajoutée au milieu de la pièce), ne fais traverser aucun meuble par un autre, garde des proportions réelles.")
 
 
 # Poses de la photo 1 d'un vêtement (photo prise par une amie, au même endroit que la photo du mannequin)
@@ -1352,7 +1357,14 @@ RIEN_INVENTE = ("RIEN D'INVENTÉ (aussi important que la règle n°1) : n'ajoute
                 "(décor, tenue de la personne) restent simples, neutres et clairement à part : on ne doit jamais croire qu'ils "
                 "sont vendus avec l'article. Si une partie de l'article n'est pas visible sur les photos, garde-la simple et "
                 "logique, sans y ajouter de détail.")
-FIDELITE = FIDELITE + "\n" + RIEN_INVENTE
+PAS_SHEIN = ("LES PHOTOS DU SITE NE SERVENT QU'À COPIER LE PRODUIT : ignore leur décor, leur fond, leur éclairage de "
+             "studio et les objets posés sur ou autour du produit (vase, livres, fleurs, bougies, mannequin…). Ne les "
+             "reproduis pas : la photo se passe chez la personne, avec SES affaires à elle.")
+LUMIERE_NATURELLE = ("LUMIÈRE : celle d'un vrai appartement, ni trop lumineuse ni surexposée : lumière de fenêtre de côté, "
+                     "ombres douces mais présentes, coins de la pièce un peu plus sombres, blancs pas éclatants, couleurs "
+                     "naturelles et un peu ternes comme sur une vraie photo de téléphone. Pas d'éclairage de studio, pas de "
+                     "halo, pas de lumière parfaite partout.")
+FIDELITE = FIDELITE + "\n" + RIEN_INVENTE + "\n" + PAS_SHEIN + "\n" + LUMIERE_NATURELLE
 
 PHOTO3 = ("C'est la 3e photo de l'annonce : une RETOUCHE de la 1re photo (jointe en dernier). Garde EXACTEMENT la 1re "
           "photo : même cadrage, même point de vue, même meuble, mêmes objets autour au même endroit (même tasse, même "
@@ -1401,14 +1413,16 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
             f"Le produit : {produit}",
         ]
         place = ("OÙ EST LE PRODUIT : la personne a posé le produit sur le meuble le plus logique de son logement pour ce "
-                 "produit (table basse, meuble télé, bureau, commode, étagère, table de chevet, rebord de fenêtre, plan de "
-                 "travail, sol près du canapé…) PARMI CEUX QU'ON VOIT SUR LA PHOTO DU FOND, à l'endroit où il y a de la "
-                 "place, sans déplacer ce qui est déjà posé dessus. Idée d'ambiance, seulement si elle colle à ce logement "
-                 "(sinon ignore-la) : " + situation)
-        cadrage_face = ("Cadrage : photo verticale 3:4 prise au smartphone, du même point de vue que la photo du fond, comme "
-                        "si l'on s'était avancé vers ce meuble : le meuble et le produit remplissent l'essentiel de l'image, "
-                        "le produit en occupe environ un tiers. Le reste de la pièce visible derrière est exactement celui "
-                        "de la photo du fond.")
+                 "produit (table basse, meuble télé, bureau, commode, étagère, table de chevet, rebord de fenêtre…) PARMI "
+                 "CEUX QU'ON VOIT SUR LA PHOTO DU FOND. Un produit qui se pose au sol (petite table, meuble, panier, lampe "
+                 "sur pied) est posé au sol CONTRE un meuble ou un mur existant (à côté du canapé, près de la fenêtre), "
+                 "jamais seul au milieu de la pièce. Sur le meuble ou autour du produit, seulement un ou deux objets de "
+                 "la vie de cette personne. Idée d'ambiance, seulement si elle colle à ce logement : " + situation)
+        cadrage_face = ("Cadrage : photo verticale 3:4 prise au smartphone, DE PRÈS (50 cm à 1,5 m selon la taille du "
+                        "produit), face au produit, légèrement au-dessus : le PRODUIT EST AU CENTRE et REMPLIT 50 à 70 % de "
+                        "l'image, c'est lui qu'on voit en premier. Le meuble se voit autour, et la pièce derrière seulement "
+                        "en arrière-plan, flou (faible profondeur de champ d'un téléphone en mode portrait). On ne voit pas "
+                        "toute la pièce.")
     else:
         entete = [
             f"Les images jointes sont les photos produit de l'article à mettre en valeur ({nom}). Elles peuvent être dans "
@@ -1423,7 +1437,7 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         "une particulière qui a du goût.",
         *entete,
         place,
-        "Le produit est la star de la photo : net, bien éclairé, il occupe environ la moitié de l'image. " + CENTRE +
+        "Le produit est la star de la photo : net, bien exposé, il remplit 50 à 70 % de l'image. " + CENTRE +
         " Les objets autour restent discrets : ils donnent l'échelle et l'envie, sans cacher le produit ni lui voler la "
         "vedette. S'il éclaire ou affiche quelque chose (lampe, guirlande, veilleuse, écran), montre-le allumé.",
         cadrage_face,
@@ -1509,7 +1523,7 @@ def _personne(compte: dict, nom: str, defaut_decor: str) -> tuple:
     vu, quoi = _logement(compte)
     if quoi == "scene":
         pieces = [
-            "- " + maison(vu, "scene") + " C'est aussi elle qui donne LA PERSONNE : la femme qu'on y voit.",
+            "- " + maison(vu, "scene", False) + " C'est aussi elle qui donne LA PERSONNE : la femme qu'on y voit.",
             f"- TOUTES LES AUTRES photos montrent l'ARTICLE à vendre ({nom}).",
         ]
         personne = ("LA PERSONNE : exactement la même femme que sur la scène (même peau, même morphologie, même silhouette, même "
@@ -1518,7 +1532,7 @@ def _personne(compte: dict, nom: str, defaut_decor: str) -> tuple:
         return pieces, personne
     pieces = []
     if compte.get("fond_fichier"):
-        pieces.append("- " + maison(compte.get("fond_description") or "", "decor"))
+        pieces.append("- " + maison(compte.get("fond_description") or "", "decor", False))
     if compte.get("modele_fichier"):
         pieces.append(f"- la photo d'une femme seule ({compte.get('modele_description') or 'tenue neutre'}) = LA PERSONNE "
                       "(garde sa peau, sa silhouette, la couleur et la longueur de ses cheveux)")
@@ -2505,7 +2519,7 @@ def reparer_tailles_en_attente():
             db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
 
 
-VERSION_PROMPTS = "4.11.1"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
+VERSION_PROMPTS = "4.11.3"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
 
 
 def prompts_3_photos() -> int:

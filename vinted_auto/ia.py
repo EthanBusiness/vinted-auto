@@ -331,11 +331,11 @@ DISPOSITIONS = [
     "pièce carrée vue de face, fenêtre derrière le meuble principal",
 ]
 LUMIERES = [
-    "lumière du matin", "soleil de fin d'après-midi", "jour gris et doux avec une lampe allumée",
-    "plein jour, lumière normale d'appartement",
+    "lumière du matin par la fenêtre, coins de la pièce un peu dans l'ombre", "fin d'après-midi, lumière chaude de côté",
+    "jour gris et doux avec une lampe allumée", "lumière normale d'appartement en journée, sans soleil direct",
 ]
 REALISME = ("RENDU D'UNE VRAIE PHOTO, PAS D'IA : photo prise à l'iPhone par une vraie personne, avec du grain et une lumière "
-            "naturelle, pas parfaite. C'est l'intérieur de gens NORMAUX, de classe moyenne, qui vivent là tranquillement : "
+            "naturelle, pas parfaite, ni trop lumineuse ni surexposée (ombres présentes, blancs pas éclatants, couleurs naturelles un peu ternes comme sur un vrai téléphone). C'est l'intérieur de gens NORMAUX, de classe moyenne, qui vivent là tranquillement : "
             "meubles de grandes enseignes (IKEA, Conforama, Maisons du Monde) mélangés à des meubles hérités ou chinés, un "
             "peu de désordre de vie (un pull sur une chaise, un chargeur, une tasse, des livres de travers), des matières "
             "réelles un peu usées. INTERDIT : intérieur de riche ou d'architecte, décor excentrique ou de film, pièce où tout "
