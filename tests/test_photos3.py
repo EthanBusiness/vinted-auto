@@ -178,6 +178,7 @@ def test_fonds_avec_personnalite_differente():
         styles.add(db.q1("SELECT fond_style FROM comptes WHERE id = ?", (f"p{i}",))["fond_style"])
     assert len(styles) == 6, styles                      # 6 comptes, 6 styles différents
     serveur._prompt_fond(db.q1("SELECT * FROM comptes WHERE id = 'p0'"), "scene", "")
+    assert "européenne" in vus[-1] and all(int(m.split(" de ")[1][:2]) <= 27 for m in ia.MANNEQUINS)
     assert "PAS une top modèle" in vus[-1] and "silhouette moyenne" in vus[-1] and "t-shirt blanc uni et jean clair" not in vus[-1]
     assert "beige, crème" not in atelier.AESTHETIC
 
