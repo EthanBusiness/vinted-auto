@@ -952,9 +952,9 @@ def prompt_profil(c: dict) -> str:
             "Garde exactement la même femme (même peau, même silhouette, même couleur et même longueur de cheveux) dans le "
             "même logement (mêmes murs, mêmes meubles, même lumière naturelle de fenêtre) : c'est chez elle, un intérieur "
             "ordinaire et habité, jamais un studio ni un fond uni.",
-            "Photo naturelle prise à l'iPhone, comme une vraie personne, pas un rendu d'IA : par exemple un selfie dans le "
-            "miroir où le téléphone cache le visage, ou une photo de trois quarts dos, tête légèrement tournée, cheveux devant "
-            "le visage.",
+            "Photo naturelle prise à l'iPhone par une amie, pas un rendu d'IA : par exemple de trois quarts dos, tête "
+            "légèrement tournée, cheveux devant le visage. N'ajoute AUCUN miroir : seulement si un miroir existe déjà sur "
+            "la photo jointe, elle peut se prendre en photo dedans.",
             "On ne voit PAS vraiment son visage (ni les yeux ni le nez), mais on reconnaît sa silhouette et son logement.",
             "Tenue simple et jolie. Cadrage CARRÉ 1:1, sujet bien centré pour un rond de photo de profil, rendu authentique "
             "(pas studio), sans texte, sans logo, sans filigrane.",

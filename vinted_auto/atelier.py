@@ -1288,7 +1288,7 @@ NATUREL = ("POSE NATURELLE ET VENDEUSE : posture détendue et spontanée, légè
            "tissu suivent la pose de façon réaliste. La pose ne doit jamais déformer l'article ni en cacher une partie.")
 MEME_CADRAGE = ("CADRAGE : photo prise par une amie avec un smartphone, DU MÊME POINT DE VUE ET AVEC LE MÊME CADRAGE que la "
                 "photo du mannequin : la femme se tient au même endroit de la même pièce, le décor derrière elle est "
-                "exactement celui de cette photo. Pas de miroir. Son visage est coupé juste sous le menton (ou détourné, "
+                "exactement celui de cette photo. Pas de miroir, pas de selfie : n'ajoute AUCUN miroir. Son visage est coupé juste sous le menton (ou détourné, "
                 "cheveux devant) : on ne voit jamais ses yeux. Photo verticale 3:4, du menton jusqu'aux genoux (jusqu'aux "
                 "pieds pour un pantalon ou une robe longue). L'article est AU CENTRE de l'image, net, en grand.")
 CENTRE = "Le produit est AU CENTRE EXACT de l'image (un zoom recadré au centre de cette photo servira de 2e photo)."
@@ -1364,7 +1364,8 @@ LUMIERE_NATURELLE = ("LUMIÈRE : celle d'un vrai appartement, ni trop lumineuse 
                      "ombres douces mais présentes, coins de la pièce un peu plus sombres, blancs pas éclatants, couleurs "
                      "naturelles et un peu ternes comme sur une vraie photo de téléphone. Pas d'éclairage de studio, pas de "
                      "halo, pas de lumière parfaite partout.")
-FIDELITE = FIDELITE + "\n" + RIEN_INVENTE + "\n" + PAS_SHEIN + "\n" + LUMIERE_NATURELLE
+FIDELITE = FIDELITE + "\n" + RIEN_INVENTE + "\n" + PAS_SHEIN + "\n" + LUMIERE_NATURELLE + \
+    "\nN'ajoute AUCUN miroir et aucun reflet : la photo est prise directement, jamais à travers un miroir."
 
 PHOTO3 = ("C'est la 3e photo de l'annonce : une RETOUCHE de la 1re photo (jointe en dernier). Garde EXACTEMENT la 1re "
           "photo : même cadrage, même point de vue, même meuble, mêmes objets autour au même endroit (même tasse, même "
@@ -2519,7 +2520,7 @@ def reparer_tailles_en_attente():
             db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
 
 
-VERSION_PROMPTS = "4.11.3"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
+VERSION_PROMPTS = "4.11.5"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
 
 
 def prompts_3_photos() -> int:

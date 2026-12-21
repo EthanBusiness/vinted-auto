@@ -275,8 +275,7 @@ LOGEMENT = ("C'EST UN VRAI LOGEMENT ORDINAIRE ET HABITÉ, en intérieur : le log
             "avec SA personnalité, pas une photo de magazine. Vrais meubles du quotidien (style IKEA, Maisons du Monde, "
             "brocante), un peu de vie (plaid sur le canapé, coussins, quelques livres, une plante, un cadre, une prise ou un "
             "câble discret). Plusieurs meubles bien visibles qui serviront ensuite de supports pour poser des objets : table "
-            "basse, meuble télé ou commode, bureau ou console, étagère, rebord de fenêtre ; et un grand miroir (sur pied ou "
-            "mural). Lumière naturelle qui vient d'une fenêtre. INTERDIT : studio photo, fond uni, toile de "
+            "basse, meuble télé ou commode, bureau ou console, étagère, rebord de fenêtre. Lumière naturelle qui vient d'une fenêtre. INTERDIT : studio photo, fond uni, toile de "
             "fond, éclairage de studio ou flash, décor de luxe ou d'hôtel, pièce vide, extérieur, flou artistique qui cache la "
             "pièce.")
 
@@ -405,7 +404,8 @@ def prompt_scene(idee: str, avec_fond: str = "", personnalite: str = ""):
                personnalite_mannequin() +
                "Elle est naturelle (pas une pose de mannequin pro, pas figée), debout, "
                "posture détendue et spontanée (poids du corps sur une jambe, épaules relâchées, bras souples), comme "
-               "photographiée par une amie ; visage coupé juste sous le menton ou caché par un téléphone. "
+               "photographiée par une amie qui tient le téléphone (PAS un selfie, PAS de miroir : n'ajoute aucun miroir) ; "
+               "visage coupé juste sous le menton ou détourné, cheveux devant. "
                "Photo d'une vraie personne prise au téléphone, avec du grain et une lumière naturelle irrégulière, "
                "pas un rendu lisse d'IA. Cadrage : photo verticale 3:4 prise au smartphone avec un peu de recul, "
                "elle en pied sur un côté de l'image, et LA PIÈCE bien visible et nette autour d'elle (on doit pouvoir décrire "
