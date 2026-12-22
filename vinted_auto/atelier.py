@@ -518,10 +518,15 @@ def creer_brouillon(donnees: dict) -> int:
 
 
 def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante: str = "", type_produit: str = "",
-                      niche: str = ""):
-    if not comptes:
-        raise ValueError("Coche au moins un compte Vinted.")
-    activer_brouillon(produit_id, comptes_publiables(comptes), variante or taille, type_produit, niche)
+                      niche: str = "", conseilles=()):
+    """Aucun compte coché : le logiciel en choisit un seul, le moins chargé."""
+    if comptes:
+        comptes = comptes_publiables(comptes)
+    else:
+        comptes = choisir_comptes(1, _brouillon(produit_id)["lien"], charge_comptes(), conseilles)
+        if not comptes:
+            raise ValueError("Aucun compte libre : cet article est déjà partout, ou aucun compte ne peut publier en ce moment.")
+    activer_brouillon(produit_id, comptes, variante or taille, type_produit, niche)
 
 
 def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_produit: str = "", niche: str = ""):

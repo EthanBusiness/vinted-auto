@@ -892,7 +892,8 @@ def r_brouillon_valider(h, pid):
     d = h.corps_json()
     try:
         atelier.valider_brouillon(int(pid), d.get("comptes") or [], d.get("taille") or "", str(d.get("variante") or ""),
-                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""))
+                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""),
+                                  conseilles=ventes.comptes_conseilles(str(d.get("niche") or "")))
     except ValueError as e:
         raise Refus(str(e))
     h.json({"ok": True})

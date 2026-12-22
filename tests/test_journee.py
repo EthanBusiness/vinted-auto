@@ -126,8 +126,15 @@ def main():
             _, r = emp.json("POST", "/api/preparer", {"liens": f"https://fr.shein.com/robe-p-{n}.html"})
             code, r = emp.json("POST", "/api/lancer", {"liens": [{"id": r["liens"][0]["id"]}], "nb_comptes": 1, "niche": niche})
             assert code == 200, r
+        _, r = emp.json("POST", "/api/shein/brouillon", {"titre": "Sac", "lien": "https://fr.shein.com/sac-p-777.html",
+                                                         "images": ["https://img.example/s.jpg"], "prix": 5})
+        code, v = emp.json("POST", f"/api/brouillons/{r['id']}/valider", {"comptes": []})
+        assert code == 200, v
+        _, l = ethan.json("GET", "/api/annonces")
+        assert len([x for x in l["annonces"] if x["produit_id"] == r["id"]]) == 1, l
+        ok("Aucun compte coché : l'article part sur un seul compte")
         _, j = emp.json("GET", "/api/journee")
-        assert (j["fait"]["nouveaux"], j["fait"]["niche"]) == (1, 1) and not j["terminee"], j["fait"]
+        assert (j["fait"]["nouveaux"], j["fait"]["niche"]) == (2, 1) and not j["terminee"], j["fait"]
         ok("Article nouveau et article proche d'un best-seller : comptés chacun dans leur objectif")
 
         assert emp.json("POST", "/api/journee/tache", {"faite": True, "texte": "ancienne"})[0] == 400

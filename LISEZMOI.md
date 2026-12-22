@@ -20,7 +20,7 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 ## Utiliser (version 4)
 
 - **Tableau de bord** : ce qui s'est passé aujourd'hui, ce qu'il reste à faire, l'état de chaque compte.
-- **Nouvelle annonce** : colle le lien Shein ou Temu, choisis le type (Auto, Vêtement, Objet, Bijou) et coche les comptes.
+- **Nouvelle annonce** : colle le lien Shein ou Temu, choisis le type (Auto, Vêtement, Objet, Bijou) ; il part sur un seul compte.
   Les comptes bloqués, en pause ou éteints dans Scalency ne peuvent pas être cochés.
 - **Variante** : s'il y a plusieurs tailles / couleurs / modèles, l'article attend ton choix. Les photos, le prix et le texte
   se font sur la variante choisie (jamais sur l'annonce générique).
@@ -51,7 +51,7 @@ et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Me
 ## Ajouter plein de liens et laisser tourner
 
 1. **Nouvelle annonce** : colle un lien et appuie sur **Entrée**. La fiche est lue (par l'extension de ce Chrome, sinon par MONEYMAKER en 30 s environ), puis ses variantes s'affichent avec leur photo et leur prix : clique sur celle que tu vends (et change de couleur si besoin). Pendant la lecture, colle déjà le lien suivant. La liste reste si tu fermes la page.
-2. Choisis **sur combien de comptes** : le logiciel met chaque produit sur les comptes les moins chargés, jamais deux fois sur le même compte, et laisse de côté les comptes bloqués, en pause ou éteints.
+2. Chaque article part sur **un seul compte**, le moins chargé (jamais un compte qui a déjà cet article, ni un compte bloqué, en pause ou éteint). Pour en choisir un autre ou en prendre plusieurs, ouvre l'option et coche-les.
 3. Le logiciel ne choisit jamais une variante au hasard : « Lancer » est bloqué tant qu'une variante manque (encadré orange).
 4. Clique sur **Lancer**, puis ferme le site si tu veux : texte, prix et photos API (si « Photos automatiques » est coché dans Réglages) se font sur le serveur, et les annonces arrivent dans « Ma journée » pour être vérifiées. Si le serveur redémarre, les photos reprennent toutes seules.
 
