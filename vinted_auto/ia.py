@@ -143,8 +143,8 @@ Puis réponds en JSON, en français.
 3. couleurs : 1 ou 2 couleurs, prises uniquement dans la liste des couleurs Vinted.
 4. matieres : 0 à 3 matières tirées de la composition ou de la fiche, prises uniquement dans la liste des matières.
 5. categorie_id : le numéro de la catégorie Vinted la plus précise, pris uniquement dans la liste des catégories.
-6. mise_en_situation : chaîne vide seulement si presentation = « femme_du_compte » ET famille = « vetement » (le cadrage est alors automatique) ; sinon 2 ou 3 phrases qui décrivent LA scène réaliste qui met le mieux cet article en valeur, comme la photo d'une vraie particulière chez elle, choisie selon l'usage de l'objet et le public qui l'achète. Style recherché : « Pinterest / aesthetic » (lumière naturelle douce, tons chauds et neutres, ambiance cosy, composition épurée) mais crédible sur Vinted, jamais une pub de catalogue ni un décor de luxe :
-   - Objet : le lieu où on l'UTILISE vraiment (un organiseur d'évier va dans la cuisine à côté de l'évier, jamais sur un meuble télé), le produit EN ACTION pour que l'acheteur se projette (rempli de ce qu'il doit contenir, allumé, en train de servir), le support exact où il est posé (table de chevet, plan de travail, bureau, étagère, lit…), l'ambiance et la lumière qui le subliment (ex : une lampe ALLUMÉE le soir dans un salon cosy, lumière chaude ; un mug fumant sur un plan de travail en bois le matin ; des écouteurs à côté d'un téléphone sur un bureau clair), et 2 ou 3 accessoires discrets qui donnent l'échelle et l'envie sans voler la vedette. Si l'objet sert à contenir ou porter autre chose, il est montré EN ACTION, rempli avec des choses cohérentes mais DIFFÉRENTES de celles des photos du site (jamais une copie de leur mise en scène, jamais vide).
+6. mise_en_situation : chaîne vide seulement si presentation = « femme_du_compte » ET famille = « vetement » (le cadrage est alors automatique) ; sinon 2 ou 3 phrases qui décrivent LA scène réaliste qui met le mieux cet article en valeur, comme la photo d'une vraie particulière chez elle, choisie selon l'usage de l'objet et le public qui l'achète. Style recherché : une vraie photo de particulière chez elle (lumière normale de la pièce, ambiance de tous les jours), crédible sur Vinted, jamais une photo professionnelle, une pub de catalogue ni un décor de luxe :
+   - Objet : le lieu où on l'UTILISE vraiment (un organiseur d'évier va dans la cuisine à côté de l'évier, jamais sur un meuble télé), le produit EN ACTION pour que l'acheteur se projette (rempli de ce qu'il doit contenir, allumé, en train de servir), le support exact où il est posé (table de chevet, plan de travail, bureau, étagère, lit…), l'ambiance et la lumière normale de la pièce (ex : une lampe ALLUMÉE le soir dans un salon cosy, lumière chaude ; un mug fumant sur un plan de travail en bois le matin ; des écouteurs à côté d'un téléphone sur un bureau clair), et 2 ou 3 accessoires discrets qui donnent l'échelle et l'envie sans voler la vedette. Si l'objet sert à contenir ou porter autre chose, il est montré EN ACTION, rempli avec des choses cohérentes mais DIFFÉRENTES de celles des photos du site (jamais une copie de leur mise en scène, jamais vide).
    - Porté par une autre personne (homme, enfant, bébé, animal) : qui exactement, comment il le porte ou l'utilise, son attitude naturelle, le lieu, et le cadrage qui montre bien l'article.
    - Chaussures, sac, bijou, accessoire : comment la femme le porte (aux pieds, à l'épaule, au poignet, au cou…), avec quelle tenue sobre qui le met en valeur, et le cadrage serré sur l'accessoire.
 7. second_angle : chaîne vide seulement si presentation = « femme_du_compte » ET famille = « vetement » (la 3e photo est alors le dos) ; sinon une phrase : ce que montre la 3e photo de l'annonce, prise juste après la 1re au même endroit, comme le ferait une vraie personne : l'article vu sous un AUTRE ANGLE (de dos, de côté, tourné, déplacé sur le meuble, ouvert, l'intérieur du sac, la semelle, en fonctionnement…). Jamais un gros plan : un zoom de la 1re photo existe déjà.
@@ -156,7 +156,7 @@ Puis réponds en JSON, en français.
      Vêtement : ce que c'est, la coupe, la matière/le toucher, avec quoi le porter, l'état « très bon état ». N'écris PAS la taille ni les mesures (ajoutées automatiquement).
      Objet : ce que c'est, à quoi il sert / où il rend bien, ses points forts concrets (dimensions si connues, matière, fonctionnement : piles, USB, nombre de pièces, contenance…), l'état « très bon état ».
      Si l'objet sert à contenir ou porter autre chose (pot à pinceaux, organiseur, support, vase, porte-bijoux…), ajoute une courte phrase qui dit que le contenu des photos n'est pas inclus (ex : « Pinceaux non inclus, seulement le pot. »).
-     Termine toujours par une ligne de 4 à 6 hashtags adaptés (#robe #mode … ou #deco #lampe …). Jamais « Shein » ni « Temu », jamais de prix.
+     Termine toujours par une ligne de 4 à 6 hashtags adaptés (#robe #mode … ou #deco #lampe …). Jamais « Shein » ni « Temu », jamais de prix, jamais l'étiquette brute de la variante (« S+M+L », « 1pc ») : la taille est ajoutée automatiquement.
 9. fond_compte : true ou false. Chaque compte Vinted a un FOND SIGNATURE (le décor de sa scène : chambre, salon, terrasse…) qui donne au compte son identité : on le reconnaît d'une annonce à l'autre. Décide si CET article doit être photographié dans ce décor :
    Ce décor n'est pas un fond plaqué : c'est le LOGEMENT de la personne qui vend. L'article y est posé sur un meuble (table basse, meuble télé, bureau, commode…) ou porté, puis photographié de près, comme si elle se déplaçait chez elle.
    Ce logement est une PIÈCE DE VIE (salon, chambre ou bureau). Il faut que la photo reste logique et crédible :
@@ -167,6 +167,7 @@ Puis réponds en JSON, en français.
    - « autre_personne » : article qui se porte mais PAS par une femme adulte : vêtement ou chaussures homme, enfant, bébé ; vêtement, harnais ou collier pour chien ou chat ; accessoire clairement masculin… Un vêtement ou des chaussures se montrent TOUJOURS portés (ça vend beaucoup mieux) : jamais « objet_seul » pour un vêtement.
    - « objet_seul » : tout ce qui ne se porte pas (déco, meuble, cuisine, électronique, jouet, beauté, papeterie, auto, jardin…) : mis en valeur seul dans une mise en situation.
 11. porteur : si presentation = « autre_personne », qui porte l'article, en quelques mots précis (ex : « un petit garçon d'environ 4 ans », « un homme d'une trentaine d'années, allure naturelle », « un bébé d'environ 6 mois », « un chien de taille moyenne ») ; sinon chaîne vide.
+12. taille_lisible : seulement pour un article qui n'est NI un vêtement NI des chaussures et qui a une variante_vendue (taille, modèle, lot…) ; sinon chaîne vide. Une ligne, comme l'écrirait une vraie particulière, qui dit EXACTEMENT ce que l'acheteur reçoit, sans recopier l'étiquette brute de la boutique : commence par « Taille : », « Format : » ou « Contenu : ». Exemples : 3 bougeoirs en variante « S+M+L » -> « Contenu : 3 bougeoirs, un petit, un moyen et un grand » ; « 30*40cm » -> « Format : 30 x 40 cm » ; « 1pc » -> « Contenu : 1 pièce ». Si l'étiquette est déjà claire et naturelle (« Grand modèle »), reprends-la telle quelle. N'invente jamais une taille ou une quantité qui n'est pas dans la variante, la fiche ou les photos.
 
 Liste des couleurs Vinted : {couleurs}
 
@@ -191,6 +192,7 @@ def _schema_analyse():
             "fond_compte": {"type": "boolean"},
             "presentation": {"type": "string", "enum": ["femme_du_compte", "autre_personne", "objet_seul"]},
             "porteur": {"type": "string"},
+            "taille_lisible": {"type": "string"},
             "annonces": {
                 "type": "array",
                 "items": {
@@ -202,7 +204,7 @@ def _schema_analyse():
             },
         },
         "required": ["description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
-                     "mise_en_situation", "second_angle", "fond_compte", "presentation", "porteur", "annonces"],
+                     "mise_en_situation", "second_angle", "fond_compte", "presentation", "porteur", "taille_lisible", "annonces"],
         "additionalProperties": False,
     }
 
