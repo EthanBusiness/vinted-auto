@@ -1,5 +1,5 @@
 // Lit les fiches Shein et Temu une par une dans des onglets en arrière-plan, puis les envoie au site.
-importScripts("extraction.js");
+importScripts("extraction.js", "achats.js");
 
 var file = [];
 var enCours = false;
@@ -176,6 +176,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender) {
       chrome.storage.local.set({ jetons: j });
     });
   }
+  if (msg && msg.type === "achats") lireAchats();      // onglet Comptabilité : lire tes commandes Shein
   if (msg && msg.type === "lire") {
     (msg.produits || []).forEach(function (p) {
       if (p && p.id && p.lien && !dejaVus[p.id]) { dejaVus[p.id] = 1; file.push(p); }

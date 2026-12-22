@@ -1,0 +1,488 @@
+"""Onglet « Comptabilité » (Ethan seul) : ce qui a été vendu (Scalency) rapproché de ce qui a été payé (Shein).
+
+- Ventes : GET /orders de Scalency, relues en arrière-plan.
+- Achats : les commandes Shein d'Ethan, lues par l'extension Chrome dans SA session Shein (extension/achats.js).
+  Aucun mot de passe Shein ne passe par ici. Prix retenu = ce qui a été payé après bons de réduction, livraison répartie.
+- Rapprochement : un article acheté = une seule vente, par SKU (goods_sn) ou numéro de fiche (goods_id).
+
+Rien n'est estimé : une vente sans achat retrouvé n'entre pas dans le bénéfice, elle est montrée à part et Ethan
+peut choisir l'achat ou taper le prix payé (articles Temu, anciennes ventes sans SKU).
+"""
+import csv
+import io
+import json
+import re
+import threading
+import time
+from calendar import timegm
+from collections import defaultdict
+
+from . import atelier, config, db, scalency, ventes
+
+FRAICHEUR = 15 * 60
+MARGE_AVANT = 62 * 86400     # on lit aussi ce qui précède la date de départ, pour ne pas attribuer un vieil achat à une vente récente
+MAX_PAGES = 100
+ETAT = {"en_cours": False, "erreur": ""}
+_verrou = threading.Lock()
+
+# État d'un article dans une commande Shein (relevé sur de vraies commandes le 2026-12-22)
+REMBOURSE = 7                # « Remboursé » (ou commande annulée)
+RETOUR = (126, 127, 172)     # « Retour en cours »
+
+
+def _nombre(v):
+    try:
+        return round(float(str(v).replace(",", ".")), 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ts(iso: str) -> float:
+    try:
+        return float(timegm(time.strptime((iso or "")[:19], "%Y-%m-%dT%H:%M:%S")))
+    except ValueError:
+        return 0.0
+
+
+def depuis() -> str:
+    return db.reglage("compta_depuis")
+
+
+def debut_lecture() -> float:
+    return _ts(depuis() + "T00:00:00") - MARGE_AVANT
+
+
+# ---------------------------------------------------------------- ventes (Scalency)
+
+def famille(o: dict) -> str:
+    """encaissee / en_cours / annulee / a_verifier d'après l'état de la commande Scalency."""
+    etat, statut = o.get("state") or "", o.get("normalized_status") or ""
+    if "cancelled" in (etat, statut):
+        return "annulee"
+    if etat in ("suspended", "expired") or statut in ("suspended", "returning"):
+        return "a_verifier"
+    if statut == "completed":
+        return "encaissee"
+    if etat in ("to_order", "ready", "late", "active", "shipped", "handled") or \
+            statut in ("payment_received", "label_sent", "label_ordering", "packed", "shipped", "ready_for_pickup", "delivered"):
+        return "en_cours"
+    return "a_verifier"      # état inconnu : montré à part, jamais compté en silence
+
+
+def unites_vendues(o: dict) -> list:
+    """Une ligne par article vendu. Un lot dont Scalency ne donne pas le prix par article est partagé à parts égales."""
+    items = o.get("items") or [o]
+    total = _nombre(o.get("payout"))
+    if total is None:
+        total = _nombre(o.get("subtotal"))
+    prix = [_nombre(i.get("selling_price")) for i in items]
+    if len(items) == 1:
+        prix = [total if total is not None else prix[0]]
+    elif total is not None and (None in prix or abs(sum(prix) - total) > 0.02):
+        parts = [round(total / len(items), 2)] * len(items)
+        parts[-1] = round(total - sum(parts[:-1]), 2)
+        prix = parts
+    res = []
+    for n, (i, p) in enumerate(zip(items, prix)):
+        res.append({
+            "id": f"{o.get('id')}#{n}", "date": o.get("order_date") or "", "compte": o.get("account") or "",
+            "titre": i.get("title") or o.get("title") or "", "photo": i.get("thumbnail") or "",
+            "sku": i.get("sku") or "", "lien": i.get("supplier_link") or "", "vinted_id": str(i.get("vinted_id") or ""),
+            "prix": p, "devise": o.get("currency") or "EUR", "famille": famille(o),
+            "envoyee": o.get("state") == "shipped" or o.get("normalized_status") in ("shipped", "delivered", "ready_for_pickup", "completed"),
+            "statut": o.get("status_fr") or o.get("status") or "", "transaction": o.get("vinted_transaction_id") or "",
+            "prix_scalency": _nombre(i.get("purchase_price") or (i.get("product") or {}).get("purchase_price")),
+        })
+    return res
+
+
+def rafraichir():
+    with _verrou:
+        if ETAT["en_cours"]:
+            return
+        ETAT.update(en_cours=True, erreur="")
+    try:
+        debut = debut_lecture()
+        limite = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(debut))
+        params, vues, complet = {"state": "all", "limit": 100}, {}, False
+        for _ in range(MAX_PAGES):
+            r = scalency.appel("GET", "/orders", params=params)
+            page = r.get("data", [])
+            for o in page:
+                if (o.get("order_date") or "") >= limite:
+                    vues[str(o.get("id"))] = o
+            if not r.get("has_more") or not r.get("next_cursor") or (page and (page[-1].get("order_date") or "") < limite):
+                complet = True
+                break
+            params["cursor"] = r["next_cursor"]
+        if not complet:
+            raise RuntimeError("trop de ventes à lire, choisis une date de départ plus récente.")
+        db.cache_set("compta_ventes", {"debut": debut, "unites": [u for o in vues.values() for u in unites_vendues(o)]})
+    except scalency.ErreurScalency as e:
+        ETAT["erreur"] = str(e)
+    except Exception as e:  # noqa
+        ETAT["erreur"] = "Lecture des ventes impossible : " + str(e)
+        atelier.log_erreur("lecture des ventes (comptabilité)", e)
+    finally:
+        ETAT["en_cours"] = False
+
+
+def lancer_rafraichir():
+    if not ETAT["en_cours"]:
+        threading.Thread(target=rafraichir, daemon=True).start()
+
+
+# ---------------------------------------------------------------- achats (Shein, envoyés par l'extension)
+
+def _texte(v, n=200) -> str:
+    return str(v if v is not None else "")[:n]
+
+
+def enregistrer_commande(c: dict) -> str:
+    """Une commande Shein lue par l'extension. Refusée si elle est incomplète : mieux vaut un achat manquant (montré) qu'un prix faux.
+    Renvoie une remarque à montrer à Ethan, ou ''."""
+    no = _texte(c.get("no"), 40)
+    date, frais = _nombre(c.get("date")), _nombre(c.get("frais"))
+    if not re.fullmatch(r"[A-Z0-9]{8,40}", no) or not date or frais is None or frais < 0:
+        raise ValueError("Commande Shein illisible.")
+    if (c.get("devise") or "EUR") != "EUR":
+        raise ValueError(f"La commande Shein {no} n'est pas en euros.")
+    articles = []
+    for a in c.get("articles") or []:
+        prix, etat = _nombre(a.get("prix")), _nombre(a.get("etat"))
+        qte = int(_nombre(a.get("quantite")) or 0)
+        if prix is None or prix < 0 or etat is None or not 1 <= qte <= 200:
+            raise ValueError(f"Commande Shein {no} : article illisible.")
+        articles += [{"goods_id": _texte(a.get("goods_id"), 30), "skus": [_texte(s, 60) for s in (a.get("skus") or [])[:4] if s],
+                      "titre": _texte(a.get("titre")), "variante": _texte(a.get("variante"), 100), "photo": _texte(a.get("photo"), 400),
+                      "prix": prix, "etat": int(etat)}] * qte
+    db.ex("INSERT INTO achats(no, date, signature, frais, articles, lu) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(no) DO UPDATE SET "
+          "date = excluded.date, signature = excluded.signature, frais = excluded.frais, articles = excluded.articles, lu = excluded.lu",
+          (no, date, _texte(c.get("signature"), 2000), frais, json.dumps(articles, ensure_ascii=False), time.time()))
+    return "" if articles else f"Commande Shein {no} sans article (abonnement ou carte Shein ?) : pas comptée."
+
+
+def unites_achetees() -> list:
+    """Une ligne par article acheté, livraison de la commande répartie entre les articles gardés."""
+    res = []
+    for c in db.q("SELECT * FROM achats WHERE date >= ? ORDER BY date, no", (debut_lecture(),)):
+        articles = json.loads(c["articles"])
+        gardes = [a for a in articles if a["etat"] != REMBOURSE]
+        base = sum(a["prix"] for a in gardes)
+        reste = round(c["frais"], 2)
+        for n, a in enumerate(articles):
+            part = 0.0
+            if a["etat"] != REMBOURSE and gardes:
+                dernier = a is gardes[-1] and n == max(i for i, x in enumerate(articles) if x["etat"] != REMBOURSE)
+                part = round(reste, 2) if dernier else round(c["frais"] * (a["prix"] / base if base else 1 / len(gardes)), 2)
+                reste -= part
+            res.append(dict(a, id=f"{c['no']}#{n}", commande=c["no"], date=c["date"], cout=round(a["prix"] + part, 2),
+                            suivi="rembourse" if a["etat"] == REMBOURSE else "retour" if a["etat"] in RETOUR else "garde"))
+    return res
+
+
+# ---------------------------------------------------------------- rapprochement
+
+def _sn(sku: str) -> str:
+    """« SHEIN-sz2607… » (Vinted Auto) et « sz2607… » (annonces d'avant) désignent le même article."""
+    return re.sub(r"^SHEIN-", "", (sku or "").strip(), flags=re.I).lower()
+
+
+def rapprocher(vendus: list, achetes: list, manuels: dict) -> dict:
+    """{id de vente: {"cout", "source", "achat"}}. Chaque article acheté ne sert qu'une fois."""
+    connus = ventes.Cles()
+    gid_de = {_sn(s): g for s, g in connus.sku_vers_gid.items() if s.upper().startswith("SHEIN-")}
+    for a in achetes:
+        for s in a["skus"]:
+            if a["goods_id"]:
+                gid_de[_sn(s)] = a["goods_id"]
+
+    def cle_vente(v):
+        if v["sku"].upper().startswith("TEMU-") or atelier.boutique(v["lien"]) == "temu":
+            return ""
+        gid = atelier.goods_id_de(v["lien"]) if atelier.boutique(v["lien"]) == "shein" else ""
+        gid = gid or gid_de.get(_sn(v["sku"]), "")
+        if not gid and v["vinted_id"] in connus.produit_par_vinted:
+            pid = connus.produit_par_vinted[v["vinted_id"]]
+            p = db.q1("SELECT lien FROM produits WHERE id = ?", (pid,))
+            if p and atelier.boutique(p["lien"] or "") == "shein":
+                gid = connus.gid_du_produit.get(pid, "")
+        return gid or _sn(v["sku"])
+
+    res, par_id, libres = {}, {a["id"]: a for a in achetes}, defaultdict(list)
+    pris = set()
+    for v in vendus:           # d'abord les choix d'Ethan : ils passent avant tout
+        m = manuels.get(v["id"])
+        if not m:
+            continue
+        a = par_id.get(m["achat"]) if m["achat"] else None
+        if a and a["id"] not in pris and a["suivi"] != "rembourse":
+            pris.add(a["id"])
+            res[v["id"]] = {"cout": a["cout"], "source": "choisi", "achat": a}
+        elif not m["achat"] and m["cout"] is not None:
+            res[v["id"]] = {"cout": m["cout"], "source": "saisi", "achat": None}
+    for a in achetes:
+        if a["suivi"] == "garde" and a["id"] not in pris:
+            libres[a["goods_id"] or (_sn(a["skus"][0]) if a["skus"] else "")].append(a)
+
+    # Les ventes réelles d'abord ; les annulées prennent ensuite ce qui reste (article acheté puis vente annulée).
+    # Ethan achète APRÈS la vente : on prend le premier achat qui suit, sinon un article déjà en stock.
+    # Dates décroissantes pour le stock : l'achat le plus proche avant la vente.
+    ordre = sorted((v for v in vendus if v["id"] not in res), key=lambda v: v["date"])
+    for reelles in (True, False):
+        if not reelles:      # un article en cours de retour chez Shein vient forcément d'une vente annulée
+            for a in achetes:
+                if a["suivi"] == "retour" and a["id"] not in pris:
+                    libres[a["goods_id"] or (_sn(a["skus"][0]) if a["skus"] else "")].append(a)
+            for pile in libres.values():
+                pile.sort(key=lambda a: a["date"])
+        for apres in (True, False):
+            for v in ordre:
+                if v["id"] in res or (v["famille"] != "annulee") != reelles:
+                    continue
+                pile = libres.get(cle_vente(v) or "-") or []
+                t = _ts(v["date"]) - 86400
+                bons = [a for a in pile if (a["date"] >= t) == apres]
+                if bons:
+                    a = bons[0] if apres else bons[-1]
+                    pile.remove(a)
+                    pris.add(a["id"])
+                    res[v["id"]] = {"cout": a["cout"], "source": "sku", "achat": a}
+    return res
+
+
+def _somme(l) -> float:
+    return round(sum(x or 0 for x in l), 2)
+
+
+def bilan() -> dict:
+    c = db.q1("SELECT valeur, quand FROM cache WHERE cle = 'compta_ventes'")
+    if not c:
+        return {"pret": False}
+    cache = json.loads(c["valeur"])
+    perime = cache["debut"] > debut_lecture()          # date de départ reculée : il manque des ventes dans la dernière lecture
+    vendus = cache["unites"]
+    achetes = unites_achetees()
+    manuels = {m["vente"]: m for m in db.q("SELECT * FROM compta_manuel")}
+    liens = rapprocher(vendus, achetes, manuels)
+    debut = depuis()
+    t0 = _ts(debut + "T00:00:00")
+
+    lignes, mois = [], defaultdict(lambda: {"ventes": 0, "encaisse": 0.0, "cout": 0.0, "benefice": 0.0, "en_cours": 0.0, "sans_achat": 0})
+    for v in vendus:
+        if v["date"][:10] < debut:
+            continue
+        r = liens.get(v["id"])
+        cout = r["cout"] if r else None
+        calculable = v["prix"] is not None and v["devise"] == "EUR"
+        compte = v["famille"] in ("encaissee", "en_cours") and calculable
+        a = (r or {}).get("achat")
+        l = dict(v, cout=cout, source=(r or {}).get("source", ""), ecartee=bool((manuels.get(v["id"]) or {}).get("ecartee")),
+                 benefice=round(v["prix"] - cout, 2) if compte and cout is not None else None,
+                 temu=v["sku"].upper().startswith("TEMU-") or atelier.boutique(v["lien"]) == "temu",
+                 achat={"id": a["id"], "commande": a["commande"], "date": a["date"], "titre": a["titre"], "variante": a["variante"],
+                        "retour": a["suivi"] == "retour"} if a else None)
+        if not calculable and v["famille"] != "annulee":
+            l["famille"] = "a_verifier"
+        l["groupe"] = "ecartee" if l["ecartee"] else l["famille"] if l["famille"] in ("annulee", "a_verifier") else \
+            l["famille"] if cout is not None else "sans_achat" if v["envoyee"] else "a_acheter"
+        lignes.append(l)
+        if l["groupe"] in ("encaissee", "en_cours", "sans_achat", "a_acheter"):
+            m = mois[v["date"][:7]]
+            m["ventes"] += 1
+            if l["groupe"] == "encaissee":
+                m["encaisse"] += v["prix"]
+                m["cout"] += cout
+                m["benefice"] += l["benefice"]
+            elif l["groupe"] == "en_cours":
+                m["en_cours"] += l["benefice"]
+            else:
+                m["sans_achat"] += 1
+    lignes.sort(key=lambda l: l["date"], reverse=True)
+
+    # Achats de la période qui ne correspondent à aucune vente réelle
+    utiles = {r["achat"]["id"] for r in liens.values() if r["achat"]}
+    annulees = {liens[v["id"]]["achat"]["id"]: v for v in vendus if v["famille"] == "annulee" and v["id"] in liens and liens[v["id"]]["achat"]}
+    restants = []
+    for a in achetes:
+        if a["suivi"] == "rembourse" or (a["id"] in utiles and a["id"] not in annulees):
+            continue
+        if a["date"] < t0:
+            continue
+        v = annulees.get(a["id"])
+        restants.append({k: a[k] for k in ("id", "commande", "date", "titre", "variante", "photo", "cout", "suivi")} |
+                        {"vente_annulee": v["titre"] if v else ""})
+    restants.sort(key=lambda a: a["date"], reverse=True)
+
+    def g(nom):
+        return [l for l in lignes if l["groupe"] == nom]
+
+    def total(nom):
+        return {"n": len(g(nom)), "ventes": _somme(l["prix"] for l in g(nom)), "cout": _somme(l["cout"] for l in g(nom)),
+                "benefice": _somme(l["benefice"] for l in g(nom))}
+
+    periode = [a for a in achetes if a["date"] >= t0]
+    etat_achats = json.loads(db.reglage("compta_lecture") or "{}")
+    return {
+        "pret": True, "perime": perime, "age": int(time.time() - c["quand"]), "depuis": debut,
+        "totaux": {n: total(n) for n in ("encaissee", "en_cours", "sans_achat", "a_acheter", "annulee", "a_verifier", "ecartee")},
+        "mois": [dict(m, mois=k, encaisse=round(m["encaisse"], 2), cout=round(m["cout"], 2), benefice=round(m["benefice"], 2),
+                      en_cours=round(m["en_cours"], 2)) for k, m in sorted(mois.items(), reverse=True)],
+        "lignes": lignes, "restants": restants,
+        "achats": {"articles": len([a for a in periode if a["suivi"] != "rembourse"]),
+                   "paye": _somme(a["cout"] for a in periode if a["suivi"] != "rembourse"),
+                   "rembourses": _somme(a["cout"] for a in periode if a["suivi"] == "rembourse"),
+                   "sans_vente": _somme(a["cout"] for a in restants if a["suivi"] == "garde"),
+                   "retours": _somme(a["cout"] for a in restants if a["suivi"] == "retour"),
+                   "lecture": etat_achats},
+    }
+
+
+# ---------------------------------------------------------------- routes du site
+
+def r_compta(h):
+    if not config.get("SCALENCY_API_KEY"):
+        return h.json({"pret": False, "sans_cle": True})
+    res = bilan()
+    if not res["pret"] or res["age"] > FRAICHEUR or res["perime"]:
+        if not ETAT["erreur"] or h.params.get("relire"):      # après une erreur, pas de relance en boucle
+            lancer_rafraichir()
+    h.json(dict(res, en_cours=ETAT["en_cours"], erreur=ETAT["erreur"]))
+
+
+def r_actualiser(h):
+    lancer_rafraichir()
+    h.json({"ok": True})
+
+
+def r_depuis(h):
+    d = str(h.corps_json().get("depuis") or "")
+    try:
+        t = time.mktime(time.strptime(d, "%Y-%m-%d"))
+    except (ValueError, OverflowError):
+        raise ValueError("Date illisible.")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or t > time.time() or d < "2020-01-01":
+        raise ValueError("Choisis une date passée.")
+    db.set_reglage("compta_depuis", d)
+    ETAT["erreur"] = ""
+    h.json({"ok": True})
+
+
+def r_a_lire(h):
+    """Pour l'extension : jusqu'où remonter, et les commandes déjà lues (relues seulement si leur état a changé)."""
+    h.json({"depuis": debut_lecture(), "connues": {c["no"]: c["signature"] for c in db.q("SELECT no, signature FROM achats")}})
+
+
+def _noter_lecture(**champs):
+    etat = json.loads(db.reglage("compta_lecture") or "{}")
+    etat.update(champs, maj=time.time())
+    db.set_reglage("compta_lecture", json.dumps(etat, ensure_ascii=False))
+
+
+def r_achats(h):
+    """Reçoit les commandes Shein au fil de la lecture, puis fini = true (ou une erreur à montrer à Ethan)."""
+    d = h.corps_json()
+    refus, remarques = [], []
+    for c in (d.get("commandes") or [])[:50]:
+        try:
+            remarque = enregistrer_commande(c)
+            if remarque:
+                remarques.append(remarque)
+        except (ValueError, TypeError, AttributeError) as e:
+            refus.append(str(e))
+    if d.get("debut"):
+        _noter_lecture(en_cours=True, erreur="", faites=0, total=0, problemes=[])
+    else:
+        champs = {"en_cours": not (d.get("fini") or d.get("erreur"))}
+        if d.get("erreur"):
+            champs["erreur"] = _texte(d["erreur"], 300)
+        if d.get("total") is not None:
+            champs.update(total=int(_nombre(d["total"]) or 0), faites=int(_nombre(d.get("faites")) or 0))
+        if refus or remarques:
+            anciens = json.loads(db.reglage("compta_lecture") or "{}").get("problemes") or []
+            champs["problemes"] = (anciens + refus + remarques)[:20]
+        if d.get("fini"):
+            champs["finie_le"] = time.time()
+        _noter_lecture(**champs)
+    h.json({"ok": True, "refus": refus})
+
+
+def r_vente(h):
+    """Choix d'Ethan pour une vente : l'achat qui lui correspond, le prix payé, à écarter, ou retour au calcul automatique."""
+    d = h.corps_json()
+    vente = str(d.get("vente") or "")
+    c = db.q1("SELECT valeur FROM cache WHERE cle = 'compta_ventes'")
+    if not c or vente not in {u["id"] for u in json.loads(c["valeur"])["unites"]}:
+        raise ValueError("Vente introuvable : actualise la page.")
+    if d.get("auto"):
+        db.ex("DELETE FROM compta_manuel WHERE vente = ?", (vente,))
+        return h.json({"ok": True})
+    achat, cout, ecartee = str(d.get("achat") or ""), None, 1 if d.get("ecartee") else 0
+    if achat:
+        a = next((x for x in unites_achetees() if x["id"] == achat), None)
+        if not a or a["suivi"] == "rembourse":
+            raise ValueError("Achat introuvable.")
+        if db.q1("SELECT 1 FROM compta_manuel WHERE achat = ? AND vente != ?", (achat, vente)):
+            raise ValueError("Cet achat est déjà attribué à une autre vente.")
+    elif not ecartee:
+        cout = _nombre(d.get("cout"))
+        if cout is None or not 0 <= cout < 10000:
+            raise ValueError("Tape le prix payé, par exemple 7,50.")
+    db.ex("INSERT INTO compta_manuel(vente, achat, cout, ecartee, quand) VALUES (?, ?, ?, ?, ?) ON CONFLICT(vente) DO UPDATE SET "
+          "achat = excluded.achat, cout = excluded.cout, ecartee = excluded.ecartee, quand = excluded.quand",
+          (vente, achat, cout, ecartee, time.time()))
+    h.json({"ok": True})
+
+
+GROUPES = {"encaissee": "Encaissée", "en_cours": "En cours", "sans_achat": "Envoyée, achat non retrouvé", "a_acheter": "Achat pas encore trouvé",
+           "annulee": "Annulée ou remboursée", "a_verifier": "À vérifier", "ecartee": "Écartée par toi"}
+
+
+def tableur(b: dict) -> bytes:
+    """CSV lisible par Excel en français (point-virgule, virgule décimale)."""
+    def cel(v):
+        if v is None:
+            return ""
+        if isinstance(v, float):
+            return f"{v:.2f}".replace(".", ",")
+        v = str(v)
+        return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v      # un titre ne doit pas devenir une formule
+
+    s = io.StringIO()
+    w = csv.writer(s, delimiter=";", lineterminator="\r\n")
+    w.writerow(["Date de vente", "Situation", "État Vinted", "Compte", "Article", "SKU", "N° transaction Vinted", "Prix de vente (€)",
+                "Prix d'achat (€)", "Bénéfice (€)", "Origine du prix d'achat", "Commande Shein"])
+    origine = {"sku": "Commande Shein (SKU)", "choisi": "Commande Shein (choisie)", "saisi": "Prix tapé"}
+    for l in b["lignes"]:
+        w.writerow([cel(x) for x in (l["date"][:10], GROUPES[l["groupe"]], l["statut"], l["compte"], l["titre"], l["sku"], l["transaction"],
+                                     l["prix"], l["cout"], l["benefice"], origine.get(l["source"], ""), (l["achat"] or {}).get("commande"))])
+    for a in b["restants"]:
+        w.writerow([cel(x) for x in (time.strftime("%Y-%m-%d", time.gmtime(a["date"])), "Achat sans vente" if a["suivi"] == "garde" else "Retour Shein en cours",
+                                     "", "", a["titre"], "", "", None, a["cout"], None, "Commande Shein", a["commande"])])
+    return ("\ufeff" + s.getvalue()).encode("utf-8")
+
+
+def r_tableur(h):
+    b = bilan()
+    if not b["pret"]:
+        raise ValueError("Les ventes ne sont pas encore lues : réessaie dans un instant.")
+    octets = tableur(b)
+    h.send_response(200)
+    h.send_header("Content-Type", "text/csv; charset=utf-8")
+    h.send_header("Content-Length", str(len(octets)))
+    h.send_header("Cache-Control", "no-store")
+    h.send_header("Content-Disposition", f'attachment; filename="comptabilite-depuis-{b["depuis"]}.csv"')
+    h.end_headers()
+    h.wfile.write(octets)
+
+
+PATRON = ("admin",)          # jamais l'employée, même avec l'accès complet
+ROUTES = [
+    ("GET", r"/api/compta", r_compta, PATRON),
+    ("GET", r"/api/compta/tableur.csv", r_tableur, PATRON),
+    ("GET", r"/api/compta/a-lire", r_a_lire, PATRON),
+    ("POST", r"/api/compta/actualiser", r_actualiser, PATRON),
+    ("POST", r"/api/compta/depuis", r_depuis, PATRON),
+    ("POST", r"/api/compta/achats", r_achats, PATRON),
+    ("POST", r"/api/compta/vente", r_vente, PATRON),
+]
