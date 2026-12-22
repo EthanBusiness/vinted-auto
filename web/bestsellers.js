@@ -18,6 +18,15 @@ function pastillesComptes(liste, coul) {
   return liste.map(function (x) { return '<span class="badge sans" style="' + (coul ? "background:" + coul : "") + '">' + esc(x) + "</span>"; }).join(" ");
 }
 
+// Ouvre la catégorie exacte de l'article vendu. Pas encore lue par l'extension : on ouvre sa fiche (la catégorie y est en haut)
+function boutonCategorie(l, cls) {
+  var lien = l.recherche || l.lien;
+  if (!lien) return '<span class="aide">' + L("Lien Shein inconnu", "Shein link unknown") + "</span>";
+  return '<a class="' + cls + '" target="_blank" rel="noopener noreferrer" href="' + esc(lien) + '" data-niche="' + esc(l.cle) + '"' +
+    (l.recherche ? "" : ' title="' + esc(L("Catégorie pas encore lue : elle est écrite en haut de la fiche", "Category not read yet: it is shown at the top of the page")) + '"') + ">" +
+    (l.recherche ? L("Voir la même catégorie", "See the same category") : L("Voir la fiche", "See the item page")) + " ↗</a>";
+}
+
 function pageBestsellers() {
   var minuteur = null;
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Best-sellers", "Best-sellers") + '</h1><p class="sous-titre" id="bsSous">' +
@@ -89,7 +98,7 @@ function pageBestsellers() {
     }
 
     h += '<div class="carte"><h2>' + L("Articles les plus vendus", "Best-selling items") + '</h2><p class="aide">' +
-      L("Clique sur un article pour voir ses comptes et chercher des articles du même genre. La marge = prix moyen moins le prix Shein connu par Vinted Auto (vide si l'article n'est pas passé par Vinted Auto).", "Click an item to see its accounts and look for similar items. Margin = average price minus the Shein price Vinted Auto knows (empty if the item didn't go through Vinted Auto).") + "</p>" +
+      L("Clique sur un article pour voir ses comptes et ouvrir sa catégorie Shein. La marge = prix moyen moins le prix Shein connu par Vinted Auto (vide si l'article n'est pas passé par Vinted Auto).", "Click an item to see its accounts and open its Shein category. Margin = average price minus the Shein price Vinted Auto knows (empty if the item didn't go through Vinted Auto).") + "</p>" +
       (r.lignes.length ? '<div class="liste">' + r.lignes.map(ligne).join("") + "</div>" : '<p class="vide">' + L("Aucune vente sur cette période.", "No sales in this period.") + "</p>") + "</div>";
     $("#bs").innerHTML = h;
     $$("[data-compte]").forEach(function (a) { a.onclick = function (e) { e.preventDefault(); BEST.compte = a.dataset.compte; $("#bsCompte").value = BEST.compte; charger(); }; });
@@ -130,7 +139,7 @@ function pageBestsellers() {
         (l.prix_achat ? '<p class="aide">' + L("Prix d'achat : ", "Purchase price: ") + euros(l.prix_achat) + "</p>" : "") +
         '<p class="aide">' + (l.lien ? '<a href="' + esc(l.lien) + '" target="_blank" rel="noopener noreferrer">' + L("Fiche Shein / Temu", "Shein / Temu page") + "</a>" : L("Lien Shein inconnu", "Shein link unknown")) +
         (l.produit_id ? ' · <a href="#articles?produit=' + l.produit_id + '">' + L("Voir dans Articles", "See in Items") + "</a>" : "") + "</p>" +
-        '<div class="ligne" style="margin:10px 0"><a class="bouton principal" target="_blank" rel="noopener noreferrer" href="' + esc(l.recherche) + '" data-niche="' + esc(l.cle) + '">' + L("Chercher des articles du même genre", "Look for similar items") + " ↗</a>" +
+        '<div class="ligne" style="margin:10px 0">' + boutonCategorie(l, "bouton principal") + (l.categorie ? '<span class="aide">' + esc(l.categorie) + "</span>" : "") +
         '<a class="bouton" href="#ajouter" data-niche="' + esc(l.cle) + '">' + L("Ajouter celui que j'ai trouvé", "Add the one I found") + "</a></div>" +
         // En option seulement : le même article sur plusieurs comptes se fait concurrence à lui-même
         (l.libres.length ? '<details><summary class="aide">' + L("Option : copier ce même article sur d'autres comptes", "Option: copy this same item to other accounts") + '</summary><div class="comptes-choix" style="margin-top:10px">' + l.libres.map(function (c) {

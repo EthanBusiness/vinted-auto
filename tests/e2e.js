@@ -64,6 +64,10 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     ok("La page détecte l'extension");
     const post = (chemin, corps) => fetch(URL_SITE + chemin, { method: "POST", headers: { "Content-Type": "application/json", "X-Vinted-Auto": "1" }, body: JSON.stringify(corps || {}) }).then(r => r.json());
 
+    // Un best-seller jamais passé par Vinted Auto : l'extension doit aller lire sa catégorie toute seule (vérifié à la fin)
+    const sql = (code) => { const r = require("child_process").spawnSync(PY, ["-c", `import sqlite3,json,time;c=sqlite3.connect(r"${path.join(DONNEES, "base.sqlite")}",timeout=20);${code};c.commit()`]); if (r.status !== 0) throw new Error(String(r.stderr)); return String(r.stdout).trim(); };
+    sql(`c.execute("INSERT INTO cache(cle, valeur, quand) VALUES ('ventes_commandes', ?, ?)", (json.dumps([{"id": 1, "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "compte": "compte_un", "annulee": False, "items": [{"sku": "", "titre": "Robe vendue", "photo": "", "lien": "http://fr.shein.com:${FAUX}/Robe-p-55500123.html", "vinted_id": "", "prix": 20, "achat": 5}]}]), time.time()))`);
+
     // ---- Réglages : clés + nouvelle règle de prix
     await page.goto(URL_SITE + "#reglages");
     await page.waitForSelector('[data-cle="ANTHROPIC_API_KEY"]');
@@ -234,6 +238,13 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     // (l'annonce déplacée sur le compte banni est cachée : une seule des 2 annonces du produit est visible)
     if (apres !== avant - 1) throw new Error("suppression produit : " + avant + " → " + apres);
     ok("Supprimer un produit retire toutes ses annonces (celle en file est retirée de la file)");
+
+    await jusqua(() => sql(`print(c.execute("SELECT cat_id FROM categories_shein WHERE goods_id = '55500123'").fetchone())`).includes("1727"), "catégorie du best-seller lue par l'extension", 100000);
+    if (!sql(`print(c.execute("SELECT cat_id FROM categories_shein WHERE goods_id = '24616628'").fetchone())`).includes("1727")) throw new Error("catégorie de l'article ajouté non retenue");
+    await page.goto(URL_SITE + "#bestsellers");
+    await page.click("[data-ouvrir]");
+    if (await page.getAttribute(".bs-detail a[data-niche]", "href") !== "https://fr.shein.com/categorie-c-1727.html") throw new Error("bouton « même catégorie »");
+    ok("Best-seller : l'extension lit sa catégorie en arrière-plan, le bouton ouvre la catégorie Shein exacte");
 
     const r403 = await fetch(URL_SITE + "api/importer", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (r403.status !== 403) throw new Error("protection : " + r403.status);

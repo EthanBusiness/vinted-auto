@@ -112,15 +112,15 @@ def main():
         assert code == 400
         ok("Une correction sans raison est refusée")
 
-        fixe = {"nouveaux": 1, "niche": 1, "verif": "", "note": "Bonjour", "tache": "Ranger le stock"}
+        fixe = {"par_compte": 2, "niche": 1, "verif": "", "note": "Bonjour", "tache": "Ranger le stock"}
         assert emp.json("POST", "/api/journee/objectifs", fixe)[0] == 403
-        assert ethan.json("POST", "/api/journee/objectifs", dict(fixe, nouveaux="abc"))[0] == 400
+        assert ethan.json("POST", "/api/journee/objectifs", dict(fixe, par_compte="abc"))[0] == 400
         assert ethan.json("POST", "/api/journee/objectifs", fixe)[0] == 200
         _, j = emp.json("GET", "/api/journee")
         o = j["objectifs"]
-        assert (o["nouveaux"], o["niche"], o["verif"], o["note"], o["tache"]) == (1, 1, 2, "Bonjour", "Ranger le stock"), o
+        assert (o["par_compte"], o["annonces"], o["niche"], o["verif"], o["note"], o["tache"]) == (2, 2, 1, 2, "Bonjour", "Ranger le stock"), o
         assert not j["terminee"]
-        ok("Seul Ethan fixe les objectifs, la note et la tâche ; à vérifier = la somme (1 + 1 = 2)")
+        ok("Seul Ethan fixe les objectifs, la note et la tâche ; à vérifier = le total (2 par compte x 1 compte)")
 
         for n, niche in ((998, ""), (999, "g123")):
             _, r = emp.json("POST", "/api/preparer", {"liens": f"https://fr.shein.com/robe-p-{n}.html"})
@@ -134,8 +134,8 @@ def main():
         assert len([x for x in l["annonces"] if x["produit_id"] == r["id"]]) == 1, l
         ok("Aucun compte coché : l'article part sur un seul compte")
         _, j = emp.json("GET", "/api/journee")
-        assert (j["fait"]["nouveaux"], j["fait"]["niche"]) == (2, 1) and not j["terminee"], j["fait"]
-        ok("Article nouveau et article proche d'un best-seller : comptés chacun dans leur objectif")
+        assert (j["fait"]["annonces"], j["objectifs"]["comptes"][0]["fait"], j["fait"]["niche"]) == (2, 3, 1) and not j["terminee"], j["fait"]
+        ok("Annonces comptées par compte (3 ajoutées = objectif de 2 rempli), dont 1 proche d'un best-seller")
 
         assert emp.json("POST", "/api/journee/tache", {"faite": True, "texte": "ancienne"})[0] == 400
         assert emp.json("POST", "/api/journee/tache", {"faite": True, "texte": "Ranger le stock"})[0] == 200
@@ -169,6 +169,7 @@ def main():
     finally:
         p.terminate()
     photos_auto_avec_correction()
+    objectif_par_compte()
     print("\nTout est bon ✔")
 
 
@@ -205,6 +206,41 @@ assert a["statut"] == "prete" and a["verif"] == "" and not publiees, (a["statut"
                        env=dict(os.environ, PYTHONUTF8="1"))
     assert r.returncode == 0, r.stderr
     ok("Photos refaites par l'API avec la correction, puis retour en vérification (pas de publication toute seule)")
+
+
+def objectif_par_compte():
+    """Total = somme des comptes ; un compte en chauffage est limité ; les articles vont où il en manque."""
+    code = """
+import os, tempfile, time
+os.environ["VINTED_AUTO_DONNEES"] = tempfile.mkdtemp()
+from vinted_auto import db, atelier, equipe
+db.init()
+now = time.time()
+for i in ("a", "b", "c", "d"):
+    db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES (?, ?, 1, 1, ?)", (i, i, "pause" if i == "d" else "ok"))
+assert equipe.objectifs()["par_compte"] == 9, "ancien total 20 + 5 réparti sur 3 comptes"
+db.ex("UPDATE comptes SET chauffage = 1, chauffage_debut = ?, chauffage_par_jour = 5 WHERE id = 'c'", (now,))
+db.set_reglage("objectif_par_compte", "8")
+o = equipe.objectifs()
+assert [c["objectif"] for c in o["comptes"]] == [8, 8, 5] and o["annonces"] == 21 and o["verif"] == 21, o
+db.set_reglage("objectif_par_compte", "2")
+db._local.qui = ("equipe", 0)
+def ajouter(compte):
+    p = db.ex("INSERT INTO produits(lien, statut, ajoute_par, cree, maj) VALUES ('l', 'lu', 'equipe', ?, ?)", (now, now))
+    db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (?, ?, 'prete', ?, ?)", (p, compte, now, now))
+for c in ("a", "a", "a", "a", "b", "b"):
+    ajouter(c)
+f = equipe.fait_aujourdhui(equipe.debut_jour())
+assert f["annonces"] == 4, "4 annonces sur « a » ne compensent pas « c » qui est vide : %s" % f
+assert equipe.comptes_a_remplir() == {"c"}
+assert atelier.choisir_comptes(1, "https://fr.shein.com/x-p-12345.html", {"c": 99}, {"a"}) == ["c"]
+db.ex("UPDATE produits SET cree = 0")
+assert equipe.fait_aujourdhui(equipe.debut_jour())["annonces"] == 0
+"""
+    r = subprocess.run([sys.executable, "-c", code], cwd=str(RACINE), capture_output=True, text=True,
+                       env=dict(os.environ, PYTHONUTF8="1"))
+    assert r.returncode == 0, r.stderr
+    ok("Objectif par compte : total calculé, chauffage plafonné, compte en pause ignoré, article envoyé où il en manque")
 
 
 if __name__ == "__main__":

@@ -62,11 +62,11 @@ et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Me
 Quand ton employée se connecte, elle arrive sur **☀️ Ma journée**, avec les objectifs que **tu** as fixés. Chaque mission a sa barre ;
 quand tout est rempli, sa journée est terminée :
 
-1. **Trouver de nouveaux articles** (20 par jour par défaut).
-2. **Trouver des articles proches des best-sellers** (5 par défaut) : pas le même article (tu te ferais concurrence), mais
-   un autre du même genre. « Chercher » ouvre la boutique avec les bons mots ; dans « Nouvelle annonce », l'article est
-   marqué « proche du best-seller » et part en priorité sur un compte qui ne vend pas ce best-seller.
-3. **Vérifier les annonces** (par défaut, la somme des deux autres). Un article compte une fois, même sur plusieurs comptes.
+1. **Ajouter des annonces** : un nombre par compte et par jour, le total est calculé. Un compte en chauffage ne dépasse jamais
+   sa limite. Les articles vont d'abord sur les comptes dont l'objectif n'est pas rempli.
+2. **Dont des articles proches des best-sellers** (5 au total par défaut) : pas le même article (tu te ferais concurrence),
+   mais un autre de la même catégorie. « Voir la même catégorie » ouvre la catégorie Shein exacte de l'article vendu.
+3. **Vérifier les annonces** (par défaut, autant que le total à ajouter).
    Tant que **Vérification avant publication** est cochée dans Réglages, une annonce non vérifiée ne part pas sur Vinted.
 
 En bas, elle peut t'écrire **un mot** : il s'affiche sur ton tableau de bord jusqu'à ce que tu cliques « Vu ».
@@ -96,7 +96,8 @@ ou avec **🔄 Actualiser**), regroupées par article, sur les 7 ou 30 derniers 
 
 - combien de ventes, le chiffre d'affaires, le prix moyen, les annulations, et la marge quand Vinted Auto connaît le prix Shein ;
 - sur quels comptes l'article s'est vendu, sur lesquels il est en ligne en ce moment ;
-- **Chercher des articles du même genre** : ouvre la recherche Shein ou Temu avec les bons mots ;
+- **Voir la même catégorie** : ouvre la catégorie Shein exacte de l'article vendu (lue par l'extension 3.5 en arrière-plan ;
+  Temu : une recherche par mots) ;
 - en option repliée, **copier ce même article sur d'autres comptes** : coche les comptes libres, l'article repart dans le circuit normal (texte et photos propres
   à chaque compte). S'il n'est jamais passé par Vinted Auto, la fiche Shein est relue depuis le lien connu de Scalency.
 - un tableau des ventes par compte (clique sur un compte pour ne voir que ses ventes).

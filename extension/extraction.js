@@ -151,6 +151,7 @@ function extraireFicheShein() {
       titre: pi.goods_name || texte(h1) || document.title,
       couleur: couleur,
       categorie: cat,
+      cat_id: String(pi.cat_id || ""),
       prix: prix,
       images: images,
       attributs: attributs.slice(0, 60),
