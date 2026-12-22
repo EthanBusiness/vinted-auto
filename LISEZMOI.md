@@ -35,6 +35,19 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 - Les annonces en file sur un compte devenu bloqué passent en « Compte indisponible » : déplace-les vers un autre compte.
 - Mode sombre et anglais (boutons en bas à gauche). En anglais, ce qui part sur Vinted reste en français.
 
+## Mode chauffage : les comptes neufs
+
+Page **Comptes**, carte **Mode chauffage** : coche les comptes neufs, choisis le nombre d'annonces par jour (5 par défaut)
+et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Mettre en chauffage**.
+
+- Tu publies ou valides autant d'annonces que tu veux : la limite du jour part vers Scalency, le reste passe en
+  « En attente (chauffage) » et part les jours suivants à partir de 8 h, dans l'ordre. Rien ne se perd si le site redémarre.
+- Les annonces encore en file chez Scalency comptent dans la limite. Si tu actives le mode alors que trop d'annonces y
+  attendent déjà, les dernières reviennent en attente dans Vinted Auto.
+- Durée écoulée : les nouvelles annonces partent normalement, celles qui attendaient continuent au même rythme.
+  Arrêt à la main : tout ce qui attendait part, sans limite par jour.
+- Ce que tu publies ou remets en ligne directement dans Scalency (Restocker compris) n'est pas compté.
+
 ## Ajouter plein de liens et laisser tourner
 
 1. **Nouvelle annonce** : colle un lien et appuie sur **Entrée**. La fiche est lue (par l'extension de ce Chrome, sinon par MONEYMAKER en 30 s environ), puis ses variantes s'affichent avec leur photo et leur prix : clique sur celle que tu vends (et change de couleur si besoin). Pendant la lecture, colle déjà le lien suivant. La liste reste si tu fermes la page.
@@ -119,6 +132,7 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Serveur : Python (bibliothèque standard + `anthropic`), base SQLite, pages HTML/JS sans framework.
 - Test de bout en bout (Chromium + extension + faux services) : `node tests/e2e.js` (variable `PY` = Python avec `anthropic`).
 - Test de l'onglet Best-sellers (faux Scalency) : `python tests/test_bestsellers.py`.
+- Test du mode chauffage (limite par jour, redémarrage, pas de doublon) : `python tests/test_chauffage.py`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.

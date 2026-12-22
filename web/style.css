@@ -138,6 +138,7 @@ details summary { cursor: pointer; font-weight: 550; }
 .b-variante { background: var(--orange-doux); color: var(--orange); }
 .b-a_photographier { background: var(--orange-doux); color: var(--orange); }
 .b-prete { background: var(--violet-doux); color: var(--violet); }
+.b-programmee, .b-chauffe { background: var(--orange-doux); color: var(--orange); }
 .b-en_file { background: var(--bleu-doux); color: var(--bleu); }
 .b-publiee, .b-ok { background: var(--vert-doux); color: var(--vert); }
 .b-echec, .b-bloquee, .b-bloque { background: var(--rouge-doux); color: var(--rouge); }

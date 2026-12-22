@@ -11,7 +11,7 @@ Ses 3 missions, dans l'ordre :
 import json
 import time
 
-from . import atelier, config, db, ventes
+from . import atelier, chauffage, config, db, ventes
 
 # Fiche complète d'une annonce, telle que le site l'affiche : donnée par serveur.py au démarrage
 # (serveur.py importe ce module ; l'inverse créerait une boucle d'imports).
@@ -184,6 +184,9 @@ def decider(annonce_id: int, decision: str, raison: str = "", note: str = "") ->
         db.noter("verif_ok", "", annonce_id=annonce_id, produit_id=a["produit_id"])
         if db.reglage("publier_auto") == "1":
             atelier.lancer(atelier.publier_plusieurs, [annonce_id], False)
+            c = db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],))
+            if chauffage.actif(c):
+                return f"Validée ✔ Compte en chauffage : elle partira à son tour ({chauffage.par_jour(c)} par jour)."
             return "Validée ✔ Elle part sur Vinted."
         return "Validée ✔ Elle est prête à publier."
     try:
@@ -238,6 +241,8 @@ def decider(annonce_id: int, decision: str, raison: str = "", note: str = "") ->
         texte = (r[1] if r else "") + (" : " + note if note else "")
         if not texte.strip():
             raise ValueError("Dis ce qui ne va pas.")
+        if a["statut"] == "programmee":      # signalée pendant l'attente (chauffage) : elle ne doit pas partir
+            db.maj("annonces", annonce_id, statut="prete", programmee_le=0)
         db.maj("annonces", annonce_id, verif="signalee", verif_note=texte[:300], verif_le=time.time(), verif_par=qui)
         db.noter("verif_signalee", texte, annonce_id=annonce_id, produit_id=a["produit_id"])
         return "Signalée ✔ Ethan va regarder."

@@ -17,7 +17,7 @@ function etape(st) {
   var e = {
     lecture: ["Lecture de la fiche…", "Reading the product page…"], variante: ["Variante à choisir", "Choose the variant"],
     generation: ["Rédaction…", "Writing…"], a_photographier: ["Photos à faire", "Photos to do"], prete: ["Prête à publier", "Ready to publish"],
-    envoi: ["Envoi…", "Sending…"], en_file: ["En file Scalency", "In Scalency queue"], publiee: ["En ligne", "Live"],
+    programmee: ["En attente (chauffage)", "Waiting (warm-up)"], envoi: ["Envoi…", "Sending…"], en_file: ["En file Scalency", "In Scalency queue"], publiee: ["En ligne", "Live"],
     echec: ["Échec", "Failed"], annulee: ["Annulée", "Cancelled"], bloquee: ["Compte indisponible", "Account unavailable"]
   }[st];
   return e ? L(e[0], e[1]) : st;
@@ -281,6 +281,8 @@ function comptesCoches() { return $$(".cc").filter(function (c) { return c.check
 var EVENEMENTS = {
   liens_ajoutes: ["➕", "Liens ajoutés", "Links added", "var(--accent)"],
   publication_lancee: ["🚀", "Publication lancée", "Publishing started", "var(--violet)"],
+  programmee: ["⏳", "Mise en attente (compte en chauffage)", "Put on hold (account warming up)", "var(--orange)"],
+  chauffage: ["🔥", "Mode chauffage changé", "Warm-up mode changed", "var(--orange)"],
   envoyee: ["📤", "Envoyée à Scalency", "Sent to Scalency", "var(--bleu)"],
   publiee: ["✅", "En ligne sur Vinted", "Live on Vinted", "var(--vert)"],
   prete: ["🟣", "Prête à publier", "Ready to publish", "var(--violet)"],
@@ -391,6 +393,7 @@ function pageAccueil(h) {
       af("#photos", "📸", L("Photos à faire", "Photos to do"), f.a_photographier, "var(--orange)") +
       af("#articles?statut=prete", "🚀", L("Prêtes à publier", "Ready to publish"), f.prete, "var(--violet)") +
       af("#articles?statut=echec", "⚠️", L("Échecs à regarder", "Failures to check"), f.echec, "var(--rouge)") +
+      af("#articles?statut=programmee", "⏳", L("En attente (comptes en chauffage)", "Waiting (accounts warming up)"), f.programmee, "var(--orange)") +
       af("#articles?statut=en_file", "⏳", L("En file Scalency", "In Scalency queue"), f.en_file, "var(--bleu)");
     var total = 0, totalPub = 0; t.serie.forEach(function (s) { total += s.envoyees; totalPub += s.publiees; });
     // Journal : filtres « tout / sur le site / automatique »
@@ -443,7 +446,7 @@ function pageAccueil(h) {
       '<div class="carte"><h2>' + L("À faire maintenant", "To do now") + "</h2>" + (afaire ? '<div class="afaire">' + afaire + "</div>" : '<p class="vide">' + L("Rien à faire : tout est à jour.", "Nothing to do: all caught up.") + "</p>") + "</div>" +
       '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Comptes", "Accounts") + '</h2><a class="bouton petit" href="#comptes">' + L("Gérer", "Manage") + "</a></div>" +
       '<div class="activite" style="margin-top:8px">' + (t.comptes || []).map(function (c) {
-        return '<div class="ev" style="grid-template-columns:1fr auto auto"><div><div class="t">' + esc(c.login) + '</div><div class="m">' + (c.publiees || 0) + L(" en ligne · ", " live · ") + (c.en_file || 0) + L(" en file · ", " queued · ") + (c.a_faire || 0) + L(" à faire", " to do") + "</div></div><span></span>" + badgeCompte(c.statut || "ok") + "</div>";
+        return '<div class="ev" style="grid-template-columns:1fr auto auto"><div><div class="t">' + esc(c.login) + '</div><div class="m">' + (c.publiees || 0) + L(" en ligne · ", " live · ") + (c.en_file || 0) + L(" en file · ", " queued · ") + (c.attente ? c.attente + L(" en attente · ", " waiting · ") : "") + (c.a_faire || 0) + L(" à faire", " to do") + "</div></div><span></span>" + badgeCompte(c.statut || "ok") + "</div>";
       }).join("") + "</div></div>" +
       "</div></div>";
     $$("[data-nb]").forEach(function (b) { b.onclick = function () { nbJours = +b.dataset.nb; try { localStorage.setItem("va_tb_jours", nbJours); } catch (e) { /* rien */ } charger(); }; });
@@ -720,7 +723,7 @@ var FILTRES = { statut: "", compte: "" };
 function pageArticles(h) {
   if (h && h.q && h.q.statut != null) FILTRES.statut = h.q.statut;
   var seulProduit = h && h.q && h.q.produit;
-  var groupes = [["", L("Tout", "All")], ["variante", etape("variante")], ["lecture,generation", L("En préparation", "In progress")], ["a_photographier", etape("a_photographier")], ["prete", etape("prete")], ["en_file,envoi", etape("en_file")], ["publiee", etape("publiee")], ["echec", etape("echec")]];
+  var groupes = [["", L("Tout", "All")], ["variante", etape("variante")], ["lecture,generation", L("En préparation", "In progress")], ["a_photographier", etape("a_photographier")], ["prete", etape("prete")], ["programmee", etape("programmee")], ["en_file,envoi", etape("en_file")], ["publiee", etape("publiee")], ["echec", etape("echec")]];
   var cpt = (ETAT.etat && ETAT.etat.compteurs) || {};
   function n(g) { return g ? g.split(",").reduce(function (s, k) { return s + (cpt[k] || 0); }, 0) : ""; }
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Un produit = une annonce par compte.", "One product = one listing per account.") + "</p></div></div>" +
@@ -786,7 +789,7 @@ function pageArticles(h) {
     produits.forEach(function (p) { if (coches[p.id]) p.annonces.forEach(function (a) { if (["prete", "echec", "annulee"].indexOf(a.statut) >= 0) ids.push(a.id); }); });
     if (!ids.length) return toast(L("Aucune annonce prête dans la sélection.", "No ready listing in the selection."));
     if (!confirm(L("Publier ", "Publish ") + ids.length + L(" annonce(s) sur Vinted via Scalency ?\nElles sont étalées dans le temps sur chaque compte.", " listing(s) on Vinted via Scalency?\nThey are spread over time on each account."))) return;
-    api("POST", "/api/publier", { ids: ids }).then(function () { toast(L("Envoyé à Scalency ✔ Suis l'état dans la liste.", "Sent to Scalency ✔ Follow the status in the list."), 6000); coches = {}; majSel(); setTimeout(charger, 1500); }).catch(function (e) { toast(e.message, 6000); });
+    api("POST", "/api/publier", { ids: ids }).then(function (r) { toast(L(r.message, "Done ✔ Follow the status in the list."), 7000); coches = {}; majSel(); setTimeout(charger, 1500); }).catch(function (e) { toast(e.message, 6000); });
   };
   charger();
   ETAT.minuteur = setInterval(function () { rafraichirEtat().then(charger); }, 8000);
@@ -831,6 +834,7 @@ function pageArticle(h) {
     } else if (a.erreur && a.statut !== "variante") {
       html += '<div class="alerte rouge">' + esc(a.erreur) + (a.statut === "echec" && a.lecture_erreur ? ' <button class="petit" id="relire">' + L("Relire la fiche", "Read the page again") + "</button>" : "") + "</div>";
     }
+    if (a.attente) html += '<div class="alerte orange">' + esc(texteAttente(a.attente)) + "</div>";
     if (a.job_info && ["en_file", "publiee", "annulee"].indexOf(a.statut) >= 0) html += '<div class="alerte bleu">Scalency : ' + esc(a.job_info) + (a.vinted_id ? " · Vinted n°" + esc(a.vinted_id) : "") + "</div>";
     if (enCours) html += '<div class="alerte bleu">' + esc(etape(a.statut)) + " " + L("Cette page se met à jour toute seule.", "This page updates by itself.") + (a.statut === "lecture" && !extensionPresente() ? ' <span class="erreur">' + L("L'extension n'est pas installée : ", "The extension is not installed: ") + '<a href="#extension">' + L("l'installer", "install it") + "</a>.</span>" : "") + "</div>";
     if (!f.titre) { $("#a").innerHTML = html; brancherHaut(a); return; }
@@ -967,8 +971,14 @@ function pageArticle(h) {
   ETAT.minuteur = setInterval(function () {
     var actif = document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].indexOf(document.activeElement.tagName) >= 0;
     var st = ETAT.annonce && ETAT.annonce.statut;
-    if (!actif && ["lecture", "generation", "envoi", "en_file"].indexOf(st) >= 0) charger();
+    if (!actif && ["lecture", "generation", "programmee", "envoi", "en_file"].indexOf(st) >= 0) charger();
   }, 5000);
+}
+
+function jourDepart(ts) { return new Date(ts * 1000).toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long" }); }
+function texteAttente(x) {
+  return L("Compte en chauffage : " + x.par_jour + " annonce(s) par jour. Celle-ci est n°" + x.rang + " dans l'attente", "Account warming up: " + x.par_jour + " listing(s) per day. This one is no. " + x.rang + " in line") +
+    (x.jour ? L(", départ prévu ", ", expected to go ") + (x.jour * 1000 <= Date.now() ? L("aujourd'hui", "today") : L("le ", "on ") + jourDepart(x.jour)) : "") + ".";
 }
 
 function actions(a) {
@@ -981,6 +991,7 @@ function actions(a) {
     b += '<button class="principal gros" id="publier">' + L("Publier sur Vinted", "Publish on Vinted") + '</button> <button id="essai">' + L("Essai à blanc", "Dry run") + "</button> ";
   }
   if (a.statut === "a_photographier") b += '<p class="aide">' + L("Il faut d'abord les photos.", "The photos are needed first.") + (ETAT.etat && ETAT.etat.publier_auto ? " " + L("Publication automatique activée : l'annonce partira toute seule.", "Automatic publishing is on: the listing will go by itself.") : "") + "</p>";
+  if (a.statut === "programmee") b += '<button class="danger" id="annuler" data-attente="1">' + L("Retirer de l'attente", "Take off hold") + "</button> ";
   if (a.statut === "en_file") b += '<button class="danger" id="annuler">' + L("Retirer de la file d'attente", "Remove from the queue") + "</button> ";
   if (a.statut === "publiee") b += '<button class="danger" id="retirerVinted">' + L("Supprimer l'annonce de Vinted", "Delete the listing from Vinted") + "</button> ";
   if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger fantome" id="supprimer">' + L("Retirer ce compte", "Remove this account") + "</button>";
@@ -999,14 +1010,14 @@ function brancherActions(a, recharger) {
   };
   if ($("#publier")) $("#publier").onclick = function () {
     if (!confirm(L("Publier cette annonce sur Vinted via Scalency ?", "Publish this listing on Vinted via Scalency?"))) return;
-    api("POST", "/api/publier", { ids: [id] }).then(function () { toast(L("Envoyée à Scalency ✔", "Sent to Scalency ✔"), 5000); setTimeout(recharger, 1500); }).catch(function (e) { toast(e.message, 6000); });
+    api("POST", "/api/publier", { ids: [id] }).then(function (r) { toast(L(r.message, "Done ✔ Follow its status here."), 6000); setTimeout(recharger, 1500); }).catch(function (e) { toast(e.message, 6000); });
   };
   if ($("#forcer")) $("#forcer").onclick = function () {
     if (!confirm(L("Vraiment publier ? Vinted sanctionne les doublons.", "Really publish? Vinted penalises duplicates."))) return;
     api("POST", "/api/publier", { ids: [id], ignorer_doublon: true }).then(function () { setTimeout(recharger, 1500); }).catch(function (e) { toast(e.message); });
   };
   if ($("#annuler")) $("#annuler").onclick = function () {
-    if (!confirm(L("Retirer cette annonce de la file de Scalency ? Elle ne sera pas publiée.", "Remove this listing from the Scalency queue? It won't be published."))) return;
+    if (!this.dataset.attente && !confirm(L("Retirer cette annonce de la file de Scalency ? Elle ne sera pas publiée.", "Remove this listing from the Scalency queue? It won't be published."))) return;
     api("POST", "/api/annonces/" + id + "/annuler").then(function () { toast(L("Retirée de la file ✔", "Removed from the queue ✔"), 6000); recharger(); }).catch(function (e) { toast(e.message, 8000); });
   };
   if ($("#retirerVinted")) $("#retirerVinted").onclick = function () {
@@ -1193,9 +1204,46 @@ function pageComptes() {
   chargerComptes().then(function (cs) {
     if (!cs.length) { $("#lc").innerHTML = '<p class="vide">' + L("Aucun compte. Remplis ta clé Scalency dans ", "No account. Fill in your Scalency key in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</p>"; return; }
     // (les comptes bannis ne sont plus envoyés par le serveur : seuls ceux qui peuvent vendre s'affichent)
-    $("#lc").innerHTML = cs.map(carteCompte).join("");
+    $("#lc").innerHTML = '<div id="chauffage"></div>' + cs.map(carteCompte).join("");
+    carteChauffage(cs);
     cs.forEach(brancherCompte);
   });
+}
+
+// Mode chauffage : comptes neufs limités à quelques annonces par jour (le reste attend et part les jours suivants)
+function etatChauffe(c) {
+  var x = c.chauffe || {}, att = x.attente ? " · " + x.attente + L(" en attente", " waiting") : "";
+  if (x.actif) return '<span class="badge b-chauffe">' + (x.jours ? L("Jour ", "Day ") + x.jour + L(" sur ", " of ") + x.jours : L("Jour ", "Day ") + x.jour) + "</span> " +
+    x.utilises + "/" + x.par_jour + L(" aujourd'hui", " today") + att;
+  if (x.attente) return L("Chauffage terminé · les ", "Warm-up over · the ") + x.attente + L(" en attente partent encore ", " waiting still go ") + x.par_jour + L(" par jour", " per day");
+  return L("Pas de limite", "No limit");
+}
+function carteChauffage(cs) {
+  var z = $("#chauffage"); if (!z) return;
+  var premier = cs.filter(function (c) { return c.chauffe && c.chauffe.actif; })[0];
+  z.innerHTML = '<div class="carte"><h2>' + L("Mode chauffage (comptes neufs)", "Warm-up mode (new accounts)") + '</h2><p class="aide">' +
+    L("Un compte en chauffage ne reçoit que quelques annonces par jour. Les autres annonces validées attendent ici et partent les jours suivants, dans l'ordre.", "An account in warm-up only gets a few listings per day. The other approved listings wait here and go on the following days, in order.") + "</p>" +
+    '<div class="comptes-choix">' + cs.map(function (c) {
+      return '<label class="compte-case"><input type="checkbox" class="ch" value="' + esc(c.id) + '">' + avatar(c) + "<span>" + esc(c.login) + "<small>" + etatChauffe(c) + "</small></span></label>";
+    }).join("") + "</div>" +
+    '<div class="ligne" style="margin-top:12px"><label class="ligne" style="margin:0"><input type="number" id="chNb" min="1" max="100" style="width:80px" value="' + (premier ? premier.chauffe.par_jour : 5) + '"> ' + L("annonces par jour", "listings per day") + "</label>" +
+    '<label class="ligne" style="margin:0">' + L("pendant", "for") + ' <input type="number" id="chJours" min="0" max="365" style="width:80px" value="' + (premier ? premier.chauffe.jours : 7) + '"> ' + L("jours (0 = jusqu'à ce que tu l'arrêtes)", "days (0 = until you stop it)") + "</label></div>" +
+    '<div class="ligne" style="margin-top:10px"><button class="principal" id="chOn">' + L("Mettre en chauffage", "Start warm-up") + '</button><button id="chOff">' + L("Arrêter le chauffage", "Stop warm-up") + "</button></div></div>";
+  var cases = $$(".ch", z);
+  cases.forEach(function (x) { x.onchange = function () { x.closest(".compte-case").classList.toggle("coche", x.checked); }; });
+  function envoyer(actif) {
+    var ids = cases.filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+    if (!ids.length) return toast(L("Coche au moins un compte.", "Tick at least one account."));
+    var attente = cs.reduce(function (n, c) { return n + (ids.indexOf(c.id) >= 0 && c.chauffe ? c.chauffe.attente : 0); }, 0);
+    if (!actif && attente && !confirm(L("Arrêter le chauffage ? Les ", "Stop the warm-up? The ") + attente + L(" annonce(s) en attente partiront toutes, sans limite par jour.", " waiting listing(s) will all go, with no daily limit."))) return;
+    $("#chOn").disabled = $("#chOff").disabled = true;
+    api("POST", "/api/chauffage", { comptes: ids, actif: actif, par_jour: $("#chNb").value, jours: $("#chJours").value }).then(function () {
+      toast(actif ? L("Mode chauffage activé ✔", "Warm-up started ✔") : L("Chauffage arrêté ✔", "Warm-up stopped ✔"), 5000);
+      return chargerComptes().then(carteChauffage);
+    }).catch(function (e) { toast(e.message, 6000); $("#chOn").disabled = $("#chOff").disabled = false; });
+  }
+  $("#chOn").onclick = function () { envoyer(true); };
+  $("#chOff").onclick = function () { envoyer(false); };
 }
 
 function carteCompte(c) {

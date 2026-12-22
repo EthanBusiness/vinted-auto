@@ -162,11 +162,11 @@ def demandes_actives(compte_id):
     return tout_lire("/jobs", {"account_id": compte_id, "scope": "active"}, max_pages=10)
 
 
-def publier(annonce: dict, essai=False):
+def publier(annonce: dict, essai=False, essais=4):
     corps = dict(annonce)
     if essai:
         corps["dry_run"] = True
-    return appel("POST", "/items", corps)
+    return appel("POST", "/items", corps, essais=essais)
 
 
 def lire_demandes(ids):

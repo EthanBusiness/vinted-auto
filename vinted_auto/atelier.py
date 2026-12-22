@@ -7,7 +7,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import db, ia, photos, scalency
+from . import chauffage, db, ia, photos, scalency
 from .config import IMAGES
 from .vinted import (choisir_taille, couleurs_ids, lire_prix, matieres_ids, prix_vente, taille_lettre, taille_par_defaut)
 
@@ -18,6 +18,7 @@ ETAPES = {
     "generation": "Rédaction…",
     "a_photographier": "À photographier",
     "prete": "Prête à publier",
+    "programmee": "En attente (chauffage)",
     "envoi": "Envoi…",
     "en_file": "En file Scalency",
     "publiee": "Publiée",
@@ -1735,6 +1736,8 @@ def enregistrer_photo(annonce_id: int, vue: str, contenu: bytes, ext: str):
         raise ValueError("Cette annonce est déjà envoyée : impossible de changer ses photos.")
     nom = f"annonce{annonce_id}-{vue}-{int(time.time())}.{ext}"
     (IMAGES / nom).write_bytes(contenu)
+    if a["statut"] == "programmee":          # photo changée pendant l'attente (chauffage) : elle quitte la file et se revérifie
+        db.maj("annonces", annonce_id, statut="a_photographier")
     # nouvelle photo = à revérifier (contrôle IA puis employée)
     db.maj("annonces", annonce_id, **{f"photo_{vue}": nom, "photos_en_ligne": [], "verif": "", "controle_etat": ""})
     if vue == "face":
@@ -2028,7 +2031,7 @@ def choisir_variante(produit_id: int, nom: str) -> list:
     if avant and avant != nom:
         # Autre variante = autre article (taille, nombre de niveaux, modèle) : texte, prix ET photos se refont entièrement
         db.ex("UPDATE annonces SET statut = 'variante', photo_face = '', photo_dos = '', photos_en_ligne = '[]', maj = ? "
-              "WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'echec')", (time.time(), produit_id))
+              "WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'programmee', 'echec')", (time.time(), produit_id))
     # Annonces qui attendaient ce choix : la rédaction démarre maintenant
     en_attente = db.q("SELECT id FROM annonces WHERE produit_id = ? AND statut = 'variante'", (produit_id,))
     if en_attente:
@@ -2039,7 +2042,7 @@ def choisir_variante(produit_id: int, nom: str) -> list:
     regl = db.reglages()
     taille = taille_de_variante(fiche, nom)
     faites = [a["id"] for a in en_attente]
-    for a in db.q("SELECT * FROM annonces WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'echec', 'annulee')",
+    for a in db.q("SELECT * FROM annonces WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'programmee', 'echec', 'annulee')",
                   (produit_id,)):
         champs = {"erreur": "" if a["erreur"].startswith(("Choisis la variante", "Photos auto")) else a["erreur"],
                   "prix": prix_vente(prix_achat_produit(p), regl)}
@@ -2070,7 +2073,7 @@ def choisir_couleur(produit_id: int, lien: str):
     db.maj("produits", produit_id, lien=lien, goods_id=goods_id_de(lien), statut="lecture", erreur="", taille_demandee="",
            prix_achat_manuel=0)
     db.ex("UPDATE annonces SET statut = 'lecture', erreur = '', photo_face = '', photo_dos = '', photos_en_ligne = '[]', maj = ? "
-          "WHERE produit_id = ? AND statut IN ('variante', 'a_photographier', 'prete', 'echec', 'annulee')", (time.time(), produit_id))
+          "WHERE produit_id = ? AND statut IN ('variante', 'a_photographier', 'prete', 'programmee', 'echec', 'annulee')", (time.time(), produit_id))
 
 
 def changer_type(produit_id: int, type_produit: str):
@@ -2094,7 +2097,7 @@ def changer_type(produit_id: int, type_produit: str):
         analyse["presentation"] = "objet_seul"
     db.maj("produits", produit_id, type_produit=type_produit, type_manuel=1, analyse=analyse)
     for a in db.q("SELECT id, photo_face, photo_dos FROM annonces WHERE produit_id = ? AND titre_base != '' "
-                  "AND statut IN ('a_photographier', 'prete', 'echec', 'annulee')", (produit_id,)):
+                  "AND statut IN ('a_photographier', 'prete', 'programmee', 'echec', 'annulee')", (produit_id,)):
         refaire_prompts(a["id"])
 
 
@@ -2110,7 +2113,7 @@ def changer_prix_achat(produit_id: int, prix: float):
         db.maj("annonces", a["id"], prix=prix_vente(prix_achat_produit(p), regl), prix_manuel=0)
 
 
-STATUTS_PRIX_MODIFIABLE = ('a_photographier', 'prete', 'echec', 'annulee', 'bloquee')
+STATUTS_PRIX_MODIFIABLE = ('a_photographier', 'prete', 'programmee', 'echec', 'annulee', 'bloquee')
 
 
 def recalculer_prix() -> int:
@@ -2172,6 +2175,7 @@ def supprimer_produit(produit_id: int) -> dict:
         if a["statut"] == "en_file" and a["job_id"]:
             try:
                 scalency.annuler(a["job_id"])
+                chauffage.rendre_place(a["job_id"])
             except scalency.ErreurScalency:
                 gardes += 1
                 continue
@@ -2237,7 +2241,7 @@ def liberer_comptes_bloques() -> int:
     n = 0
     for a in db.q("SELECT a.*, c.login FROM annonces a JOIN comptes c ON c.id = a.compte_id "
                   "WHERE c.statut IN ('bloque', 'non_relie') "
-                  "AND a.statut IN ('en_file', 'variante', 'a_photographier', 'prete', 'echec', 'annulee')"):
+                  "AND a.statut IN ('en_file', 'variante', 'a_photographier', 'prete', 'programmee', 'echec', 'annulee')"):
         if a["statut"] == "en_file" and a["job_id"]:
             try:
                 scalency.annuler(a["job_id"])
@@ -2320,6 +2324,7 @@ def tableau_de_bord(jour: str = "", nb_jours: int = 30) -> dict:
     par_compte = db.q("SELECT c.id, c.login, c.statut, "
                       "SUM(CASE WHEN a.statut = 'publiee' THEN 1 ELSE 0 END) AS publiees, "
                       "SUM(CASE WHEN a.statut = 'en_file' THEN 1 ELSE 0 END) AS en_file, "
+                      "SUM(CASE WHEN a.statut = 'programmee' THEN 1 ELSE 0 END) AS attente, "
                       "SUM(CASE WHEN a.statut IN ('a_photographier', 'prete', 'variante') THEN 1 ELSE 0 END) AS a_faire "
                       "FROM comptes c LEFT JOIN annonces a ON a.compte_id = c.id WHERE c.relie = 1 "
                       "AND COALESCE(c.statut, '') NOT IN ('bloque', 'non_relie') "
@@ -2330,7 +2335,7 @@ def tableau_de_bord(jour: str = "", nb_jours: int = 30) -> dict:
         "serie": serie, "journal": journal, "equipe": equipe,
         "a_faire": {"variante": compte_st("variante"), "a_photographier": compte_st("a_photographier"),
                     "prete": compte_st("prete"), "echec": compte_st("echec"), "bloquee": compte_st("bloquee"),
-                    "en_file": compte_st("en_file")},
+                    "en_file": compte_st("en_file"), "programmee": compte_st("programmee")},
         "activite": activite, "comptes": par_compte,
     }
 
@@ -2389,71 +2394,133 @@ def essai(annonce_id: int) -> str:
     return msg.strip()
 
 
+def espacement() -> float:
+    try:
+        return max(0, float(db.reglage("espacement_min") or 0))
+    except ValueError:
+        return 20
+
+
+def pas_prete(a: dict) -> bool:
+    """Vrai (et la raison est écrite sur l'annonce) s'il manque quelque chose avant de pouvoir partir."""
+    pb = verifier(a)
+    if pb:
+        db.maj("annonces", a["id"], statut="echec" if a["statut"] not in ("a_photographier", "bloquee") else a["statut"],
+               erreur="À compléter : " + ", ".join(pb))
+        return True
+    if attend_verification(a):
+        if a["statut"] == "programmee":
+            db.maj("annonces", a["id"], statut="prete", erreur=ATTENTE_VERIF)
+        elif a["erreur"] != ATTENTE_VERIF:
+            db.maj("annonces", a["id"], erreur=ATTENTE_VERIF)
+        return True
+    return False
+
+
+def envoyer_annonce(a: dict, cache: dict, ignorer_doublon=False, attente=False) -> str:
+    """Envoie une annonce dans la file de Scalency (avec _verrou_pub déjà pris) : « ok », « refus » ou « panne »
+    (Scalency injoignable). attente : elle vient de l'attente du mode chauffage et y retourne en cas de panne."""
+    i = a["id"]
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
+    a = reparer_taille(a)
+    if pas_prete(a):
+        return "refus"
+    incertain = a["envoi_incertain"]
+    db.maj("annonces", i, statut="envoi", erreur="")
+    envoi = None
+    try:
+        if incertain:
+            # Envoi précédent coupé en route : si Scalency l'avait reçu, on reprend sa demande au lieu d'en créer une 2e
+            job = chauffage.demande_deja_partie(a, sku_de(p))
+            if job:
+                chauffage.confirmer_envoi(chauffage.noter_envoi(a, attente), job.get("id"))
+                db.maj("annonces", i, statut="en_file", job_id=job.get("id"), job_statut=job.get("status", "queued"),
+                       job_info=job.get("reason") or job.get("status_label") or "En file", envoi_incertain=0, programmee_le=0)
+                return "ok"
+        if not ignorer_doublon:
+            d = doublon(a, p, cache)
+            if d:
+                db.maj("annonces", i, statut="echec", erreur="Doublon bloqué : " + d, programmee_le=0, envoi_incertain=0)
+                return "refus"
+        urls = urls_photos(a)
+        corps = corps_scalency(a, p, urls)
+        compte = db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],)) or {}
+        now = time.time()
+        depart = max(now, compte.get("prochain_creneau") or 0)
+        delai = int(round((depart - now) / 60))
+        if delai > 0:
+            corps["delay_minutes"] = delai
+        db.maj("annonces", i, envoi_incertain=1)
+        envoi = chauffage.noter_envoi(a, attente)
+        # Depuis l'attente : un seul essai. Une réponse perdue se vérifie au prochain passage, jamais de 2e envoi à l'aveugle.
+        r = scalency.publier(corps, essais=1 if attente else 4)
+        job = r.get("job") or {}
+        chauffage.confirmer_envoi(envoi, job.get("id"))
+        db.maj("annonces", i, statut="en_file", job_id=job.get("id"), job_statut=job.get("status", "queued"),
+               job_info=job.get("reason") or job.get("status_label") or "En file", envoi_incertain=0, programmee_le=0)
+        if compte:
+            db.ex("UPDATE comptes SET prochain_creneau = ? WHERE id = ?", (depart + espacement() * 60, a["compte_id"]))
+        cache.setdefault(a["compte_id"], set()).add(corps["sku"])
+        return "ok"
+    except (scalency.ErreurScalency, photos.ErreurPhotos) as e:
+        if envoi:
+            chauffage.oublier_envoi(envoi)
+        panne = isinstance(e, scalency.ErreurScalency) and (e.code == "reseau" or e.http == 429 or e.http >= 500)
+        if panne and attente:
+            # Elle garde sa place et repart au prochain passage ; « forcer » ne vaut que pour le 1er essai
+            db.maj("annonces", i, statut="programmee", forcer=0, erreur=f"Scalency ne répond pas, nouvel essai automatique : {e}")
+            return "panne"
+        db.maj("annonces", i, statut="echec", erreur=str(e), programmee_le=0, **({} if panne else {"envoi_incertain": 0}))
+        return "panne" if panne else "refus"
+    except Exception as e:  # noqa
+        log_erreur("publication", e)
+        db.maj("annonces", i, statut="echec", erreur=f"Erreur inattendue : {e}", programmee_le=0)
+        return "refus"
+
+
 def publier_plusieurs(ids: list, ignorer_doublon=False):
-    """Publie une liste d'annonces, étalées dans le temps par compte."""
+    """Publie une liste d'annonces, étalées dans le temps par compte. Sur un compte en chauffage, elles sont d'abord
+    mises en attente (tout de suite dans la base : rien ne se perd si le site redémarre), puis partent selon la limite du jour."""
+    bilan = {"ok": 0, "refus": 0, "attente": 0}
+    directes, chauffes = [], set()
+    for i in ids:
+        a = db.q1("SELECT * FROM annonces WHERE id = ?", (i,))
+        if not a or a["statut"] not in ("prete", "echec", "a_photographier", "annulee", "bloquee"):
+            continue
+        if not chauffage.actif(db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],))):
+            directes.append(i)
+            continue
+        a = reparer_taille(a)
+        if pas_prete(a):
+            bilan["refus"] += 1
+        elif chauffage.mettre_en_attente(a, ignorer_doublon):
+            bilan["attente"] += 1
+            chauffes.add(a["compte_id"])
     with _verrou_pub:
         cache = {}
-        regl = db.reglages()
-        try:
-            espace = max(0, float(regl.get("espacement_min") or 0))
-        except ValueError:
-            espace = 20
-        bilan = {"ok": 0, "refus": 0}
-        for i in ids:
+        for i in directes:
             a = db.q1("SELECT * FROM annonces WHERE id = ?", (i,))
             if not a or a["statut"] not in ("prete", "echec", "a_photographier", "annulee", "bloquee"):
                 continue
-            p = db.q1("SELECT * FROM produits WHERE id = ?", (a["produit_id"],))
-            a = reparer_taille(a)
-            pb = verifier(a)
-            if not pb and attend_verification(a):
-                if a["erreur"] != ATTENTE_VERIF:
-                    db.maj("annonces", i, erreur=ATTENTE_VERIF)
-                bilan["refus"] += 1
+            if chauffage.actif(db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],))):
+                # Chauffage activé pendant que cette liste partait
+                bilan["attente"] += chauffage.mettre_en_attente(a, ignorer_doublon)
+                chauffes.add(a["compte_id"])
                 continue
-            if pb:
-                db.maj("annonces", i, statut="echec" if a["statut"] not in ("a_photographier", "bloquee") else a["statut"],
-                       erreur="À compléter : " + ", ".join(pb))
-                bilan["refus"] += 1
-                continue
-            db.maj("annonces", i, statut="envoi", erreur="")
-            try:
-                if not ignorer_doublon:
-                    d = doublon(a, p, cache)
-                    if d:
-                        db.maj("annonces", i, statut="echec", erreur="Doublon bloqué : " + d)
-                        bilan["refus"] += 1
-                        continue
-                urls = urls_photos(a)
-                corps = corps_scalency(a, p, urls)
-                compte = db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],)) or {}
-                now = time.time()
-                depart = max(now, compte.get("prochain_creneau") or 0)
-                delai = int(round((depart - now) / 60))
-                if delai > 0:
-                    corps["delay_minutes"] = delai
-                r = scalency.publier(corps)
-                job = r.get("job") or {}
-                db.maj("annonces", i, statut="en_file", job_id=job.get("id"), job_statut=job.get("status", "queued"),
-                       job_info=job.get("reason") or job.get("status_label") or "En file")
-                if compte:
-                    db.ex("UPDATE comptes SET prochain_creneau = ? WHERE id = ?", (depart + espace * 60, a["compte_id"]))
-                cache.setdefault(a["compte_id"], set()).add(corps["sku"])
-                bilan["ok"] += 1
-            except (scalency.ErreurScalency, photos.ErreurPhotos) as e:
-                db.maj("annonces", i, statut="echec", erreur=str(e))
-                bilan["refus"] += 1
-            except Exception as e:  # noqa
-                log_erreur("publication", e)
-                db.maj("annonces", i, statut="echec", erreur=f"Erreur inattendue : {e}")
-                bilan["refus"] += 1
-        return bilan
+            bilan["ok" if envoyer_annonce(a, cache, ignorer_doublon) == "ok" else "refus"] += 1
+        for c in chauffes:
+            chauffage.vider(c, a_la_main=True)
+    return bilan
 
 
 def annuler(annonce_id: int):
     a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
+    if a["statut"] == "programmee":          # encore chez nous (chauffage) : rien à annuler dans Scalency
+        db.maj("annonces", annonce_id, statut="prete", programmee_le=0, erreur="")
+        return
     if a["job_id"] and a["statut"] == "en_file":
         scalency.annuler(a["job_id"])
+        chauffage.rendre_place(a["job_id"])
     db.maj("annonces", annonce_id, statut="annulee", job_statut="cancelled", job_info="Annulée")
 
 
@@ -2504,11 +2571,13 @@ def suivre_une_fois():
             st = j.get("status", "")
             info = j.get("reason") or j.get("status_label") or st
             if st == "done":
+                chauffage.noter_publication(j["id"])
                 db.maj("annonces", aid, statut="publiee", job_statut=st, job_info=j.get("status_label") or "Publiée",
                        vinted_id=str(j.get("new_item_id") or j.get("item_id") or ""))
             elif st == "failed":
                 db.maj("annonces", aid, statut="echec", job_statut=st, job_info=info, erreur="Scalency : " + str(info))
             elif st in ("cancelled", "skipped", "draft_orphaned"):
+                chauffage.rendre_place(j["id"])
                 db.maj("annonces", aid, statut="annulee", job_statut=st, job_info=info)
             else:
                 db.maj("annonces", aid, job_statut=st, job_info=info)
@@ -2530,6 +2599,11 @@ def boucle_suivi(stop: threading.Event, intervalle=90):
             pass
         except Exception as e:  # noqa
             log_erreur("suivi", e)
+        try:
+            with _verrou_pub:
+                chauffage.vider()          # comptes en chauffage : les annonces du jour
+        except Exception as e:  # noqa
+            log_erreur("chauffage", e)
 
 
 def reparer_tailles_en_attente():
@@ -2582,4 +2656,6 @@ def reprendre_au_demarrage():
     lancer(nettoyer_brouillons)
     from . import controle
     lancer(controle.reprendre)                  # contrôles IA coupés par le redémarrage : ils reprennent
+    # Coupée en plein envoi depuis l'attente (chauffage) : elle y retourne, et on demandera d'abord à Scalency s'il l'a reçue
+    db.ex("UPDATE annonces SET statut = 'programmee', forcer = 0 WHERE statut = 'envoi' AND programmee_le > 0")
     db.ex("UPDATE annonces SET statut = 'echec', erreur = 'Envoi interrompu (site fermé) : relance la publication.' WHERE statut = 'envoi'")
