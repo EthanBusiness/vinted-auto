@@ -5,8 +5,9 @@
   Aucun mot de passe Shein ne passe par ici. Prix retenu = ce qui a été payé après bons de réduction, livraison répartie.
 - Rapprochement : un article acheté = une seule vente, par SKU (goods_sn) ou numéro de fiche (goods_id).
 
-Rien n'est estimé : une vente sans achat retrouvé n'entre pas dans le bénéfice, elle est montrée à part et Ethan
-peut choisir l'achat ou taper le prix payé (articles Temu, anciennes ventes sans SKU).
+La page = la liste de tous les articles VENDUS (demande d'Ethan, 2026-12-22), chacun avec son prix de vente, puis son prix
+d'achat retrouvé sur Shein. Pas retrouvé (Temu, autre SKU, pas encore acheté) : signalé dans la liste, et Ethan tape le prix.
+Rien n'est estimé : sans prix d'achat, pas de bénéfice pour cette ligne, et la page dit combien de lignes attendent.
 """
 import csv
 import io
@@ -255,6 +256,21 @@ def _somme(l) -> float:
     return round(sum(x or 0 for x in l), 2)
 
 
+VENDU = ("encaissee", "en_cours", "sans_achat", "a_acheter")      # les ventes de la liste ; les autres (annulées…) sont à part
+
+
+def recapitulatif(lignes: list) -> dict:
+    """Les totaux du haut de la page : la somme des colonnes de la liste. Le bénéfice ne porte que sur les lignes complètes."""
+    vendus = [l for l in lignes if l["groupe"] in VENDU]
+    complets = [l for l in vendus if l["cout"] is not None]
+    manquants = [l for l in vendus if l["cout"] is None]
+    return {"recolte": _somme(l["prix"] for l in vendus), "vendus": len(vendus),
+            "a_recevoir": _somme(l["prix"] for l in vendus if l["groupe"] != "encaissee"),
+            "depense": _somme(l["cout"] for l in complets), "complets": len(complets),
+            "benefice": _somme(l["benefice"] for l in complets),
+            "manquants": len(manquants), "ventes_manquants": _somme(l["prix"] for l in manquants)}
+
+
 def bilan() -> dict:
     c = db.q1("SELECT valeur, quand FROM cache WHERE cle = 'compta_ventes'")
     if not c:
@@ -268,7 +284,7 @@ def bilan() -> dict:
     debut = depuis()
     t0 = _ts(debut + "T00:00:00")
 
-    lignes, mois = [], defaultdict(lambda: {"ventes": 0, "encaisse": 0.0, "cout": 0.0, "benefice": 0.0, "en_cours": 0.0, "sans_achat": 0})
+    lignes = []
     for v in vendus:
         if v["date"][:10] < debut:
             continue
@@ -281,37 +297,25 @@ def bilan() -> dict:
                  benefice=round(v["prix"] - cout, 2) if compte and cout is not None else None,
                  temu=v["sku"].upper().startswith("TEMU-") or atelier.boutique(v["lien"]) == "temu",
                  achat={"id": a["id"], "commande": a["commande"], "date": a["date"], "titre": a["titre"], "variante": a["variante"],
-                        "retour": a["suivi"] == "retour"} if a else None)
+                        "sku": a["skus"][0] if a["skus"] else "", "retour": a["suivi"] == "retour"} if a else None)
         if not calculable and v["famille"] != "annulee":
             l["famille"] = "a_verifier"
         l["groupe"] = "ecartee" if l["ecartee"] else l["famille"] if l["famille"] in ("annulee", "a_verifier") else \
             l["famille"] if cout is not None else "sans_achat" if v["envoyee"] else "a_acheter"
         lignes.append(l)
-        if l["groupe"] in ("encaissee", "en_cours", "sans_achat", "a_acheter"):
-            m = mois[v["date"][:7]]
-            m["ventes"] += 1
-            if l["groupe"] == "encaissee":
-                m["encaisse"] += v["prix"]
-                m["cout"] += cout
-                m["benefice"] += l["benefice"]
-            elif l["groupe"] == "en_cours":
-                m["en_cours"] += l["benefice"]
-            else:
-                m["sans_achat"] += 1
     lignes.sort(key=lambda l: l["date"], reverse=True)
 
-    # Achats de la période qui ne correspondent à aucune vente réelle
-    utiles = {r["achat"]["id"] for r in liens.values() if r["achat"]}
-    annulees = {liens[v["id"]]["achat"]["id"]: v for v in vendus if v["famille"] == "annulee" and v["id"] in liens and liens[v["id"]]["achat"]}
+    # Achats de la période qui ne servent à aucune vente comptée (stock, vente annulée, suspendue ou écartée)
+    ecartees = {m["vente"] for m in manuels.values() if m["ecartee"]}
+    vente_de = {r["achat"]["id"]: v for v in vendus for r in [liens.get(v["id"])] if r and r["achat"]}
     restants = []
     for a in achetes:
-        if a["suivi"] == "rembourse" or (a["id"] in utiles and a["id"] not in annulees):
+        v = vente_de.get(a["id"])
+        if a["suivi"] == "rembourse" or a["date"] < t0 or (v and v["famille"] in ("encaissee", "en_cours") and v["id"] not in ecartees):
             continue
-        if a["date"] < t0:
-            continue
-        v = annulees.get(a["id"])
         restants.append({k: a[k] for k in ("id", "commande", "date", "titre", "variante", "photo", "cout", "suivi")} |
-                        {"vente_annulee": v["titre"] if v else ""})
+                        {"sku": a["skus"][0] if a["skus"] else "", "vente": v["titre"] if v else "",
+                         "vente_etat": "" if not v else "ecartee" if v["id"] in ecartees else v["famille"]})
     restants.sort(key=lambda a: a["date"], reverse=True)
 
     def g(nom):
@@ -326,8 +330,7 @@ def bilan() -> dict:
     return {
         "pret": True, "perime": perime, "age": int(time.time() - c["quand"]), "depuis": debut,
         "totaux": {n: total(n) for n in ("encaissee", "en_cours", "sans_achat", "a_acheter", "annulee", "a_verifier", "ecartee")},
-        "mois": [dict(m, mois=k, encaisse=round(m["encaisse"], 2), cout=round(m["cout"], 2), benefice=round(m["benefice"], 2),
-                      en_cours=round(m["en_cours"], 2)) for k, m in sorted(mois.items(), reverse=True)],
+        "recap": recapitulatif(lignes),
         "lignes": lignes, "restants": restants,
         "achats": {"articles": len([a for a in periode if a["suivi"] != "rembourse"]),
                    "paye": _somme(a["cout"] for a in periode if a["suivi"] != "rembourse"),
@@ -450,15 +453,22 @@ def tableur(b: dict) -> bytes:
 
     s = io.StringIO()
     w = csv.writer(s, delimiter=";", lineterminator="\r\n")
-    w.writerow(["Date de vente", "Situation", "État Vinted", "Compte", "Article", "SKU", "N° transaction Vinted", "Prix de vente (€)",
-                "Prix d'achat (€)", "Bénéfice (€)", "Origine du prix d'achat", "Commande Shein"])
-    origine = {"sku": "Commande Shein (SKU)", "choisi": "Commande Shein (choisie)", "saisi": "Prix tapé"}
-    for l in b["lignes"]:
-        w.writerow([cel(x) for x in (l["date"][:10], GROUPES[l["groupe"]], l["statut"], l["compte"], l["titre"], l["sku"], l["transaction"],
-                                     l["prix"], l["cout"], l["benefice"], origine.get(l["source"], ""), (l["achat"] or {}).get("commande"))])
+    w.writerow(["Article", "SKU", "Prix de vente (€)", "Prix d'achat (€)", "Bénéfice (€)", "Situation", "Date de vente", "Compte Vinted",
+                "N° transaction Vinted", "Date d'achat", "Commande Shein", "Origine du prix d'achat", "Montant non compté (€)"])
+    origine = {"sku": "Shein (SKU)", "choisi": "Shein (choisi)", "saisi": "Prix tapé"}
+
+    def date(ts):
+        return time.strftime("%Y-%m-%d", time.gmtime(ts))
+
+    # Dans l'ordre de la page. Ce qui ne compte pas vient ensuite, montant dans la dernière colonne pour ne pas fausser les sommes.
+    for l in sorted(b["lignes"], key=lambda l: l["groupe"] not in VENDU):
+        compte, a = l["groupe"] in VENDU, l["achat"] or {}
+        w.writerow([cel(x) for x in (l["titre"], l["sku"] or a.get("sku"), l["prix"] if compte else None, l["cout"] if compte else None,
+                                     l["benefice"] if compte else None, GROUPES[l["groupe"]], l["date"][:10], l["compte"], l["transaction"],
+                                     date(a["date"]) if a else "", a.get("commande"), origine.get(l["source"], ""), None if compte else l["prix"])])
     for a in b["restants"]:
-        w.writerow([cel(x) for x in (time.strftime("%Y-%m-%d", time.gmtime(a["date"])), "Achat sans vente" if a["suivi"] == "garde" else "Retour Shein en cours",
-                                     "", "", a["titre"], "", "", None, a["cout"], None, "Commande Shein", a["commande"])])
+        w.writerow([cel(x) for x in (a["titre"], a["sku"], None, None, None, "Achat sans vente" if a["suivi"] == "garde" else "Retour Shein en cours",
+                                     "", "", "", date(a["date"]), a["commande"], "", a["cout"])])
     return ("\ufeff" + s.getvalue()).encode("utf-8")
 
 

@@ -409,3 +409,26 @@ kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px
 .fond-bloc > button, .fond-bloc > .ligne { align-self: flex-start; }
 .ligne > input.etire, .ligne > select.etire { width: auto; min-width: 0; flex-wrap: nowrap; }
 .cote .bas .pied { flex-wrap: nowrap; }
+
+/* ---------- comptabilité */
+.co-table th.n, .co-table td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.co-table td { vertical-align: middle; }
+.co-article { display: flex; gap: 12px; align-items: center; min-width: 220px; }
+.co-article > div:last-child { min-width: 0; }
+.co-article img, .co-article .vignette { width: 44px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--fond2); flex: none; }
+.co-article .t { font-weight: 550; }
+.co-article .m, .co-sku { color: var(--doux); font-size: 13px; }
+.co-sku { word-break: break-all; }
+.co-table input[data-prix] { width: 96px; text-align: right; padding: 6px 8px; }
+.co-manque { color: var(--orange); font-size: 12px; margin-top: 3px; }
+.co-detail { padding: 6px 0 12px; }
+@media (max-width: 760px) {
+  .co-table thead { display: none; }
+  .co-table table, .co-table tbody { display: block; }
+  .co-table tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid var(--bord); }
+  .co-table td { border: 0; padding: 0; }
+  .co-table td:first-child, .co-table td.co-sku, .co-ligne-detail td { grid-column: 1 / -1; }
+  .co-table td.n { text-align: left; white-space: normal; }
+  .co-table input[data-prix] { width: 100%; text-align: left; }
+  .co-table td[data-l]::before { content: attr(data-l); display: block; color: var(--doux); font-size: 12px; }
+}
