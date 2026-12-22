@@ -73,6 +73,10 @@ CREATE TABLE IF NOT EXISTS journal (
 );
 -- Mot de fin de journée écrit par l'employée (un par jour), montré à Ethan jusqu'à ce qu'il clique « Vu »
 CREATE TABLE IF NOT EXISTS mots (jour TEXT PRIMARY KEY, texte TEXT, quand REAL, vu INTEGER DEFAULT 0);
+-- Catégorie Shein des articles (goods_id -> cat_id) : le bouton « même catégorie » des best-sellers
+CREATE TABLE IF NOT EXISTS categories_shein (
+    goods_id TEXT PRIMARY KEY, cat_id TEXT DEFAULT '', nom TEXT DEFAULT '', quand REAL DEFAULT 0, essais INTEGER DEFAULT 0
+);
 -- Une ligne par annonce envoyée à Scalency : sert à compter les annonces du jour d'un compte (mode chauffage)
 CREATE TABLE IF NOT EXISTS envois (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -104,9 +108,10 @@ REGLAGES_DEFAUT = {
     "zoom_photo": "2",           # photo 2 = zoom du centre de la photo 1 (2 = ¼ de la photo ; 1 = pas de zoom)
     "verification": "1",         # 1 = une annonce ne part sur Vinted qu'après vérification (onglet « Ma journée »)
     # Objectifs du jour de l'employée, fixés par Ethan (onglet « Équipe »)
-    "objectif_sourcing": "20",   # nouveaux articles à trouver par jour
-    "objectif_niche": "5",       # articles du même genre qu'un best-seller à trouver par jour
-    "objectif_verif": "",        # articles à vérifier par jour (vide = la somme des deux autres)
+    "objectif_par_compte": "",   # annonces à ajouter par compte et par jour (vide = déduit de l'ancien total ci-dessous)
+    "objectif_sourcing": "20",   # ancien objectif (total de nouveaux articles), remplacé par objectif_par_compte
+    "objectif_niche": "5",       # dont annonces proches d'un best-seller (total par jour)
+    "objectif_verif": "",        # annonces à vérifier par jour (vide = le total à ajouter)
     "note_employee": "",         # note affichée en haut de « Ma journée » jusqu'à ce qu'Ethan l'efface
     "tache_speciale": "",        # tâche en plus, que l'employée coche quand c'est fait
     "tache_faite_le": "0",       # quand elle l'a cochée (0 = pas encore)

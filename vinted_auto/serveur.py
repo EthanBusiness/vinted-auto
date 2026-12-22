@@ -856,7 +856,16 @@ def r_preparation(h):
 
 
 def r_a_lire(h):
-    h.json({"produits": atelier.produits_a_lire()})
+    produits = atelier.produits_a_lire()
+    # L'en-tête vient de l'extension 3.5 ou plus récente, la première à lire la catégorie Shein
+    if not produits and h.headers.get("X-Vinted-Extension"):
+        produits = ventes.categories_a_lire()
+    h.json({"produits": produits})
+
+
+def r_categorie_lue(h, gid):
+    ventes.recevoir_categorie(gid, json.loads(h.corps(4 * 1024 * 1024).decode("utf-8") or "{}"))
+    h.json({"ok": True})
 
 
 def r_fiche(h, pid):
@@ -1395,6 +1404,7 @@ ROUTES = [
     ("DELETE", rf"/api/preparer/{N}", r_preparer_supprimer, ADMIN),
     ("POST", r"/api/lancer", r_lancer, ADMIN),
     ("POST", rf"/api/shein/{N}", r_fiche, ADMIN),
+    ("POST", rf"/api/shein/cat-{N}", r_categorie_lue, ADMIN),
     ("POST", rf"/api/produits/{N}/relire", r_relire, ADMIN),
     ("POST", rf"/api/produits/{N}/retirer-image", r_retirer_image, TOUS),
     ("POST", rf"/api/produits/{N}/fond-compte", r_fond_compte, TOUS),

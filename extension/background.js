@@ -107,6 +107,10 @@ async function traiter() {
         if (fiche.pret) {
           await envoyer("/api/shein/" + p.id, fiche);
           await chrome.tabs.remove(tab.id);
+        } else if (fiche.bloque && /^cat-/.test(String(p.id))) {
+          // Simple lecture de catégorie d'un best-seller : on ne dérange personne avec un puzzle, le site réessaiera
+          await chrome.tabs.remove(tab.id);
+          await envoyer("/api/shein/" + p.id, { bloque: true });
         } else if (fiche.bloque) {
           // On laisse l'onglet ouvert : il suffit de résoudre la vérification puis de cliquer sur l'icône de l'extension.
           await chrome.tabs.update(tab.id, { active: true });
@@ -141,7 +145,8 @@ async function traiter() {
 async function chercherALire() {
   try {
     var base = await site();
-    var r = await fetch(base + "/api/a-lire", { headers: await entetes(base) });
+    // Version envoyée au site : il ne demande la catégorie des best-sellers qu'aux extensions qui savent la lire
+    var r = await fetch(base + "/api/a-lire", { headers: await entetes(base, { "X-Vinted-Extension": chrome.runtime.getManifest().version }) });
     if (!r.ok) return;
     var j = await r.json();
     (j.produits || []).forEach(function (p) {

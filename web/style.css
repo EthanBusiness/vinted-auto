@@ -299,13 +299,14 @@ details summary { cursor: pointer; font-weight: 550; }
 .qui.q-employee { background: var(--orange-doux); color: var(--orange); }
 /* ---------- onglet « Ma journée » (employée) / « Équipe » (Ethan) */
 .jr-tete { display: flex; gap: 14px; align-items: center; }
-.jr-tete + .jr-tete { margin-top: 14px; }
+.jr-tete + .jr-tete, .jr-corps + .jr-tete { margin-top: 14px; }
 .jr-num { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--accent-doux); color: var(--accent-texte); }
 .jr-tete.fini .jr-num { background: var(--vert-doux); color: var(--vert); }
 .jr-tete.fini .jr-barre span { background: var(--vert); }
 .jr-compte { color: var(--doux); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .jr-compte b { color: var(--texte); font-size: 20px; }
 .jr-corps { margin: 12px 0 0 44px; }
+.jr-comptes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .jr-note { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .jr-mot { display: flex; gap: 14px; align-items: flex-start; border-left: 3px solid var(--accent); }
 .jr-tache { display: flex; gap: 14px; align-items: flex-start; cursor: pointer; font-weight: 400; font-size: 14px; }

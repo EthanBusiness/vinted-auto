@@ -115,7 +115,7 @@ function pleinAcces() { return ETAT.role === "admin" || ETAT.role === "equipe"; 
 function enLigne() { return !!(ETAT.etat && ETAT.etat.en_ligne); }
 function extensionPresente() { return !!document.documentElement.getAttribute("data-extension-vinted"); }
 function versionExtension() { return (document.documentElement.getAttribute("data-extension-vinted") || "").split(".").map(Number); }
-function extensionAncienne() { var v = versionExtension(); return !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < 2)); }
+function extensionAncienne() { var v = versionExtension(); return !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < 5)); }
 function envoyerAExtension(produits) {
   if (produits && produits.length) window.postMessage({ source: "vinted-auto-site", type: "lire", produits: produits }, location.origin);
 }
@@ -230,7 +230,7 @@ function rafraichirEtat() {
       if (manque.length && e.role === "admin") b += '<div class="alerte orange">' + L("À faire une seule fois : remplir ", "One-time setup: fill in ") + esc(manque.join(", ")) + L(" dans ", " in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</div>";
       var surCePC = e.local || e.en_ligne;
       if (surCePC && !extensionPresente()) b += '<div class="alerte orange">' + L("L'extension « lecteur Shein et Temu » n'est pas installée dans ce navigateur : ", "The “Shein and Temu reader” extension is not installed in this browser: ") + '<a href="#extension">' + L("l'installer (2 minutes)", "install it (2 minutes)") + "</a>.</div>";
-      else if (surCePC && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour pour lire le prix de chaque variante : ouvre ", "Update the extension so it reads each variant's price: open ") + "<code>chrome://extensions</code>" + L(" et clique sur ↻ à côté de « Vinted Auto ».", " and click ↻ next to “Vinted Auto”.") + "</div>";
+      else if (surCePC && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour pour lire la catégorie Shein de tes best-sellers : ", "Update the extension so it reads your best-sellers' Shein category: ") + '<a href="#extension">' + L("comment faire (2 minutes)", "how to (2 minutes)") + "</a>.</div>";
     }
     $("#bandeau").innerHTML = b;
     return e;
@@ -561,7 +561,7 @@ function pageAjouter(h) {
     '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p>" + '<div id="choixNiche"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">3</span>' + L("Compte", "Account") + '</h2><div id="comptes">…</div></div>' +
     '<div class="ligne"><button class="principal gros" id="go">' + L("Lancer", "Start") + ' <span id="goNb"></span></button>' +
-    (ext && extensionAncienne() ? '<span class="erreur">' + L("Extension à mettre à jour : chrome://extensions › ↻ sur « Vinted Auto ».", "Extension needs updating: chrome://extensions › ↻ on “Vinted Auto”.") + "</span>" :
+    (ext && extensionAncienne() ? '<span class="erreur">' + L("Extension à mettre à jour : ", "Extension needs updating: ") + '<a href="#extension">' + L("comment faire", "how to") + "</a>" + "</span>" :
       ext ? '<span class="aide ok">✔ ' + L("Extension Shein / Temu prête dans ce Chrome", "Shein / Temu extension ready in this Chrome") + "</span>" : '<span class="aide">' + L("Pas d'extension dans ce navigateur : la lecture se fera sur un autre PC qui l'a (MONEYMAKER). ", "No extension in this browser: reading will happen on another PC that has it (MONEYMAKER). ") + '<a href="#extension">' + L("L'installer ici", "Install it here") + "</a></span>") +
     '</div><p id="res"></p>' +
     '<p class="aide astuce">' + L("Astuce : ", "Tip: ") +

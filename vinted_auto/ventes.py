@@ -235,6 +235,7 @@ def classement(jours: int = 30, compte: str = "") -> dict:
         en_ligne_par_cle[cles.cle(a["sku"], a["lien"], a["titre"], a["vinted_id"])].add(a["compte"])
         annonces_par_compte[a["compte"]] += 1
 
+    categories = {r["goods_id"]: r for r in db.q("SELECT goods_id, cat_id, nom FROM categories_shein WHERE cat_id != ''")}
     publiables = [c for c in comptes.values() if atelier.compte_publiable(c)]
     lignes = []
     for g in groupes.values():
@@ -246,6 +247,8 @@ def classement(jours: int = 30, compte: str = "") -> dict:
         if not achat and g["achats"]:
             achat = sum(g["achats"]) / len(g["achats"])
         prix_moyen = g["ca"] / g["ventes"] if g["ventes"] else 0.0
+        lien = g["lien"] or (p["lien"] if p else "")
+        cat = categories.get(atelier.goods_id_de(lien)) or {}
         dans_va = {}
         if p:
             for a in db.q("SELECT compte_id, statut FROM annonces WHERE produit_id = ?", (p["id"],)):
@@ -257,9 +260,10 @@ def classement(jours: int = 30, compte: str = "") -> dict:
         deja = {i for i, st in dans_va.items() if st not in MORTES} | ids_en_ligne
         libres = [c for c in publiables if c["id"] not in deja]
         lignes.append({
-            "cle": g["cle"], "titre": g["titre"], "photo": g["photo"], "lien": g["lien"],
+            "cle": g["cle"], "titre": g["titre"], "photo": g["photo"], "lien": lien,
             "ventes": g["ventes"], "annulees": g["annulees"], "ca": round(g["ca"], 2), "prix_moyen": round(prix_moyen, 2),
-            "recherche": lien_recherche(g["titre"], g["lien"]),
+            "cat_id": cat.get("cat_id", ""), "categorie": cat.get("nom", ""),
+            "recherche": lien_categorie(lien, g["titre"], cat.get("cat_id", "")),
             "derniere": g["derniere"], "produit_id": p["id"] if p else None,
             "prix_achat": round(achat, 2) if achat else None,
             "marge": round(prix_moyen - achat, 2) if achat and g["ventes"] else None,
@@ -309,12 +313,49 @@ def mots_recherche(titre: str) -> str:
     return " ".join(mots[:4])
 
 
-def lien_recherche(titre: str, lien: str = "") -> str:
-    """Page de recherche de la boutique d'où vient le best-seller (Shein par défaut)."""
-    mots = quote(mots_recherche(titre) or _titre_norm(titre))
+def lien_categorie(lien: str, titre: str, cat_id: str) -> str:
+    """Page de la boutique où chercher un autre article de la même niche.
+    Shein : la catégorie exacte de l'article vendu (demande d'Ethan : une recherche par titre donne de mauvais résultats) ;
+    '' si elle n'est pas encore connue. L'adresse ne dépend que du numéro de catégorie (vérifié sur fr.shein.com).
+    Temu : pas de numéro de catégorie sur les fiches, on garde une recherche par mots."""
     if atelier.boutique(lien or "") == "temu":
-        return "https://www.temu.com/search_result.html?search_key=" + mots
-    return f"https://fr.shein.com/pdsearch/{mots}/"
+        return "https://www.temu.com/search_result.html?search_key=" + quote(mots_recherche(titre) or _titre_norm(titre))
+    return f"https://fr.shein.com/categorie-c-{cat_id}.html" if cat_id else ""
+
+
+_LECTURE_CAT = {"prochaine": 0.0}
+_verrou_cat = threading.Lock()
+
+
+def categories_a_lire() -> list:
+    """Best-sellers Shein dont on ne connaît pas encore la catégorie : l'extension ouvre leur fiche, 5 toutes les 2 minutes,
+    et seulement quand aucun lien collé n'attend. 3 essais par article, espacés de 6 h."""
+    now = time.time()
+    with _verrou_cat:
+        if now < _LECTURE_CAT["prochaine"]:
+            return []
+        _LECTURE_CAT["prochaine"] = now + 120
+        vus = {r["goods_id"]: r for r in db.q("SELECT * FROM categories_shein")}
+        res = []
+        for l in classement(JOURS_LUS).get("lignes") or []:
+            gid = atelier.goods_id_de(l["lien"] or "")
+            c = vus.get(gid) or {}
+            if not l["ventes"] or not gid or l["cat_id"] or atelier.boutique(l["lien"]) != "shein" or \
+                    c.get("essais", 0) >= 3 or c.get("quand", 0) > now - 6 * 3600:
+                continue
+            db.ex("INSERT INTO categories_shein(goods_id, quand, essais) VALUES (?, ?, 1) ON CONFLICT(goods_id) DO UPDATE SET "
+                  "quand = excluded.quand, essais = essais + 1", (gid, now))
+            res.append({"id": "cat-" + gid, "lien": atelier.lien_propre(l["lien"])})
+            if len(res) >= 5:
+                break
+        return res
+
+
+def recevoir_categorie(gid: str, d: dict):
+    if d.get("bloque"):
+        _LECTURE_CAT["prochaine"] = time.time() + 6 * 3600      # Shein demande une vérification : on n'insiste pas
+        return
+    atelier.retenir_categorie(gid, re.sub(r"\D", "", str(d.get("cat_id") or ""))[:20], str(d.get("categorie") or "")[:200])
 
 
 def _sans_ce_best_seller(ligne: dict) -> list:
@@ -337,10 +378,11 @@ def idees_niche(debut_jour: float, limite: int = 6) -> dict:
         "SELECT niche_de, COUNT(*) AS n FROM produits WHERE niche_de != '' AND brouillon = 0 AND cree >= ? GROUP BY niche_de",
         (debut_jour,))}
     charge = atelier.charge_comptes()
-    vendus = sorted((l for l in res["lignes"] if l["ventes"]), key=lambda l: trouves.get(l["cle"], 0) > 0)   # tri stable
+    # Tri stable : d'abord ceux qu'on peut ouvrir (catégorie connue), puis ceux sans article trouvé aujourd'hui
+    vendus = sorted((l for l in res["lignes"] if l["ventes"]), key=lambda l: (not l["recherche"], trouves.get(l["cle"], 0) > 0))
     return {"pret": True, "total": len(vendus), "lignes": [
         {"cle": l["cle"], "titre": l["titre"], "photo": l["photo"], "ventes": l["ventes"],
-         "trouves": trouves.get(l["cle"], 0), "recherche": lien_recherche(l["titre"], l["lien"]),
+         "trouves": trouves.get(l["cle"], 0), "recherche": l["recherche"], "categorie": l["categorie"], "lien": l["lien"],
          "comptes": sorted(_sans_ce_best_seller(l), key=lambda c: charge.get(c["id"], 0))[:3]} for l in vendus[:limite]]}
 
 

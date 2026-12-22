@@ -146,10 +146,13 @@ def comptes_deja_pris(lien: str) -> set:
 def choisir_comptes(nb: int, lien: str, charge: dict, conseilles=()) -> list:
     """Les nb comptes les moins chargés qui peuvent publier et n'ont pas encore ce produit. charge est mis à jour,
     pour que les liens suivants du même ajout aillent sur d'autres comptes (répartition équilibrée).
-    conseilles : comptes à prendre en premier (article proche d'un best-seller : ceux qui ne vendent pas ce best-seller)."""
+    D'abord les comptes dont l'objectif du jour n'est pas rempli, puis les comptes conseillés (article proche d'un
+    best-seller : ceux qui ne vendent pas ce best-seller)."""
+    from . import equipe
+    a_remplir = equipe.comptes_a_remplir()
     pris = comptes_deja_pris(lien)
     libres = [c for c in db.q("SELECT * FROM comptes ORDER BY login") if compte_publiable(c) and c["id"] not in pris]
-    libres.sort(key=lambda c: (c["id"] not in conseilles, charge.get(c["id"], 0), random.random()))
+    libres.sort(key=lambda c: (c["id"] not in a_remplir, c["id"] not in conseilles, charge.get(c["id"], 0), random.random()))
     choisis = [c["id"] for c in libres[:nb]]
     for c in choisis:
         charge[c] = charge.get(c, 0) + 1
@@ -298,6 +301,7 @@ def nettoyer_fiche(d: dict) -> dict:
     fiche = {
         "lien": s(d.get("lien"), 600), "goods_id": s(d.get("goods_id"), 30), "sku": s(d.get("sku"), 60),
         "titre": s(d.get("titre"), 300), "couleur": s(d.get("couleur"), 80), "categorie": s(d.get("categorie"), 200),
+        "cat_id": re.sub(r"\D", "", s(d.get("cat_id"), 20)),
         "prix": lire_prix(d.get("prix")), "prix_texte": s(d.get("prix"), 40),
         "images": images, "attributs": [s(a, 200) for a in (d.get("attributs") or [])][:60],
         "tailles": tailles, "taille_choisie": s(d.get("taille_choisie"), 30),
@@ -470,6 +474,13 @@ def demande_du_produit(p: dict) -> str:
     return p.get("taille_demandee") or fiche.get("taille_choisie") or ""
 
 
+def retenir_categorie(goods_id: str, cat_id: str, nom: str):
+    """Catégorie Shein lue sur une fiche : gardée par article, pour ouvrir la même catégorie depuis Best-sellers."""
+    if goods_id and cat_id:
+        db.ex("INSERT INTO categories_shein(goods_id, cat_id, nom, quand) VALUES (?, ?, ?, ?) ON CONFLICT(goods_id) DO UPDATE SET "
+              "cat_id = excluded.cat_id, nom = excluded.nom, quand = excluded.quand", (goods_id, cat_id, nom, time.time()))
+
+
 def recevoir_fiche(produit_id: int, donnees: dict):
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     if not p:
@@ -483,6 +494,7 @@ def recevoir_fiche(produit_id: int, donnees: dict):
               ("Lecture de la fiche : " + str(donnees["erreur"])[:250], time.time(), produit_id))
         return
     fiche = nettoyer_fiche(donnees)
+    retenir_categorie(fiche["goods_id"], fiche["cat_id"], fiche["categorie"])
     ancienne = json.loads(p["donnees"] or "{}")
     if ancienne.get("variante_choisie") and not fiche["variante_choisie"] and \
             ancienne["variante_choisie"] in {v["nom"] for v in fiche["variantes"]}:
@@ -510,6 +522,7 @@ def recevoir_fiche(produit_id: int, donnees: dict):
 def creer_brouillon(donnees: dict) -> int:
     """Fiche envoyée par le bouton de l'extension : on choisira les comptes (et la variante) ensuite."""
     fiche = nettoyer_fiche(donnees)
+    retenir_categorie(fiche["goods_id"], fiche["cat_id"], fiche["categorie"])
     now = time.time()
     return db.ex("INSERT INTO produits(lien, goods_id, sku, statut, donnees, brouillon, taille_demandee, cree, maj) "
                  "VALUES (?, ?, ?, 'lu', ?, 1, ?, ?, ?)",

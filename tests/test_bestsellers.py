@@ -153,9 +153,26 @@ ok("anciennes données de l'onglet Niches effacées")
 
 # 9) articles proches d'un best-seller : bons mots de recherche, et comptes qui ne vendent pas ce best-seller d'abord
 assert ventes.mots_recherche("Robe midi noire à manches bouffantes taille S") == "robe midi manches bouffantes"
-assert ventes.lien_recherche("Lampe dorée", "https://www.temu.com/x.html").startswith("https://www.temu.com/search_result.html?search_key=lampe")
+assert ventes.lien_categorie("https://www.temu.com/x.html", "Lampe dorée", "").startswith("https://www.temu.com/search_result.html?search_key=lampe")
 i = ventes.idees_niche(0)
-assert i["pret"] and i["lignes"][0]["recherche"].startswith("https://fr.shein.com/pdsearch/"), i
+assert i["pret"] and [l["recherche"] for l in i["lignes"]] == ["", ""], i
+a_lire = ventes.categories_a_lire()
+assert sorted(x["id"] for x in a_lire) == ["cat-24616628", "cat-777777"] and ventes.categories_a_lire() == [], a_lire
+ventes.recevoir_categorie("777777", {"pret": True, "cat_id": "3218", "categorie": "Lampes de table"})
+i = ventes.idees_niche(0)
+assert i["lignes"][0]["recherche"] == "https://fr.shein.com/categorie-c-3218.html" and i["lignes"][0]["categorie"] == "Lampes de table", i
+ventes._LECTURE_CAT["prochaine"] = 0
+assert ventes.categories_a_lire() == [], "déjà essayé il y a moins de 6 h"
+db.ex("UPDATE categories_shein SET quand = 0")
+ventes._LECTURE_CAT["prochaine"] = 0
+assert [x["id"] for x in ventes.categories_a_lire()] == ["cat-24616628"]
+ventes.recevoir_categorie("24616628", {"bloque": True})
+assert ventes._LECTURE_CAT["prochaine"] > time.time() + 5 * 3600
+f = {"titre": "Robe", "lien": ROBE, "goods_id": "24616628", "cat_id": "1727", "categorie": "Robes courtes", "images": ["https://x/y.jpg"], "prix": 8}
+atelier.creer_brouillon(f)
+assert ventes.classement(30)["lignes"][0]["recherche"].endswith("-c-1727.html")
+ok("même catégorie Shein : lue par l'extension (sans insister si Shein bloque) ou sur la fiche d'un article ajouté")
+i = ventes.idees_niche(0)
 db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES ('vt-6', 'compte_six', 1, 1, 'ok')")
 assert ventes.comptes_conseilles("g24616628") == {"vt-6"} and ventes.comptes_conseilles("inconnu") == set()
 assert "vt-2" in [c["id"] for c in ventes.classement(30)["lignes"][1]["libres"]] and "vt-2" not in ventes.comptes_conseilles("g777777")

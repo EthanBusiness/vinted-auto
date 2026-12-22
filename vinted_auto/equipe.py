@@ -1,8 +1,8 @@
 """Onglet « Ma journée » : les objectifs du jour de l'employée, fixés par Ethan dans son onglet « Équipe ».
 
 Ses missions, dans l'ordre :
-  1. Trouver de nouveaux articles.
-  2. Trouver des articles du même genre que les best-sellers (pas le même article : Ethan se ferait concurrence).
+  1. Ajouter des annonces : tant par compte et par jour (moins sur un compte en chauffage, limité par sa propre règle).
+  2. Dont des articles de la même catégorie que les best-sellers (pas le même article : Ethan se ferait concurrence).
   3. Vérifier les annonces dont les photos sont faites : photos Shein et photos créées côte à côte.
      « C'est bon » -> l'annonce peut partir (elle part toute seule si la publication auto est activée) ;
      « Refaire les photos » -> nouvelles photos avec la correction demandée ; « Signaler » -> Ethan regarde.
@@ -10,6 +10,7 @@ Ses missions, dans l'ordre :
 Plus une note et une tâche spéciale, si Ethan en écrit une.
 """
 import json
+import math
 import threading
 import time
 
@@ -102,18 +103,18 @@ def fait_aujourdhui(debut: float, qui=EQUIPE) -> dict:
     marques = ",".join("?" * len(qui))
     par_quoi = {r["quoi"]: r["n"] for r in db.q(
         f"SELECT quoi, COUNT(*) AS n FROM journal WHERE quand >= ? AND qui IN ({marques}) GROUP BY quoi", (debut, *qui))}
-    ajoutes = db.q1("SELECT COUNT(*) AS n, COALESCE(SUM(niche_de != ''), 0) AS niche FROM produits "
-                    f"WHERE cree >= ? AND brouillon = 0 AND ajoute_par IN ({marques})", (debut, *qui))
-    # Un article compte une fois, même s'il a une annonce sur plusieurs comptes ou s'il revient avec de nouvelles photos
-    controles = db.q1("SELECT COUNT(DISTINCT COALESCE(produit_id, -annonce_id)) AS n FROM journal WHERE quand >= ? AND quoi IN "
+    niche = db.q1("SELECT COUNT(*) AS n FROM annonces a JOIN produits p ON p.id = a.produit_id WHERE a.cree >= ? AND p.cree >= ? "
+                  f"AND p.brouillon = 0 AND p.niche_de != '' AND p.ajoute_par IN ({marques})", (debut, debut, *qui))["n"]
+    # Une annonce compte une fois, même si elle revient avec de nouvelles photos
+    controles = db.q1("SELECT COUNT(DISTINCT annonce_id) AS n FROM journal WHERE quand >= ? AND quoi IN "
                       f"('verif_ok', 'verif_photos', 'verif_signalee', 'verif_main') AND qui IN ({marques})", (debut, *qui))["n"]
     return {
         "verifiees": par_quoi.get("verif_ok", 0),
         "refaites": par_quoi.get("verif_photos", 0),
         "signalees": par_quoi.get("verif_signalee", 0),
         "a_la_main": par_quoi.get("verif_main", 0),
-        "nouveaux": ajoutes["n"] - ajoutes["niche"],
-        "niche": ajoutes["niche"],
+        "annonces": sum(min(c["fait"], c["objectif"]) for c in objectifs_comptes(debut, qui)),
+        "niche": niche,
         "controles": controles,
         "actions": sum(par_quoi.values()),
     }
@@ -126,13 +127,43 @@ def _nombre(cle: str, defaut: int) -> int:
         return defaut
 
 
+def objectif_par_compte(nb_comptes: int) -> int:
+    if db.reglage("objectif_par_compte"):
+        return _nombre("objectif_par_compte", 0)
+    # Pas encore fixé : l'ancien objectif (un total) réparti sur les comptes
+    return math.ceil((_nombre("objectif_sourcing", 20) + _nombre("objectif_niche", 5)) / nb_comptes) if nb_comptes else 0
+
+
+def objectifs_comptes(debut: float, qui=EQUIPE) -> list:
+    """Pour chaque compte qui peut publier : annonces à ajouter aujourd'hui, et déjà ajoutées par l'employée.
+    Compte en chauffage : jamais plus que ce qu'il a le droit de publier par jour (le surplus ne ferait qu'attendre)."""
+    comptes = [c for c in db.q("SELECT * FROM comptes ORDER BY login") if atelier.compte_publiable(c)]
+    n = objectif_par_compte(len(comptes))
+    faits = {r["compte_id"]: r["n"] for r in db.q(
+        "SELECT a.compte_id, COUNT(*) AS n FROM annonces a JOIN produits p ON p.id = a.produit_id WHERE a.cree >= ? AND p.cree >= ? "
+        f"AND p.brouillon = 0 AND p.ajoute_par IN ({','.join('?' * len(qui))}) GROUP BY a.compte_id", (debut, debut, *qui))}
+    res = []
+    for c in comptes:
+        maxi = chauffage.par_jour(c) if chauffage.actif(c) else None
+        res.append({"id": c["id"], "login": c["login"], "max": maxi, "objectif": n if maxi is None else min(n, maxi),
+                    "fait": faits.get(c["id"], 0)})
+    return res
+
+
+def comptes_a_remplir() -> set:
+    """Comptes dont l'objectif du jour n'est pas atteint : les nouveaux articles y vont en premier."""
+    return {c["id"] for c in objectifs_comptes(debut_jour()) if c["fait"] < c["objectif"]}
+
+
 def objectifs() -> dict:
     """Ce qu'Ethan a fixé. Une tâche spéciale cochée hier ou avant est terminée : elle n'est plus montrée."""
-    nouveaux, niche = _nombre("objectif_sourcing", 20), _nombre("objectif_niche", 5)
+    comptes = objectifs_comptes(debut_jour())
+    total, niche = sum(c["objectif"] for c in comptes), _nombre("objectif_niche", 5)
     tache, faite = db.reglage("tache_speciale"), float(db.reglage("tache_faite_le") or 0)
     if faite and faite < debut_jour():
         tache, faite = "", 0
-    return {"nouveaux": nouveaux, "niche": niche, "verif": _nombre("objectif_verif", nouveaux + niche),
+    return {"par_compte": objectif_par_compte(len(comptes)), "comptes": comptes, "annonces": total,
+            "niche_fixe": niche, "niche": min(niche, total), "verif": _nombre("objectif_verif", total),
             "verif_auto": not db.reglage("objectif_verif"), "note": db.reglage("note_employee"),
             "tache": tache, "tache_faite_le": faite}
 
@@ -148,7 +179,7 @@ def journal_employee(debut: float, limite: int = 60) -> list:
 
 def terminee(obj: dict, fait: dict) -> bool:
     """La journée est finie quand chaque objectif fixé est rempli (un objectif à 0 ne compte pas)."""
-    a_faire = [(obj["nouveaux"], fait["nouveaux"]), (obj["niche"], fait["niche"])]
+    a_faire = [(obj["annonces"], fait["annonces"]), (obj["niche"], fait["niche"])]
     if atelier.verification_active():
         a_faire.append((obj["verif"], fait["controles"]))
     if obj["tache"]:
@@ -315,15 +346,15 @@ def r_objectifs(h):
     """Ethan fixe les objectifs, la note et la tâche spéciale (l'employée ne peut que les lire)."""
     d = h.corps_json()
     valeurs = {}
-    for cle, champ in (("objectif_sourcing", "nouveaux"), ("objectif_niche", "niche"), ("objectif_verif", "verif")):
+    for cle, champ in (("objectif_par_compte", "par_compte"), ("objectif_niche", "niche"), ("objectif_verif", "verif")):
         brut = str(d.get(champ) if d.get(champ) is not None else "").strip()
         if champ == "verif" and not brut:
-            valeurs[cle] = ""          # vide = la somme des deux autres
+            valeurs[cle] = ""          # vide = le total à ajouter
             continue
         try:
             valeurs[cle] = str(max(0, min(500, int(brut))))
         except ValueError:
-            raise ValueError("Mets un nombre d'articles.")
+            raise ValueError("Mets un nombre d'annonces.")
     valeurs["note_employee"] = str(d.get("note") or "").strip()[:2000]
     tache = str(d.get("tache") or "").strip()[:500]
     if tache != objectifs()["tache"]:

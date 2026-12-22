@@ -1,5 +1,5 @@
 /* Vinted Auto : onglet « Ma journée » (objectifs du jour de l'employée) et « Équipe » (Ethan fixe les objectifs et suit).
-   Ses missions, dans l'ordre : trouver de nouveaux articles, trouver des articles du même genre que les best-sellers,
+   Ses missions, dans l'ordre : ajouter des annonces (tant par compte), dont des articles de la catégorie des best-sellers,
    vérifier les annonces. Copier le même best-seller sur un autre compte reste possible, en option, dans Best-sellers. */
 "use strict";
 
@@ -46,8 +46,8 @@ function pageJournee() {
   function missions(r) {
     var o = r.objectifs, f = r.fait;
     return [
-      ["nouveaux", L("Trouver de nouveaux articles", "Find new items"), f.nouveaux, o.nouveaux],
-      ["niche", L("Trouver des articles proches des best-sellers", "Find items similar to the best-sellers"), f.niche, o.niche],
+      ["annonces", L("Ajouter des annonces", "Add listings"), f.annonces, o.annonces],
+      ["niche", L("Dont articles proches des best-sellers", "Including items similar to the best-sellers"), f.niche, o.niche],
       ["verif", L("Vérifier les annonces", "Check the listings"), f.controles, r.verification_active ? o.verif : 0]
     ].filter(function (m) { return m[3] > 0; });
   }
@@ -72,7 +72,7 @@ function pageJournee() {
     var p = r.preparation;
     if (p && ((!p.lecteur_actif && p.a_lire) || p.bloques_shein || p.variante)) h += voyantPreparation(p);
     liste.forEach(function (m, i) {
-      h += '<div class="carte">' + avancement(i + 1, m) + '<div class="jr-corps">' + { nouveaux: corpsNouveaux, niche: corpsNiche, verif: corpsVerif }[m[0]](r) + "</div></div>";
+      h += '<div class="carte">' + avancement(i + 1, m) + '<div class="jr-corps">' + { annonces: corpsAnnonces, niche: corpsNiche, verif: corpsVerif }[m[0]](r) + "</div></div>";
     });
     if (!liste.length && !o.tache) h += '<p class="vide">' + L("Pas d'objectif fixé pour aujourd'hui.", "No goal set for today.") + "</p>";
     if (r.nb_signalees) h += '<p class="aide">' + r.nb_signalees + L(" annonce(s) signalée(s) attendent Ethan.", " flagged listing(s) waiting for Ethan.") + "</p>";
@@ -87,8 +87,14 @@ function pageJournee() {
       }).catch(function (e) { toast(e.message, 6000); });
     };
   }
-  function corpsNouveaux() {
-    return '<a class="bouton principal" href="#ajouter" data-niche="">' + L("Ajouter des articles", "Add items") + "</a>";
+  // Avancement compte par compte : « compte 2/3 »
+  function parCompte(o) {
+    return '<div class="jr-comptes">' + o.comptes.filter(function (c) { return c.objectif; }).map(function (c) {
+      return '<span class="badge sans' + (c.fait >= c.objectif ? " b-ok" : "") + '">' + esc(c.login) + " " + c.fait + "/" + c.objectif + "</span>";
+    }).join("") + "</div>";
+  }
+  function corpsAnnonces(r) {
+    return parCompte(r.objectifs) + '<a class="bouton principal" href="#ajouter" data-niche="">' + L("Ajouter des articles", "Add items") + "</a>";
   }
   function corpsVerif(r) {
     if (r.nb_a_verifier) return '<a class="bouton principal" href="#verification">' + L("Commencer la vérification", "Start checking") + '</a> <span class="aide">' + r.nb_a_verifier + L(" annonce(s) en attente", " listing(s) waiting") + "</span>";
@@ -102,12 +108,12 @@ function pageJournee() {
       return n.erreur ? '<p class="erreur">' + esc(n.erreur) + "</p>" : '<p class="aide">' + L("Lecture des ventes dans Scalency…", "Reading sales from Scalency…") + "</p>";
     }
     if (!n.lignes.length) return '<p class="aide">' + L("Aucune vente ces 30 derniers jours.", "No sales in the last 30 days.") + "</p>";
-    return '<p class="aide">' + L("Cherche un article différent mais du même genre, puis ajoute-le.", "Look for a different item of the same kind, then add it.") + '</p><div class="jr-idees">' + n.lignes.map(function (l) {
+    return '<p class="aide">' + L("Ouvre la catégorie de l'article vendu, choisis un autre article, puis ajoute-le.", "Open the sold item's category, pick another item, then add it.") + '</p><div class="jr-idees">' + n.lignes.map(function (l) {
       return '<div class="jr-idee">' + (l.photo ? '<img src="' + esc(l.photo) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="vignette"></div>') +
-        '<div class="etire"><b>' + esc(l.titre) + '</b><div class="aide">' + l.ventes + L(" vente(s)", " sale(s)") +
+        '<div class="etire"><b>' + esc(l.titre) + '</b><div class="aide">' + l.ventes + L(" vente(s)", " sale(s)") + (l.categorie ? " · " + esc(l.categorie) : "") +
         (l.comptes.length ? " · " + L("pour ", "for ") + l.comptes.map(function (c) { return esc(c.login); }).join(", ") : "") +
         (l.trouves ? ' · <span class="ok">' + l.trouves + L(" trouvé(s) aujourd'hui", " found today") + "</span>" : "") + "</div></div>" +
-        '<a class="bouton petit" href="' + esc(l.recherche) + '" target="_blank" rel="noopener noreferrer" data-niche="' + esc(l.cle) + '">' + L("Chercher", "Search") + ' ↗</a><a class="bouton petit" href="#ajouter" data-niche="' + esc(l.cle) + '">' + L("Ajouter", "Add") + "</a></div>";
+        boutonCategorie(l, "bouton petit") + '<a class="bouton petit" href="#ajouter" data-niche="' + esc(l.cle) + '">' + L("Ajouter", "Add") + "</a></div>";
     }).join("") + "</div>";
   }
 
@@ -116,24 +122,30 @@ function pageJournee() {
     var o = r.objectifs;
     function champ(id, titre, v, attr) { return "<div><label for=\"" + id + '">' + titre + '</label><input id="' + id + '" type="number" min="0" max="500" value="' + v + '"' + (attr || "") + "></div>"; }
     $("#jrObjectifs").innerHTML = '<div class="carte"><h2>' + L("Objectifs par jour", "Daily goals") + '</h2><div class="grille3">' +
-      champ("obNouveaux", L("Nouveaux articles à trouver", "New items to find"), o.nouveaux) +
-      champ("obNiche", L("Articles proches des best-sellers", "Items similar to best-sellers"), o.niche) +
-      champ("obVerif", L("Articles à vérifier", "Items to check"), o.verif_auto ? "" : o.verif) + "</div>" +
-      '<p class="aide">' + L("« Articles à vérifier » vide = la somme des deux autres. 0 = pas d'objectif.", "“Items to check” empty = the sum of the other two. 0 = no goal.") + "</p>" +
+      champ("obCompte", L("Annonces par compte", "Listings per account"), o.par_compte) +
+      champ("obNiche", L("Dont proches des best-sellers (au total)", "Including similar to best-sellers (total)"), o.niche_fixe) +
+      champ("obVerif", L("Annonces à vérifier (au total)", "Listings to check (total)"), o.verif_auto ? "" : o.verif) + "</div>" +
+      '<p id="obTotal" style="margin:10px 0 0"></p><p class="aide">' + L("« Annonces à vérifier » vide = le total à ajouter. 0 = pas d'objectif.", "“Listings to check” empty = the total to add. 0 = no goal.") + "</p>" +
       '<label for="obNote">' + L("Note pour elle", "Note for her") + '</label><textarea id="obNote" maxlength="2000" style="min-height:64px" placeholder="' + esc(L("Reste affichée jusqu'à ce que tu l'effaces", "Stays until you clear it")) + '">' + esc(o.note) + "</textarea>" +
       '<label for="obTache">' + L("Tâche spéciale", "Special task") + '</label><input id="obTache" maxlength="500" value="' + esc(o.tache) + '" placeholder="' + esc(L("Elle la coche quand c'est fait", "She ticks it when done")) + '">' +
       '<div class="ligne" style="margin-top:14px"><button class="principal" id="obOk">' + L("Enregistrer", "Save") + '</button></div></div>';
-    function somme() { $("#obVerif").placeholder = (+$("#obNouveaux").value || 0) + (+$("#obNiche").value || 0); }
-    $("#obNouveaux").oninput = $("#obNiche").oninput = somme; somme();
+    function somme() {
+      var n = Math.max(0, +$("#obCompte").value || 0), limites = o.comptes.filter(function (c) { return c.max != null && c.max < n; });
+      var total = o.comptes.reduce(function (t, c) { return t + (c.max == null ? n : Math.min(n, c.max)); }, 0);
+      $("#obVerif").placeholder = total;
+      $("#obTotal").innerHTML = "<b>" + total + L(" annonces par jour au total</b> sur ", " listings per day in total</b> on ") + o.comptes.length + L(" compte(s)", " account(s)") +
+        (limites.length ? '. <span class="aide">' + L("En chauffage, donc limités : ", "Warming up, so limited: ") + limites.map(function (c) { return esc(c.login) + " (" + c.max + ")"; }).join(", ") + "</span>" : "");
+    }
+    $("#obCompte").oninput = somme; somme();
     $("#obOk").onclick = function () {
-      api("POST", "/api/journee/objectifs", { nouveaux: $("#obNouveaux").value, niche: $("#obNiche").value, verif: $("#obVerif").value, note: $("#obNote").value, tache: $("#obTache").value })
+      api("POST", "/api/journee/objectifs", { par_compte: $("#obCompte").value, niche: $("#obNiche").value, verif: $("#obVerif").value, note: $("#obNote").value, tache: $("#obTache").value })
         .then(function () { toast(L("Objectifs enregistrés ✔", "Goals saved ✔")); charger(); }).catch(function (e) { toast(e.message, 6000); });
     };
   }
   function vueEthan(r) {
     var o = r.objectifs, liste = missions(r);
     var h = '<div class="carte"><h2>' + L("Sa journée", "Her day") + (r.terminee ? ' <span class="badge b-ok">' + L("Terminée", "Done") + "</span>" : "") + "</h2>" +
-      liste.map(function (m, i) { return avancement(i + 1, m); }).join("") +
+      liste.map(function (m, i) { return avancement(i + 1, m) + (m[0] === "annonces" ? '<div class="jr-corps">' + parCompte(o) + "</div>" : ""); }).join("") +
       (o.tache ? '<p class="aide">' + L("Tâche spéciale : ", "Special task: ") + (o.tache_faite_le ? '<span class="ok">' + L("faite à ", "done at ") + heure(o.tache_faite_le) + "</span>" : L("pas encore faite", "not done yet")) + "</p>" : "") +
       (r.journal.length ? '<details style="margin-top:12px"><summary>' + L("Voir le détail", "See the details") + '</summary><div class="journal">' + r.journal.map(function (j) {
         var ev = EVENEMENTS[j.quoi] || ["•", j.quoi, j.quoi];
