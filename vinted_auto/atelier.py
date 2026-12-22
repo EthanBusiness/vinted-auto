@@ -738,6 +738,10 @@ def generer(produit_id: int, annonce_ids=None):
                                             "mise_en_situation", "second_angle", "presentation", "porteur")}
         analyse["famille"] = famille
         analyse["type"] = type_p
+        if (res.get("taille_lisible") or "").strip():
+            # La variante écrite pour un acheteur (« S+M+L » -> « petit, moyen et grand ») : valable pour CETTE variante
+            analyse["taille_lisible"] = res["taille_lisible"].strip()[:150]
+            analyse["taille_lisible_pour"] = (variante_de(fiche, demande_du_produit(p)) or {}).get("nom", "")
         ancienne = json.loads(p["analyse"] or "{}")
         if ancienne.get("fond_compte_manuel"):      # choix fait à la main : on le garde si l'article est refait
             analyse["fond_compte"], analyse["fond_compte_manuel"] = bool(ancienne.get("fond_compte")), True
@@ -878,7 +882,8 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
             details = scalency.categorie(a["catalog_id"])
         except scalency.ErreurScalency:
             details = {}
-    famille = json.loads(p["analyse"] or "{}").get("famille") or "vetement"
+    analyse_p = json.loads(p["analyse"] or "{}")
+    famille = analyse_p.get("famille") or "vetement"
     v_mes = variante_de(fiche, demande_du_produit(p))
     mesures = (mesures_variante(fiche, v_mes) if v_mes else "")
     size_id, libelle = choisir_taille(taille, details or {}, mesures) if taille else (None, "")
@@ -935,6 +940,10 @@ def appliquer_taille(annonce_id: int, taille: str, details=None):
     elif lettre and (not plusieurs or (v and _norm(taille_lettre(v["nom"])) == _norm(lettre))):
         m = mesures_texte(fiche, taille)
     info = f"{nom_taille} : {lettre}" if (lettre and nom_taille) else ""
+    lisible = analyse_p.get("taille_lisible") or ""
+    if (lisible and lettre and famille not in ("vetement", "chaussures") and not defaut
+            and (_norm(analyse_p.get("taille_lisible_pour") or "") == _norm(taille) or not plusieurs)):
+        info = lisible      # même taille, écrite naturellement (jamais l'étiquette brute de la boutique)
     if m:
         info += f"\n\n{nom_mesures if lettre else 'Dimensions'} :\n{m}"
     if info.strip():
@@ -1318,7 +1327,7 @@ def _pose(liste: list, graine: int) -> str:
 
 # Style « Pinterest / aesthetic » qui donne envie, mais qui reste une photo de particulière crédible sur Vinted
 # (pas une pub de catalogue : sinon l'acheteur se méfie).
-AESTHETIC = ("STYLE : une photo qui donne envie de cliquer, avec de la personnalité : lumière naturelle (lumière de "
+AESTHETIC = ("STYLE : une photo simple de particulière, avec de la personnalité : lumière naturelle (lumière de "
              "fenêtre), les couleurs et le style propres au logement du compte (jamais tout gris-beige fade), quelques "
              "détails de vie (plante, livre, linge froissé, tasse) qui restent discrets, du grain et de petites "
              "imperfections de vraie photo, pas un rendu lisse d'IA. MAIS on est sur Vinted : ça reste une vraie "
@@ -1331,8 +1340,9 @@ AESTHETIC = ("STYLE : une photo qui donne envie de cliquer, avec de la personnal
 RENDU = ("Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
          "retouché, pas d'image de synthèse, sans texte, logo ni filigrane ajoutés.\n" + AESTHETIC)
 
-RENDU_OBJET = ("Rendu : vraie photo prise à l'iPhone, lumière réaliste et cohérente avec la pièce (jour doux, ou ambiance chaude "
-               "du soir si la mise en situation le demande), légère imperfection naturelle, pas de rendu studio ni retouché, pas "
+RENDU_OBJET = ("Rendu : vraie photo prise à l'iPhone par une particulière, lumière de la pièce telle quelle (la même que "
+               "la photo du logement s'il y en a une ; lampe allumée seulement si la mise en situation le demande), un peu "
+               "de grain, légère imperfection naturelle, pas de rendu studio ni retouché, pas "
                "d'image de synthèse, sans texte, logo ni filigrane ajoutés.\n" + AESTHETIC)
 
 FIDELITE = ("PRODUIT ABSOLUMENT IDENTIQUE AU SITE (règle n°1, plus importante que tout le reste) : l'acheteur doit recevoir "
@@ -1369,7 +1379,12 @@ PAS_SHEIN = ("LES PHOTOS DU SITE NE SERVENT QU'À COPIER LE PRODUIT : ne recopie
              "logique pour montrer à quoi il sert, mais avec des choses DIFFÉRENTES de celles du site (autres modèles, "
              "autres couleurs, autre quantité, autre disposition), banales et crédibles, comme ce que la personne a "
              "vraiment chez elle. Ce contenu ne cache jamais la forme du produit.")
-LUMIERE_NATURELLE = ("LUMIÈRE : celle d'un vrai appartement, ni trop lumineuse ni surexposée : lumière de fenêtre de côté, "
+LUMIERE_NATURELLE = ("LUMIÈRE : s'il y a une photo du logement jointe, reprends EXACTEMENT sa lumière (même intensité, même "
+                     "direction, même couleur, même ambiance un peu sombre) : le produit reçoit la même lumière que le reste "
+                     "de la pièce, il n'est PAS éclairé à part. Pas de lumière qui le met en valeur, pas de contour lumineux, "
+                     "pas de reflets brillants ajoutés, pas de couleurs saturées, pas de netteté parfaite partout : c'est une "
+                     "photo de téléphone normale, pas une photo de produit professionnelle. Sinon, celle d'un vrai "
+                     "appartement, ni trop lumineuse ni surexposée : lumière de fenêtre de côté, "
                      "ombres douces mais présentes, coins de la pièce un peu plus sombres, blancs pas éclatants, couleurs "
                      "naturelles et un peu ternes comme sur une vraie photo de téléphone. Pas d'éclairage de studio, pas de "
                      "halo, pas de lumière parfaite partout.")
@@ -1431,7 +1446,7 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         cadrage_face = ("Cadrage : photo verticale 3:4 prise au smartphone, DE PRÈS (50 cm à 1,5 m selon la taille du "
                         "produit), face au produit, légèrement au-dessus : le PRODUIT EST AU CENTRE et REMPLIT 50 à 70 % de "
                         "l'image, c'est lui qu'on voit en premier. Le meuble se voit autour, et la pièce derrière seulement "
-                        "en arrière-plan, flou (faible profondeur de champ d'un téléphone en mode portrait). On ne voit pas "
+                        "en arrière-plan, un peu flou comme sur un téléphone normal (pas de flou artistique de studio). On ne voit pas "
                         "toute la pièce.")
     else:
         entete = [
@@ -1443,11 +1458,11 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         cadrage_face = ("Cadrage : photo verticale 3:4 prise au smartphone, à environ 50 cm à 1 m, produit "
                         + _pose(ANGLES_OBJET, graine) + ".")
     face = "\n".join([
-        "Crée UNE photo réaliste pour une annonce Vinted : le produit MIS EN VALEUR, de face, photo accrocheuse prise chez "
-        "une particulière qui a du goût.",
+        "Crée UNE photo réaliste pour une annonce Vinted : le produit de face, photo toute simple prise au téléphone "
+        "chez une particulière, pas une photo professionnelle.",
         *entete,
         place,
-        "Le produit est la star de la photo : net, bien exposé, il remplit 50 à 70 % de l'image. " + CENTRE +
+        "Le produit est la star de la photo : net, il remplit 50 à 70 % de l'image, éclairé comme le reste de la pièce. " + CENTRE +
         " Les objets autour restent discrets : ils donnent l'échelle et l'envie, sans cacher le produit ni lui voler la "
         "vedette. S'il éclaire ou affiche quelque chose (lampe, guirlande, veilleuse, écran), montre-le allumé.",
         cadrage_face,
@@ -2529,7 +2544,7 @@ def reparer_tailles_en_attente():
             db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
 
 
-VERSION_PROMPTS = "4.11.7"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
+VERSION_PROMPTS = "4.11.8"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
 
 
 def prompts_3_photos() -> int:
