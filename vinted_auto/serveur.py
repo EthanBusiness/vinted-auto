@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe
+from . import atelier, chatgpt, chauffage, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -50,6 +50,7 @@ def json_annonce(a: dict, detail=False) -> dict:
         "taille": a["taille"], "compte_id": a["compte_id"], "compte": c.get("login") or a["compte_id"],
         "image": atelier.image_principale(fiche, atelier.demande_du_produit(p)) if p else "", "photo_face": a["photo_face"], "photo_dos": a["photo_dos"],
         "photo_zoom": atelier.photo_zoom(a["photo_face"], creer=a["statut"] not in ("envoi", "en_file", "publiee")),
+        "attente": chauffage.depart_prevu(a) if a["statut"] == "programmee" else None,
         "job_info": a["job_info"], "job_statut": a["job_statut"], "vinted_id": a["vinted_id"],
         "verif": a.get("verif") or "", "verif_note": a.get("verif_note") or "",
         "attend_verif": bool(a["photo_face"] and a["photo_dos"]) and a["statut"] in ("prete", "echec")
@@ -281,6 +282,9 @@ class Handler(BaseHTTPRequestHandler):
                 detail = str(d.get("variante") or d.get("nom") or "")
             elif nom in ("r_supprimer_plusieurs", "r_publier"):
                 detail = f"{len(d.get('ids') or [])} annonce(s)" if d.get("ids") else ""
+            elif nom == "r_chauffage":
+                detail = f"{len(d.get('comptes') or [])} compte(s) : " + \
+                    (f"{d.get('par_jour')} par jour" if d.get("actif") else "arrêté")
             elif nom == "r_produit_prix_achat":
                 detail = f"{d.get('prix')} €"
         except (ValueError, AttributeError):
@@ -663,6 +667,8 @@ def r_photos_auto(h, id_):
         raise Refus("Cette annonce est déjà envoyée.")
     if not a["prompt_face"]:
         raise Refus("L'annonce n'est pas encore rédigée.")
+    if a["statut"] == "programmee":
+        db.maj("annonces", a["id"], statut="prete", programmee_le=0)   # nouvelles photos : elle quitte l'attente (chauffage)
     atelier.ESSAIS_PHOTOS.pop(a["id"], None)     # demandé à la main : 3 nouveaux essais
     atelier.programmer_photos(a["id"])
     h.json(json_annonce(_annonce(id_), detail=True))
@@ -711,7 +717,12 @@ def r_publier(h):
         raise Refus("Pas encore vérifiée : valide-la d'abord dans « Vérification » (ou clique « C'est bon » ici)."
                     if len(ids) == 1 else "Ces annonces ne sont pas encore vérifiées (onglet « Ma journée »).")
     atelier.lancer(atelier.publier_plusieurs, ids, bool(d.get("ignorer_doublon")))
-    msg = f"{len(ids) - len(attente)} annonce(s) envoyée(s) à Scalency. Suis leur état dans la liste."
+    chauffe = sum(1 for i in ids if i not in attente and (a := db.q1("SELECT compte_id FROM annonces WHERE id = ?", (i,)))
+                  and chauffage.actif(db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],))))
+    directes = len(ids) - len(attente) - chauffe
+    msg = f"{directes} annonce(s) envoyée(s) à Scalency. Suis leur état dans la liste." if directes or not chauffe else ""
+    if chauffe:
+        msg = (msg + f" {chauffe} annonce(s) sur un compte en chauffage : elles partent dans l'ordre, selon la limite par jour.").strip()
     if attente:
         msg += f" {len(attente)} attendent encore la vérification (onglet « Vérification »)."
     h.json({"ok": True, "message": msg})
@@ -721,7 +732,7 @@ def r_annuler(h, id_):
     a = _annonce(id_)
     if a["statut"] == "envoi":
         raise Refus("L'annonce est en train d'être envoyée à Scalency : attends une minute qu'elle soit « en file », puis retire-la.")
-    if a["statut"] != "en_file":
+    if a["statut"] not in ("en_file", "programmee"):
         raise Refus("Cette annonce n'est pas dans la file d'attente.")
     try:
         atelier.annuler(int(id_))
@@ -915,6 +926,7 @@ def liste_comptes():
     cs = [c for c in avec_prompt_profil(db.q("SELECT * FROM comptes ORDER BY relie DESC, login")) if not atelier.compte_mort(c)]
     for c in cs:
         c["publiable"] = atelier.compte_publiable(c)
+        c["chauffe"] = chauffage.etat(c)
         c["statut"] = c.get("statut") or ("ok" if c.get("relie") else "non_relie")
         c["statut_libelle"] = atelier.ETATS_COMPTE.get(c["statut"], c["statut"])
     ordre = {"ok": 0, "pause": 1, "eteint": 2, "bloque": 3, "non_relie": 4}
@@ -1389,6 +1401,7 @@ ROUTES = [
     ("GET", rf"/api/categories/{N}", r_categorie, ADMIN),
     ("GET", r"/api/comptes", r_comptes, ADMIN),
     ("POST", r"/api/comptes/synchroniser", r_comptes_sync, ADMIN),
+    ("POST", r"/api/chauffage", chauffage.r_chauffage, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)", r_compte_modifier, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/image/(fond|modele|scene|profil|objet|bijou)", r_compte_image, ADMIN),
     ("POST", r"/api/comptes/([A-Za-z0-9_-]+)/prompt/(scene|objet|bijou)", r_compte_prompt, ADMIN),
@@ -1421,7 +1434,7 @@ ACTIONS_NOTEES = {
     "r_supprimer": "supprimee", "r_supprimer_plusieurs": "supprimees", "r_annonce_compte": "compte_change",
     "r_relire": "fiche_relue", "r_produit_supprimer": "produit_supprime", "r_produit_prix_achat": "prix_achat",
     "r_produit_type": "type_change", "r_produit_couleur": "couleur_changee", "r_retirer_image": "image_retiree",
-    "r_reglages_enregistrer": "reglages", "r_mode": "mode",
+    "r_reglages_enregistrer": "reglages", "r_mode": "mode", "r_chauffage": "chauffage",
 }
 SERVEUR = {}
 

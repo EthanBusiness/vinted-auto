@@ -71,6 +71,14 @@ CREATE TABLE IF NOT EXISTS journal (
     quand REAL, qui TEXT DEFAULT 'auto', distance INTEGER DEFAULT 0,
     quoi TEXT, detail TEXT DEFAULT '', annonce_id INTEGER, produit_id INTEGER
 );
+-- Une ligne par annonce envoyée à Scalency : sert à compter les annonces du jour d'un compte (mode chauffage)
+CREATE TABLE IF NOT EXISTS envois (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    annonce_id INTEGER, compte_id TEXT, job_id INTEGER,
+    quand REAL, publie_le REAL DEFAULT 0,
+    attente INTEGER DEFAULT 0               -- 1 = sortie de l'attente du mode chauffage
+);
+CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """
 
@@ -126,6 +134,8 @@ COLONNES_AJOUTEES = {
                  "photos_attente": "INTEGER DEFAULT 0",
                  # Contrôle IA avant l'employée (controle.py) : '' / attente / en_cours / fait, et son résultat (JSON)
                  "controle_etat": "TEXT DEFAULT ''", "controle": "TEXT DEFAULT '{}'",
+                 # Mode chauffage (chauffage.py) : mise en attente à…, publiée même si doublon, envoi peut-être déjà reçu
+                 "programmee_le": "REAL DEFAULT 0", "forcer": "INTEGER DEFAULT 0", "envoi_incertain": "INTEGER DEFAULT 0",
                  "photos_main": "INTEGER DEFAULT 0"},     # 1 = photos refaites à la main par l'employée (« Refaire moi-même »)
     "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise
                  "type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
@@ -141,6 +151,9 @@ COLONNES_AJOUTEES["comptes"].update({
     # Identité du compte : un fond par type d'article (la scène = mannequin dans son décor, pour les vêtements)
     "objet_fichier": "TEXT DEFAULT ''", "objet_description": "TEXT DEFAULT ''", "prompt_objet": "TEXT DEFAULT ''",
     "bijou_fichier": "TEXT DEFAULT ''", "bijou_description": "TEXT DEFAULT ''", "prompt_bijou": "TEXT DEFAULT ''",
+    # Mode chauffage (compte neuf) : x annonces par jour pendant n jours (0 = jusqu'à l'arrêt à la main)
+    "chauffage": "INTEGER DEFAULT 0", "chauffage_debut": "REAL DEFAULT 0",
+    "chauffage_par_jour": "INTEGER DEFAULT 5", "chauffage_jours": "INTEGER DEFAULT 7",
     "fond_style": "TEXT DEFAULT ''",   # style tiré pour le logement du compte (deux comptes n'ont jamais le même)
 })
 
@@ -169,6 +182,10 @@ def init():
         # Annonces envoyées avant le journal : leur dernière mise à jour sert de date (meilleure estimation possible)
         cx().execute("UPDATE annonces SET envoyee_le = maj WHERE envoyee_le = 0 AND statut IN ('en_file', 'publiee')")
         cx().execute("UPDATE annonces SET publiee_le = maj WHERE publiee_le = 0 AND statut = 'publiee'")
+        if "comptes.chauffage" in nouvelles:
+            # Envois d'avant le mode chauffage : ils comptent aussi dans la limite du jour
+            cx().execute("INSERT INTO envois(annonce_id, compte_id, job_id, quand, publie_le) SELECT id, compte_id, job_id, "
+                         "envoyee_le, publiee_le FROM annonces WHERE statut IN ('en_file', 'publiee')")
         # Onglet « Niches » retiré (décision d'Ethan du 2026-12-20) : on efface ses données
         for t in ("niche_articles", "niche_jour", "niche_cats"):
             cx().execute(f"DROP TABLE IF EXISTS {t}")
@@ -211,7 +228,7 @@ def noter(quoi, detail="", annonce_id=None, produit_id=None, qui=None):
 
 
 # Changements d'étape d'une annonce notés automatiquement dans le journal
-STATUTS_NOTES = {"en_file": "envoyee", "publiee": "publiee", "echec": "echec", "prete": "prete", "bloquee": "bloquee"}
+STATUTS_NOTES = {"programmee": "programmee", "en_file": "envoyee", "publiee": "publiee", "echec": "echec", "prete": "prete", "bloquee": "bloquee"}
 
 
 def maj(table, id_, **champs):
