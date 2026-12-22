@@ -118,7 +118,8 @@ REGLAGES_DEFAUT = {
     "objectif_sourcing": "20",   # ancien objectif (total de nouveaux articles), remplacé par objectif_par_compte
     "objectif_niche": "5",       # dont annonces proches d'un best-seller (total par jour)
     "objectif_verif": "",        # annonces à vérifier par jour (vide = le total à ajouter)
-    "compta_depuis": "2026-09-01",   # onglet Comptabilité : date de départ choisie par Ethan
+    "compta_depuis": "2026-09-01",   # onglet Comptabilité : date de départ des comptes (« Tout »)
+    "compta_lire_depuis": "",    # plus ancien encore, si Ethan a regardé une période d'avant
     "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
     "note_employee": "",         # note affichée en haut de « Ma journée » jusqu'à ce qu'Ethan l'efface
     "tache_speciale": "",        # tâche en plus, que l'employée coche quand c'est fait

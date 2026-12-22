@@ -107,10 +107,12 @@ Le même compte qu'une vente n'est pas proposé : la remise en vente sur le mêm
 ## Comptabilité (toi seul)
 
 Onglet **Comptabilité**, invisible et interdit pour l'employée. Il rapproche tes ventes Vinted (lues dans Scalency) de tes
-commandes Shein, article par article grâce au SKU, depuis la date que tu choisis (1er septembre 2026 au départ).
+commandes Shein, article par article grâce au SKU, depuis le 1er septembre 2026.
 
 - **Lire mes achats Shein** : l'extension Chrome (version 3.6 ou plus) lit tes commandes dans TA session Shein. À faire dans le
   Chrome où tu es connecté à Shein. Aucun mot de passe, adresse ou moyen de paiement n'est lu ni gardé.
+- **La période** : aujourd'hui, cette semaine, ce mois, tout, ou les dates de ton choix. Les totaux, la liste et le fichier Excel
+  suivent. Une vente compte à sa date de vente.
 - **La liste** : tous les articles vendus, du plus récent au plus ancien : article, SKU, prix de vente, prix d'achat retrouvé sur
   Shein (bons de réduction déduits, livraison comprise) et bénéfice.
 - **Pas trouvé sur Shein** (Temu, autre SKU, pas encore acheté) : l'article reste dans la liste, tape son prix d'achat dans la case.

@@ -50,7 +50,8 @@ def depuis() -> str:
 
 
 def debut_lecture() -> float:
-    return _ts(depuis() + "T00:00:00") - MARGE_AVANT
+    """Jusqu'où lire ventes et achats : le départ des comptes, ou plus loin si Ethan a demandé une période plus ancienne."""
+    return _ts(min(depuis(), db.reglage("compta_lire_depuis") or depuis()) + "T00:00:00") - MARGE_AVANT
 
 
 # ---------------------------------------------------------------- ventes (Scalency)
@@ -271,7 +272,9 @@ def recapitulatif(lignes: list) -> dict:
             "manquants": len(manquants), "ventes_manquants": _somme(l["prix"] for l in manquants)}
 
 
-def bilan() -> dict:
+def bilan(de: float | None = None, a_: float | None = None) -> dict:
+    """de / a_ : période regardée (secondes, fin non comprise), par défaut tout depuis le départ des comptes. Le rapprochement
+    porte toujours sur tout ce qui a été lu : la période ne change pas quel achat va avec quelle vente."""
     c = db.q1("SELECT valeur, quand FROM cache WHERE cle = 'compta_ventes'")
     if not c:
         return {"pret": False}
@@ -281,12 +284,12 @@ def bilan() -> dict:
     achetes = unites_achetees()
     manuels = {m["vente"]: m for m in db.q("SELECT * FROM compta_manuel")}
     liens = rapprocher(vendus, achetes, manuels)
-    debut = depuis()
-    t0 = _ts(debut + "T00:00:00")
+    t0 = _ts(depuis() + "T00:00:00") if de is None else de
+    t1 = float("inf") if a_ is None else a_
 
     lignes = []
     for v in vendus:
-        if v["date"][:10] < debut:
+        if not t0 <= _ts(v["date"]) < t1:
             continue
         r = liens.get(v["id"])
         cout = r["cout"] if r else None
@@ -308,15 +311,16 @@ def bilan() -> dict:
     # Achats de la période qui ne servent à aucune vente comptée (stock, vente annulée, suspendue ou écartée)
     ecartees = {m["vente"] for m in manuels.values() if m["ecartee"]}
     vente_de = {r["achat"]["id"]: v for v in vendus for r in [liens.get(v["id"])] if r and r["achat"]}
-    restants = []
+    libres = []
     for a in achetes:
         v = vente_de.get(a["id"])
-        if a["suivi"] == "rembourse" or a["date"] < t0 or (v and v["famille"] in ("encaissee", "en_cours") and v["id"] not in ecartees):
+        if a["suivi"] == "rembourse" or (v and v["famille"] in ("encaissee", "en_cours") and v["id"] not in ecartees):
             continue
-        restants.append({k: a[k] for k in ("id", "commande", "date", "titre", "variante", "photo", "cout", "suivi")} |
-                        {"sku": a["skus"][0] if a["skus"] else "", "vente": v["titre"] if v else "",
-                         "vente_etat": "" if not v else "ecartee" if v["id"] in ecartees else v["famille"]})
-    restants.sort(key=lambda a: a["date"], reverse=True)
+        libres.append({k: a[k] for k in ("id", "commande", "date", "titre", "variante", "photo", "cout", "suivi")} |
+                      {"sku": a["skus"][0] if a["skus"] else "", "vente": v["titre"] if v else "",
+                       "vente_etat": "" if not v else "ecartee" if v["id"] in ecartees else v["famille"]})
+    libres.sort(key=lambda a: a["date"], reverse=True)
+    restants = [a for a in libres if t0 <= a["date"] < t1]
 
     def g(nom):
         return [l for l in lignes if l["groupe"] == nom]
@@ -325,13 +329,15 @@ def bilan() -> dict:
         return {"n": len(g(nom)), "ventes": _somme(l["prix"] for l in g(nom)), "cout": _somme(l["cout"] for l in g(nom)),
                 "benefice": _somme(l["benefice"] for l in g(nom))}
 
-    periode = [a for a in achetes if a["date"] >= t0]
+    periode = [a for a in achetes if t0 <= a["date"] < t1]
     etat_achats = json.loads(db.reglage("compta_lecture") or "{}")
+    lu_depuis = etat_achats.get("lu_depuis", _ts(depuis() + "T00:00:00") - MARGE_AVANT)
     return {
-        "pret": True, "perime": perime, "age": int(time.time() - c["quand"]), "depuis": debut,
+        "pret": True, "perime": perime, "age": int(time.time() - c["quand"]), "depuis": depuis(),
+        "achats_a_relire": bool(etat_achats.get("finie_le")) and lu_depuis > max(debut_lecture(), t0 - MARGE_AVANT),
         "totaux": {n: total(n) for n in ("encaissee", "en_cours", "sans_achat", "a_acheter", "annulee", "a_verifier", "ecartee")},
         "recap": recapitulatif(lignes),
-        "lignes": lignes, "restants": restants,
+        "lignes": lignes, "restants": restants, "libres": libres,
         "achats": {"articles": len([a for a in periode if a["suivi"] != "rembourse"]),
                    "paye": _somme(a["cout"] for a in periode if a["suivi"] != "rembourse"),
                    "rembourses": _somme(a["cout"] for a in periode if a["suivi"] == "rembourse"),
@@ -343,10 +349,21 @@ def bilan() -> dict:
 
 # ---------------------------------------------------------------- routes du site
 
+def _periode(h) -> tuple:
+    """?de=…&a=… en secondes (minuit à l'heure d'Ethan, calculé par la page). Absents : tout."""
+    try:
+        de, a = (float(h.params[k]) if h.params.get(k) else None for k in ("de", "a"))
+    except ValueError:
+        raise ValueError("Période illisible.")
+    if any(x is not None and not 0 < x < 1e11 for x in (de, a)):
+        raise ValueError("Période illisible.")
+    return de, a
+
+
 def r_compta(h):
     if not config.get("SCALENCY_API_KEY"):
         return h.json({"pret": False, "sans_cle": True})
-    res = bilan()
+    res = bilan(*_periode(h))
     if not res["pret"] or res["age"] > FRAICHEUR or res["perime"]:
         if not ETAT["erreur"] or h.params.get("relire"):      # après une erreur, pas de relance en boucle
             lancer_rafraichir()
@@ -359,6 +376,7 @@ def r_actualiser(h):
 
 
 def r_depuis(h):
+    """Ethan regarde une période plus ancienne que ce qui a été lu : lire plus loin. Le départ des comptes (« Tout ») ne bouge pas."""
     d = str(h.corps_json().get("depuis") or "")
     try:
         t = time.mktime(time.strptime(d, "%Y-%m-%d"))
@@ -366,7 +384,8 @@ def r_depuis(h):
         raise ValueError("Date illisible.")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or t > time.time() or d < "2020-01-01":
         raise ValueError("Choisis une date passée.")
-    db.set_reglage("compta_depuis", d)
+    if d < min(depuis(), db.reglage("compta_lire_depuis") or depuis()):
+        db.set_reglage("compta_lire_depuis", d)
     ETAT["erreur"] = ""
     h.json({"ok": True})
 
@@ -394,7 +413,7 @@ def r_achats(h):
         except (ValueError, TypeError, AttributeError) as e:
             refus.append(str(e))
     if d.get("debut"):
-        _noter_lecture(en_cours=True, erreur="", faites=0, total=0, problemes=[])
+        _noter_lecture(en_cours=True, visee=debut_lecture(), erreur="", faites=0, total=0, problemes=[])
     else:
         champs = {"en_cours": not (d.get("fini") or d.get("erreur"))}
         if d.get("erreur"):
@@ -406,6 +425,7 @@ def r_achats(h):
             champs["problemes"] = (anciens + refus + remarques)[:20]
         if d.get("fini"):
             champs["finie_le"] = time.time()
+            champs["lu_depuis"] = json.loads(db.reglage("compta_lecture") or "{}").get("visee", debut_lecture())
         _noter_lecture(**champs)
     h.json({"ok": True, "refus": refus})
 
@@ -473,15 +493,16 @@ def tableur(b: dict) -> bytes:
 
 
 def r_tableur(h):
-    b = bilan()
+    b = bilan(*_periode(h))
     if not b["pret"]:
         raise ValueError("Les ventes ne sont pas encore lues : réessaie dans un instant.")
     octets = tableur(b)
+    nom = re.sub(r"[^0-9a-z-]", "", str(h.params.get("nom") or ""))[:40] or "depuis-" + b["depuis"]
     h.send_response(200)
     h.send_header("Content-Type", "text/csv; charset=utf-8")
     h.send_header("Content-Length", str(len(octets)))
     h.send_header("Cache-Control", "no-store")
-    h.send_header("Content-Disposition", f'attachment; filename="comptabilite-depuis-{b["depuis"]}.csv"')
+    h.send_header("Content-Disposition", f'attachment; filename="comptabilite-{nom}.csv"')
     h.end_headers()
     h.wfile.write(octets)
 

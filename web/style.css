@@ -423,6 +423,9 @@ kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px
 .co-manque { color: var(--orange); font-size: 12px; margin-top: 3px; }
 .co-detail { padding: 6px 0 12px; }
 @media (max-width: 760px) {
+  #coPeriode { display: flex; flex-wrap: wrap; max-width: 100%; }
+  #coPeriode button { padding: 9px 11px; font-size: 13px; }
+  #coDates { max-width: 100%; }
   .co-table thead { display: none; }
   .co-table table, .co-table tbody { display: block; }
   .co-table tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid var(--bord); }
