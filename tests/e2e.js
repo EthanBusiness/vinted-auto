@@ -103,8 +103,10 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
 
     // ---- Nouvelle annonce
     await page.goto(URL_SITE + "#ajouter");
-    await page.waitForSelector("#nbComptes");
-    await page.click('[name="mode"][value="cocher"]');
+    await page.waitForSelector("#compteAuto");
+    if (await page.isVisible(".cc") || await page.locator(".cc:checked").count()) throw new Error("les comptes doivent être repliés et non cochés");
+    if (!/un seul compte/.test(await page.textContent("#compteAuto"))) throw new Error("un seul compte par défaut non affiché");
+    await page.click("#comptes summary");
     await page.waitForSelector(".cc");
     if (await page.$('.cc[value="vt-9"]')) throw new Error("le compte banni est proposé");
     await page.fill("#lien", `http://fr.shein.com:${FAUX}/SHEIN-LUNE-Robe-p-24616628.html?src=x`);
@@ -126,7 +128,8 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await page.reload();
     await page.waitForSelector('.lien-prep [data-variante="M"].actif');
     ok("Pas de « Lancer » sans variante choisie ; la liste et le choix restent après un rechargement de la page");
-    await page.click('[name="mode"][value="cocher"]');
+    await page.waitForSelector("#compteAuto");
+    await page.click("#comptes summary");
     await page.waitForSelector(".cc");
     await page.click('[data-type="vetement"]');
     await page.click('.cc[value="vt-1"]');

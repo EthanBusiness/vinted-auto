@@ -20,7 +20,7 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 ## Utiliser (version 4)
 
 - **Tableau de bord** : ce qui s'est passé aujourd'hui, ce qu'il reste à faire, l'état de chaque compte.
-- **Nouvelle annonce** : colle le lien Shein ou Temu, choisis le type (Auto, Vêtement, Objet, Bijou) et coche les comptes.
+- **Nouvelle annonce** : colle le lien Shein ou Temu, choisis le type (Auto, Vêtement, Objet, Bijou) ; il part sur un seul compte.
   Les comptes bloqués, en pause ou éteints dans Scalency ne peuvent pas être cochés.
 - **Variante** : s'il y a plusieurs tailles / couleurs / modèles, l'article attend ton choix. Les photos, le prix et le texte
   se font sur la variante choisie (jamais sur l'annonce générique).
@@ -51,7 +51,7 @@ et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Me
 ## Ajouter plein de liens et laisser tourner
 
 1. **Nouvelle annonce** : colle un lien et appuie sur **Entrée**. La fiche est lue (par l'extension de ce Chrome, sinon par MONEYMAKER en 30 s environ), puis ses variantes s'affichent avec leur photo et leur prix : clique sur celle que tu vends (et change de couleur si besoin). Pendant la lecture, colle déjà le lien suivant. La liste reste si tu fermes la page.
-2. Choisis **sur combien de comptes** : le logiciel met chaque produit sur les comptes les moins chargés, jamais deux fois sur le même compte, et laisse de côté les comptes bloqués, en pause ou éteints.
+2. Chaque article part sur **un seul compte**, le moins chargé (jamais un compte qui a déjà cet article, ni un compte bloqué, en pause ou éteint). Pour en choisir un autre ou en prendre plusieurs, ouvre l'option et coche-les.
 3. Le logiciel ne choisit jamais une variante au hasard : « Lancer » est bloqué tant qu'une variante manque (encadré orange).
 4. Clique sur **Lancer**, puis ferme le site si tu veux : texte, prix et photos API (si « Photos automatiques » est coché dans Réglages) se font sur le serveur, et les annonces arrivent dans « Ma journée » pour être vérifiées. Si le serveur redémarre, les photos reprennent toutes seules.
 
@@ -59,14 +59,20 @@ et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Me
 
 ## Ma journée : la liste de tâches de ton employée
 
-Quand ton employée se connecte, elle arrive sur **☀️ Ma journée**, avec 3 missions dans l'ordre :
+Quand ton employée se connecte, elle arrive sur **☀️ Ma journée**, avec les objectifs que **tu** as fixés. Chaque mission a sa barre ;
+quand tout est rempli, sa journée est terminée :
 
-1. **Vérifier les annonces** : photos du site et photos créées côte à côte, avec le prix, la taille et les mesures.
-   ✅ « C'est bon » (l'annonce peut partir, toute seule si la publication auto est activée), 🔁 « Refaire les photos »
-   (avec la raison : la correction est ajoutée aux prompts) ou ⚑ « Signaler à Ethan » (texte faux, prix bizarre…).
+1. **Trouver de nouveaux articles** (20 par jour par défaut).
+2. **Trouver des articles proches des best-sellers** (5 par défaut) : pas le même article (tu te ferais concurrence), mais
+   un autre du même genre. « Chercher » ouvre la boutique avec les bons mots ; dans « Nouvelle annonce », l'article est
+   marqué « proche du best-seller » et part en priorité sur un compte qui ne vend pas ce best-seller.
+3. **Vérifier les annonces** (par défaut, la somme des deux autres). Un article compte une fois, même sur plusieurs comptes.
    Tant que **Vérification avant publication** est cochée dans Réglages, une annonce non vérifiée ne part pas sur Vinted.
-2. **Remettre les best-sellers** vendus ces 30 derniers jours sur les comptes où ils ne sont pas encore.
-3. **Trouver des articles** : objectif du jour (20 par défaut, réglable par toi), avec une barre de progression.
+
+En bas, elle peut t'écrire **un mot** : il s'affiche sur ton tableau de bord jusqu'à ce que tu cliques « Vu ».
+
+Toi seul as l'onglet **👥 Équipe** : tu y fixes les trois nombres, une note (affichée jusqu'à ce que tu l'effaces) et une
+tâche spéciale qu'elle coche quand c'est fait. Dessous : où elle en est, le détail heure par heure et ce qu'elle t'a signalé.
 
 ## Vérification : chaque annonce contrôlée avant Vinted
 
@@ -81,8 +87,7 @@ Quand ton employée se connecte, elle arrive sur **☀️ Ma journée**, avec 3 
      photos ; l'annonce repasse au contrôle puis revient à vérifier ;
    - ✍️ **Appliquer le texte corrigé** proposé par l'IA, ⚑ **Signaler à Ethan** (S), ⏭ **Passer** (→).
 
-Toi, tu as l'onglet **👥 Équipe** : la même page, plus ce qu'elle a fait aujourd'hui (heure par heure) et ce qu'elle
-t'a signalé. Sur la fiche d'une annonce pas encore vérifiée, un bouton « C'est bon » te permet de la valider toi-même.
+Toi, tu as l'onglet **👥 Équipe** (voir « Ma journée »). Sur la fiche d'une annonce pas encore vérifiée, un bouton « C'est bon » te permet de la valider toi-même.
 
 ## Best-sellers : tes propres ventes
 
@@ -91,7 +96,8 @@ ou avec **🔄 Actualiser**), regroupées par article, sur les 7 ou 30 derniers 
 
 - combien de ventes, le chiffre d'affaires, le prix moyen, les annulations, et la marge quand Vinted Auto connaît le prix Shein ;
 - sur quels comptes l'article s'est vendu, sur lesquels il est en ligne en ce moment ;
-- **Mettre sur ces comptes** : coche les comptes libres, l'article repart dans le circuit normal (texte et photos propres
+- **Chercher des articles du même genre** : ouvre la recherche Shein ou Temu avec les bons mots ;
+- en option repliée, **copier ce même article sur d'autres comptes** : coche les comptes libres, l'article repart dans le circuit normal (texte et photos propres
   à chaque compte). S'il n'est jamais passé par Vinted Auto, la fiche Shein est relue depuis le lien connu de Scalency.
 - un tableau des ventes par compte (clique sur un compte pour ne voir que ses ventes).
 

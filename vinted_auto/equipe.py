@@ -1,17 +1,19 @@
-"""Onglet « Ma journée » : la liste de tâches du jour de l'employée, et ce qu'elle a fait (vu par Ethan).
+"""Onglet « Ma journée » : les objectifs du jour de l'employée, fixés par Ethan dans son onglet « Équipe ».
 
-Ses 3 missions, dans l'ordre :
-  1. Vérifier les annonces dont les photos sont faites : photos Shein et photos créées côte à côte.
+Ses missions, dans l'ordre :
+  1. Trouver de nouveaux articles.
+  2. Trouver des articles du même genre que les best-sellers (pas le même article : Ethan se ferait concurrence).
+  3. Vérifier les annonces dont les photos sont faites : photos Shein et photos créées côte à côte.
      « C'est bon » -> l'annonce peut partir (elle part toute seule si la publication auto est activée) ;
      « Refaire les photos » -> nouvelles photos avec la correction demandée ; « Signaler » -> Ethan regarde.
      Tant que la vérification est active (Réglages), une annonce non vérifiée ne part pas sur Vinted.
-  2. Remettre les best-sellers sur les comptes où ils ne sont pas encore (onglet Best-sellers).
-  3. Sourcing : ajouter des articles, avec un objectif du jour.
+Plus une note et une tâche spéciale, si Ethan en écrit une.
 """
 import json
+import threading
 import time
 
-from . import atelier, chauffage, config, db, ventes
+from . import atelier, chauffage, db, ventes
 
 # Fiche complète d'une annonce, telle que le site l'affiche : donnée par serveur.py au démarrage
 # (serveur.py importe ce module ; l'inverse créerait une boucle d'imports).
@@ -46,6 +48,7 @@ RAISONS_SIGNAL = [
 ]
 
 PRETES = ("prete", "echec")
+_verrou_fin = threading.Lock()
 
 
 def debut_jour() -> float:
@@ -94,37 +97,44 @@ def carte_verif(a: dict) -> dict:
     return r
 
 
-def remises(limite: int = 12) -> dict:
-    """Best-sellers (30 derniers jours) qui ne sont pas encore sur tous les comptes."""
-    if not config.get("SCALENCY_API_KEY"):
-        return {"pret": False, "sans_cle": True, "lignes": []}
-    res = ventes.classement(30)
-    if not res.get("pret") or res.get("age", 0) > ventes.FRAICHEUR:
-        ventes.lancer_rafraichir()
-    if not res.get("pret"):
-        return {"pret": False, "lignes": [], "en_cours": ventes.ETAT["en_cours"], "erreur": ventes.ETAT["erreur"]}
-    lignes = [l for l in res["lignes"] if l["ventes"] >= 1 and l["libres"]]
-    return {"pret": True, "total": len(lignes), "lignes": [
-        {k: l[k] for k in ("cle", "titre", "photo", "ventes", "ca", "prix_moyen", "marge", "vendu_sur", "en_ligne_sur",
-                           "en_cours_sur", "libres", "produit_id")} for l in lignes[:limite]]}
-
-
 def fait_aujourdhui(debut: float, qui=EQUIPE) -> dict:
     """Ce que l'employée (ou toute l'équipe) a fait depuis minuit."""
     marques = ",".join("?" * len(qui))
     par_quoi = {r["quoi"]: r["n"] for r in db.q(
         f"SELECT quoi, COUNT(*) AS n FROM journal WHERE quand >= ? AND qui IN ({marques}) GROUP BY quoi", (debut, *qui))}
-    ajoutes = db.q1(f"SELECT COUNT(*) AS n FROM produits WHERE cree >= ? AND brouillon = 0 AND ajoute_par IN ({marques})",
-                    (debut, *qui))["n"]
+    ajoutes = db.q1("SELECT COUNT(*) AS n, COALESCE(SUM(niche_de != ''), 0) AS niche FROM produits "
+                    f"WHERE cree >= ? AND brouillon = 0 AND ajoute_par IN ({marques})", (debut, *qui))
+    # Un article compte une fois, même s'il a une annonce sur plusieurs comptes ou s'il revient avec de nouvelles photos
+    controles = db.q1("SELECT COUNT(DISTINCT COALESCE(produit_id, -annonce_id)) AS n FROM journal WHERE quand >= ? AND quoi IN "
+                      f"('verif_ok', 'verif_photos', 'verif_signalee', 'verif_main') AND qui IN ({marques})", (debut, *qui))["n"]
     return {
         "verifiees": par_quoi.get("verif_ok", 0),
         "refaites": par_quoi.get("verif_photos", 0),
         "signalees": par_quoi.get("verif_signalee", 0),
-        "remises": par_quoi.get("remise", 0),
         "a_la_main": par_quoi.get("verif_main", 0),
-        "ajoutes": ajoutes,
+        "nouveaux": ajoutes["n"] - ajoutes["niche"],
+        "niche": ajoutes["niche"],
+        "controles": controles,
         "actions": sum(par_quoi.values()),
     }
+
+
+def _nombre(cle: str, defaut: int) -> int:
+    try:
+        return max(0, int(float(db.reglage(cle))))
+    except ValueError:
+        return defaut
+
+
+def objectifs() -> dict:
+    """Ce qu'Ethan a fixé. Une tâche spéciale cochée hier ou avant est terminée : elle n'est plus montrée."""
+    nouveaux, niche = _nombre("objectif_sourcing", 20), _nombre("objectif_niche", 5)
+    tache, faite = db.reglage("tache_speciale"), float(db.reglage("tache_faite_le") or 0)
+    if faite and faite < debut_jour():
+        tache, faite = "", 0
+    return {"nouveaux": nouveaux, "niche": niche, "verif": _nombre("objectif_verif", nouveaux + niche),
+            "verif_auto": not db.reglage("objectif_verif"), "note": db.reglage("note_employee"),
+            "tache": tache, "tache_faite_le": faite}
 
 
 def journal_employee(debut: float, limite: int = 60) -> list:
@@ -136,31 +146,46 @@ def journal_employee(debut: float, limite: int = 60) -> list:
              "produit_id": l["produit_id"], "titre": l["titre"] or "", "compte": l["login"] or ""} for l in lignes]
 
 
+def terminee(obj: dict, fait: dict) -> bool:
+    """La journée est finie quand chaque objectif fixé est rempli (un objectif à 0 ne compte pas)."""
+    a_faire = [(obj["nouveaux"], fait["nouveaux"]), (obj["niche"], fait["niche"])]
+    if atelier.verification_active():
+        a_faire.append((obj["verif"], fait["controles"]))
+    if obj["tache"]:
+        a_faire.append((1, 1 if obj["tache_faite_le"] else 0))
+    a_faire = [(but, n) for but, n in a_faire if but]
+    return bool(a_faire) and all(n >= but for but, n in a_faire)
+
+
+def verifier_fin_de_journee(role: str):
+    """Après chaque action de l'employée : la première fois que tout est rempli, on le note dans le journal."""
+    if not terminee(objectifs(), fait_aujourdhui(debut_jour())):
+        return
+    with _verrou_fin:
+        if not db.q1("SELECT 1 FROM journal WHERE quoi = 'journee_finie' AND quand >= ?", (debut_jour(),)):
+            db.noter("journee_finie", qui=(role, 0))
+
+
+def mots_non_lus() -> list:
+    return db.q("SELECT jour, texte, quand FROM mots WHERE vu = 0 ORDER BY jour DESC")
+
+
 def journee(role: str) -> dict:
     debut = debut_jour()
-    actif = atelier.verification_active()
-    a_verif = db.q("SELECT * " + _sql_a_verifier() + " ORDER BY id LIMIT 8") if actif else []
     signalees = db.q("SELECT * FROM annonces WHERE verif = 'signalee' AND statut IN ('prete', 'echec', 'a_photographier') "
                      "ORDER BY verif_le DESC LIMIT 30")
-    en_cours = db.q1("SELECT COUNT(*) AS n FROM annonces WHERE statut = 'a_photographier'")["n"]
-    try:
-        objectif = max(0, int(float(db.reglage("objectif_sourcing") or 20)))
-    except ValueError:
-        objectif = 20
     r = {
-        "role": role, "verification_active": actif,
-        "a_verifier": [carte_verif(a) for a in a_verif], "nb_a_verifier": nb_a_verifier(),
-        "photos_en_preparation": en_cours,
-        "preparation": atelier.etat_preparation(),
-        "signalees": [carte_verif(a) for a in signalees],
-        "remises": remises(),
-        "objectif_sourcing": objectif,
-        "fait": fait_aujourdhui(debut),
-        "raisons_photos": [x[:3] for x in RAISONS_PHOTOS], "raisons_signal": RAISONS_SIGNAL,
+        "role": role, "verification_active": atelier.verification_active(), "nb_a_verifier": nb_a_verifier(),
+        "photos_en_preparation": db.q1("SELECT COUNT(*) AS n FROM annonces WHERE statut = 'a_photographier'")["n"],
+        "nb_signalees": len(signalees), "objectifs": objectifs(), "fait": fait_aujourdhui(debut),
     }
+    r["terminee"] = terminee(r["objectifs"], r["fait"])
     if role == "admin":
-        r["journal"] = journal_employee(debut)
-        r["fait_tous"] = fait_aujourdhui(debut, ("admin", "equipe", "employee"))
+        r.update(mots=mots_non_lus(), signalees=[carte_verif(a) for a in signalees], journal=journal_employee(debut),
+                 raisons_photos=[x[:3] for x in RAISONS_PHOTOS], raisons_signal=RAISONS_SIGNAL)
+    else:
+        mot = db.q1("SELECT texte FROM mots WHERE jour = ?", (time.strftime("%Y-%m-%d"),))
+        r.update(mot=mot["texte"] if mot else "", preparation=atelier.etat_preparation(), niches=ventes.idees_niche(debut))
     return r
 
 
@@ -286,14 +311,64 @@ def r_decider(h, id_):
     h.json({"ok": True, "message": msg})
 
 
-def r_objectif(h):
+def r_objectifs(h):
+    """Ethan fixe les objectifs, la note et la tâche spéciale (l'employée ne peut que les lire)."""
     d = h.corps_json()
-    try:
-        n = max(0, min(500, int(d.get("objectif"))))
-    except (TypeError, ValueError):
-        raise ValueError("Mets un nombre.")
-    db.set_reglage("objectif_sourcing", str(n))
+    valeurs = {}
+    for cle, champ in (("objectif_sourcing", "nouveaux"), ("objectif_niche", "niche"), ("objectif_verif", "verif")):
+        brut = str(d.get(champ) if d.get(champ) is not None else "").strip()
+        if champ == "verif" and not brut:
+            valeurs[cle] = ""          # vide = la somme des deux autres
+            continue
+        try:
+            valeurs[cle] = str(max(0, min(500, int(brut))))
+        except ValueError:
+            raise ValueError("Mets un nombre d'articles.")
+    valeurs["note_employee"] = str(d.get("note") or "").strip()[:2000]
+    tache = str(d.get("tache") or "").strip()[:500]
+    if tache != objectifs()["tache"]:
+        valeurs.update(tache_speciale=tache, tache_faite_le="0")     # nouvelle tâche : à refaire
+    for cle, v in valeurs.items():
+        db.set_reglage(cle, v)
+    h.json({"ok": True, "objectifs": objectifs()})
+
+
+def r_tache(h):
+    """L'employée coche (ou décoche) la tâche spéciale. texte = celle qu'elle a sous les yeux."""
+    d, tache = h.corps_json(), objectifs()["tache"]
+    if not tache or str(d.get("texte") or "") != tache:
+        raise ValueError("Ethan vient de changer cette tâche : relis-la.")
+    faite = bool(d.get("faite"))
+    db.set_reglage("tache_faite_le", str(time.time()) if faite else "0")
+    if faite:
+        db.noter("tache_faite", tache)
     h.json({"ok": True})
+
+
+def r_mot(h):
+    """Le mot de l'employée pour Ethan. Un par jour : elle peut le corriger, il redevient alors « non lu »."""
+    texte, jour = str(h.corps_json().get("texte") or "").strip()[:2000], time.strftime("%Y-%m-%d")
+    if texte:
+        db.ex("INSERT INTO mots(jour, texte, quand) VALUES (?, ?, ?) ON CONFLICT(jour) DO UPDATE SET texte = excluded.texte, "
+              "quand = excluded.quand, vu = 0", (jour, texte, time.time()))
+    else:
+        db.ex("DELETE FROM mots WHERE jour = ?", (jour,))
+    h.json({"ok": True})
+
+
+def r_mots(h):
+    h.json({"mots": mots_non_lus()})
+
+
+def r_mot_vu(h):
+    """quand = la version qu'Ethan a lue : si elle l'a corrigée entre-temps, le mot reste affiché."""
+    d = h.corps_json()
+    db.ex("UPDATE mots SET vu = 1 WHERE jour = ? AND quand = ?", (str(d.get("jour") or ""), float(d.get("quand") or 0)))
+    h.json({"ok": True})
+
+
+def r_niches(h):
+    h.json(ventes.idees_niche(debut_jour(), 50))
 
 
 ROUTES = [
@@ -301,5 +376,10 @@ ROUTES = [
     ("GET", r"/api/verification", r_verification, ("admin", "equipe")),
     ("GET", r"/api/verification/(\d+)", r_verification_carte, ("admin", "equipe")),
     ("POST", r"/api/verif/(\d+)", r_decider, ("admin", "equipe")),
-    ("POST", r"/api/journee/objectif", r_objectif, ("admin",)),
+    ("POST", r"/api/journee/objectifs", r_objectifs, ("admin",)),
+    ("POST", r"/api/journee/tache", r_tache, ("admin", "equipe")),
+    ("POST", r"/api/journee/mot", r_mot, ("equipe",)),
+    ("GET", r"/api/journee/mots", r_mots, ("admin",)),
+    ("POST", r"/api/journee/mot-vu", r_mot_vu, ("admin",)),
+    ("GET", r"/api/niches", r_niches, ("admin", "equipe")),
 ]

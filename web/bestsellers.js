@@ -21,7 +21,7 @@ function pastillesComptes(liste, coul) {
 function pageBestsellers() {
   var minuteur = null;
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Best-sellers", "Best-sellers") + '</h1><p class="sous-titre" id="bsSous">' +
-    L("Ce qui se vend, sur quel compte, et où le remettre.", "What sells, on which account, and where to post it next.") + '</p></div>' +
+    L("Ce qui se vend, et sur quel compte.", "What sells, and on which account.") + '</p></div>' +
     '<button id="bsMaj">' + L("Actualiser", "Refresh") + "</button></div>" +
     '<div class="filtres"><div class="segment">' + [[7, L("7 derniers jours", "Last 7 days")], [30, L("30 derniers jours", "Last 30 days")]].map(function (x) {
       return '<button data-j="' + x[0] + '" class="' + (x[0] === BEST.jours ? "actif" : "") + '">' + x[1] + "</button>";
@@ -89,11 +89,12 @@ function pageBestsellers() {
     }
 
     h += '<div class="carte"><h2>' + L("Articles les plus vendus", "Best-selling items") + '</h2><p class="aide">' +
-      L("Clique sur un article pour voir ses comptes et le mettre sur d'autres comptes. La marge = prix moyen moins le prix Shein connu par Vinted Auto (vide si l'article n'est pas passé par Vinted Auto).", "Click an item to see its accounts and post it on other accounts. Margin = average price minus the Shein price Vinted Auto knows (empty if the item didn't go through Vinted Auto).") + "</p>" +
+      L("Clique sur un article pour voir ses comptes et chercher des articles du même genre. La marge = prix moyen moins le prix Shein connu par Vinted Auto (vide si l'article n'est pas passé par Vinted Auto).", "Click an item to see its accounts and look for similar items. Margin = average price minus the Shein price Vinted Auto knows (empty if the item didn't go through Vinted Auto).") + "</p>" +
       (r.lignes.length ? '<div class="liste">' + r.lignes.map(ligne).join("") + "</div>" : '<p class="vide">' + L("Aucune vente sur cette période.", "No sales in this period.") + "</p>") + "</div>";
     $("#bs").innerHTML = h;
     $$("[data-compte]").forEach(function (a) { a.onclick = function (e) { e.preventDefault(); BEST.compte = a.dataset.compte; $("#bsCompte").value = BEST.compte; charger(); }; });
     $$("[data-ouvrir]").forEach(function (el) { el.onclick = function (e) { if (e.target.closest(".bs-detail")) return; BEST.ouvert = BEST.ouvert === el.dataset.ouvrir ? "" : el.dataset.ouvrir; rendre(r); }; });
+    $$("[data-niche]").forEach(function (a) { a.addEventListener("click", function () { retenirNiche(a.dataset.niche); }); });
     $$(".bs-cc").forEach(function (c) { c.onchange = function () { c.closest(".compte-case").classList.toggle("coche", c.checked); }; });
     $$("[data-remettre]").forEach(function (b) {
       b.onclick = function (e) {
@@ -129,10 +130,13 @@ function pageBestsellers() {
         (l.prix_achat ? '<p class="aide">' + L("Prix d'achat : ", "Purchase price: ") + euros(l.prix_achat) + "</p>" : "") +
         '<p class="aide">' + (l.lien ? '<a href="' + esc(l.lien) + '" target="_blank" rel="noopener noreferrer">' + L("Fiche Shein / Temu", "Shein / Temu page") + "</a>" : L("Lien Shein inconnu", "Shein link unknown")) +
         (l.produit_id ? ' · <a href="#articles?produit=' + l.produit_id + '">' + L("Voir dans Articles", "See in Items") + "</a>" : "") + "</p>" +
-        (l.libres.length ? "<h3>" + L("Le mettre aussi sur :", "Also post it on:") + '</h3><div class="comptes-choix">' + l.libres.map(function (c) {
+        '<div class="ligne" style="margin:10px 0"><a class="bouton principal" target="_blank" rel="noopener noreferrer" href="' + esc(l.recherche) + '" data-niche="' + esc(l.cle) + '">' + L("Chercher des articles du même genre", "Look for similar items") + " ↗</a>" +
+        '<a class="bouton" href="#ajouter" data-niche="' + esc(l.cle) + '">' + L("Ajouter celui que j'ai trouvé", "Add the one I found") + "</a></div>" +
+        // En option seulement : le même article sur plusieurs comptes se fait concurrence à lui-même
+        (l.libres.length ? '<details><summary class="aide">' + L("Option : copier ce même article sur d'autres comptes", "Option: copy this same item to other accounts") + '</summary><div class="comptes-choix" style="margin-top:10px">' + l.libres.map(function (c) {
           return '<label class="compte-case"><input type="checkbox" class="bs-cc" value="' + esc(c.id) + '"><span>' + esc(c.login) + "</span></label>";
         }).join("") + '</div><div class="ligne" style="margin-top:10px"><button class="principal" data-remettre="' + esc(l.cle) + '">' + L("Mettre sur ces comptes", "Post on these accounts") + '</button><span class="aide">' +
-          L("Une nouvelle annonce par compte (texte et photos propres au compte), comme une nouvelle annonce normale.", "One new listing per account (its own text and photos), like a normal new listing.") + "</span></div>" :
+          L("Une nouvelle annonce par compte (texte et photos propres au compte), comme une nouvelle annonce normale.", "One new listing per account (its own text and photos), like a normal new listing.") + "</span></div></details>" :
           '<p class="aide">' + L("Il est déjà sur tous tes comptes actifs.", "It's already on all your active accounts.") + "</p>") +
         "</div>";
     }

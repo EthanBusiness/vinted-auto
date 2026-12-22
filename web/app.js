@@ -274,6 +274,23 @@ function casesComptes(comptes, type) {
 function brancherCases(rappel) {
   $$(".cc").forEach(function (c) { c.onchange = function () { c.closest(".compte-case").classList.toggle("coche", c.checked); if (rappel) rappel(); }; });
 }
+// Un article part sur UN compte, choisi par le logiciel. Plusieurs comptes = option repliée (décision d'Ethan : le même
+// article sur plusieurs comptes se fait concurrence). coches : comptes à garder cochés quand on redessine.
+function dessinerComptes(el, comptes, type, coches) {
+  coches = coches || comptesCoches();
+  var ouvert = coches.length || !!$("details[open]", el);
+  var dispo = comptes.some(function (c) { return c.publiable; });
+  el.innerHTML = (dispo ? '<p id="compteAuto" style="margin:0 0 10px"></p><details' + (ouvert ? " open" : "") + '><summary class="aide">' + L("Option : choisir moi-même un ou plusieurs comptes", "Option: choose one or more accounts myself") + "</summary>" : "") +
+    casesComptes(comptes, type) + (dispo ? "</details>" : "");
+  $$(".cc", el).forEach(function (c) { if (coches.indexOf(c.value) >= 0 && !c.disabled) { c.checked = true; c.closest(".compte-case").classList.add("coche"); } });
+  function maj() {
+    var n = comptesCoches().length;
+    if ($("#compteAuto")) $("#compteAuto").innerHTML = !n ? L("Chaque article part sur <b>un seul compte</b>, le moins chargé.", "Each item goes on <b>one account</b>, the least busy one.")
+      : n === 1 ? L("Chaque article part sur le compte coché.", "Each item goes on the ticked account.")
+      : L("Chaque article part sur les <b>" + n + " comptes</b> cochés, avec une annonce différente sur chacun.", "Each item goes on the <b>" + n + " ticked accounts</b>, with a different listing on each.");
+  }
+  brancherCases(maj); maj();
+}
 function comptesCoches() { return $$(".cc").filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); }
 
 // ------------------------------------------------------------ page : tableau de bord
@@ -316,6 +333,8 @@ var EVENEMENTS = {
   controle_alerte: ["🤖", "Contrôle IA : défaut signalé", "AI review: defect flagged", "var(--orange)"],
   verif_photos: ["🔁", "Photos à refaire (vérification)", "Photos to redo (check)", "var(--orange)"],
   verif_signalee: ["⚑", "Signalée à Ethan", "Flagged to Ethan", "var(--rouge)"],
+  tache_faite: ["☑️", "Tâche spéciale faite", "Special task done", "var(--vert)"],
+  journee_finie: ["🏁", "Journée terminée", "Day done", "var(--vert)"],
   remise: ["🏆", "Best-seller remis", "Best-seller re-posted", "var(--violet)"]
 };
 function quiLibelle(qui, distance) {
@@ -361,7 +380,8 @@ function pageAccueil(h) {
     '<input type="date" id="jChoix" value="' + jour + '" max="' + dateIso(new Date()) + '">' +
     '<button class="fantome" id="jSuiv" title="' + esc(L("Jour d'après", "Next day")) + '">▶</button>' +
     '<button id="jAuj">' + L("Aujourd'hui", "Today") + "</button></div>" +
-    '</div><div id="tb"><p class="vide">…</p></div>';
+    '</div><div id="tbMots"></div><div id="tb"><p class="vide">…</p></div>';
+  if (ETAT.role === "admin") api("GET", "/api/journee/mots").then(function (r) { if ($("#tbMots")) afficherMots($("#tbMots"), r.mots); }).catch(function () { /* rien */ });
   function aller(j) { if (j > dateIso(new Date())) return; location.hash = "#accueil?jour=" + j; }
   $("#jChoix").onchange = function () { if (this.value) aller(this.value); };
   $("#jPrec").onclick = function () { var d = dateDe(jour); d.setDate(d.getDate() - 1); aller(dateIso(d)); };
@@ -499,13 +519,36 @@ function lireLiens(texte) {
   return String(texte || "").split(/[\s,;]+/).map(function (x) { return x.trim(); }).filter(function (x) { return /^https?:\/\//i.test(x); });
 }
 
+// « Nouvel article » ou « proche d'un best-seller » : compté dans le bon objectif de « Ma journée ».
+// Le dernier choix est gardé 3 h dans ce navigateur : on part chercher en boutique et on revient (même par l'extension).
+function retenirNiche(cle) { try { localStorage.setItem("va_niche", JSON.stringify({ cle: cle || "", quand: Date.now() })); } catch (e) { /* rien */ } }
+function nicheRetenue() {
+  try { var n = JSON.parse(localStorage.getItem("va_niche") || "{}"); return n.quand > Date.now() - 3 * 3600000 ? n.cle || "" : ""; } catch (e) { return ""; }
+}
+function choixNiche(el, rappel) {
+  api("GET", "/api/niches").then(function (r) {
+    if (!document.body.contains(el) || !r.lignes.length) return;
+    var voulue = nicheRetenue();
+    el.innerHTML = '<label for="niche">' + L("C'est un article…", "This item is…") + '</label><select id="niche"><option value="">' + L("nouveau", "new") + "</option>" + r.lignes.map(function (l) {
+      return '<option value="' + esc(l.cle) + '">' + esc(L("proche du best-seller : ", "similar to the best-seller: ") + l.titre) + "</option>";
+    }).join("") + '</select><p class="aide" id="nicheAide"></p>';
+    var sel = $("#niche", el);
+    if (r.lignes.some(function (l) { return l.cle === voulue; })) sel.value = voulue;
+    function maj() {
+      var l = r.lignes.filter(function (x) { return x.cle === sel.value; })[0];
+      $("#nicheAide", el).textContent = l && l.comptes.length ? L("Comptes conseillés, qui ne vendent pas ce best-seller : ", "Suggested accounts, which don't sell this best-seller: ") + l.comptes.map(function (c) { return c.login; }).join(", ") : "";
+      rappel(sel.value);
+    }
+    sel.onchange = function () { retenirNiche(sel.value); maj(); };
+    maj();
+  }).catch(function () { /* pas de ventes lues : l'article compte comme nouveau */ });
+}
+
 function pageAjouter(h) {
   if (h.q.brouillon) return pageBrouillon(h.q.brouillon);
   var ext = extensionPresente();
   var type = "";
   var liens = [];
-  var mode = localStorage.getItem("ajout_mode") || "nombre";
-  var nb = parseInt(localStorage.getItem("ajout_nb") || "3", 10) || 3;
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Nouvelles annonces", "New listings") + '</h1><p class="sous-titre">' +
     L("Colle tes liens, choisis la variante de chacun, puis les comptes, et clique sur Lancer : tu peux ensuite fermer le site, tout continue sur le serveur.", "Paste your links, pick each one's variant, then the accounts, and click Start: you can then close the site, everything carries on on the server.") + "</p></div></div>" +
     (h.q.erreur ? '<div class="alerte rouge">' + esc(h.q.erreur) + "</div>" : "") +
@@ -515,13 +558,8 @@ function pageAjouter(h) {
     '<p class="aide">' + L("Colle un lien et appuie sur Entrée : la fiche est lue, puis tu cliques sur la variante que tu veux vendre (taille, modèle, couleur). Pendant la lecture, tu peux déjà coller le lien suivant.", "Paste a link and press Enter: the page is read, then you click the variant you want to sell (size, model, colour). While it reads, you can already paste the next link.") + "</p>" +
     '<div id="listeLiens" class="liste-liens"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">2</span>' + L("Type d'annonce", "Listing type") + "</h2>" + choixTypes("", true) +
-    '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p></div>" +
-    '<div class="carte"><h2><span class="etape-num">3</span>' + L("Sur combien de comptes ?", "On how many accounts?") + "</h2>" +
-    '<div class="ligne"><label><input type="radio" name="mode" value="nombre" style="width:auto"' + (mode === "nombre" ? " checked" : "") + "> " + L("Le logiciel choisit", "The software chooses") + '</label><label><input type="radio" name="mode" value="cocher" style="width:auto"' + (mode === "cocher" ? " checked" : "") + "> " + L("Je coche les comptes", "I tick the accounts") + "</label></div>" +
-    '<div id="modeNombre"><div class="ligne"><input type="number" id="nbComptes" min="1" max="50" value="' + nb + '" style="width:90px"><span id="nbDispo" class="aide"></span></div>' +
-    '<p class="aide">' + L("Chaque produit part sur ce nombre de comptes, en priorité ceux qui ont le moins d'annonces en ce moment, et jamais sur un compte qui a déjà ce produit. Les comptes bloqués, en pause ou éteints sont laissés de côté.", "Each product goes on this many accounts, starting with those with the fewest listings right now, and never on an account that already has it. Banned, paused or switched-off accounts are skipped.") + "</p></div>" +
-    '<div id="modeCocher"><div id="comptes">…</div><p class="aide">' + L("Plusieurs comptes = le même produit, mais une annonce différente sur chacun (photos, titre et description).", "Several accounts = the same product, but a different listing on each one (photos, title and description).") + "</p></div>" +
-    "</div>" +
+    '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p>" + '<div id="choixNiche"></div></div>' +
+    '<div class="carte"><h2><span class="etape-num">3</span>' + L("Compte", "Account") + '</h2><div id="comptes">…</div></div>' +
     '<div class="ligne"><button class="principal gros" id="go">' + L("Lancer", "Start") + ' <span id="goNb"></span></button>' +
     (ext && extensionAncienne() ? '<span class="erreur">' + L("Extension à mettre à jour : chrome://extensions › ↻ sur « Vinted Auto ».", "Extension needs updating: chrome://extensions › ↻ on “Vinted Auto”.") + "</span>" :
       ext ? '<span class="aide ok">✔ ' + L("Extension Shein / Temu prête dans ce Chrome", "Shein / Temu extension ready in this Chrome") + "</span>" : '<span class="aide">' + L("Pas d'extension dans ce navigateur : la lecture se fera sur un autre PC qui l'a (MONEYMAKER). ", "No extension in this browser: reading will happen on another PC that has it (MONEYMAKER). ") + '<a href="#extension">' + L("L'installer ici", "Install it here") + "</a></span>") +
@@ -629,26 +667,16 @@ function pageAjouter(h) {
   };
   $("#ajLien").onclick = function () { ajouterTexte($("#lien").value); $("#lien").value = ""; $("#lien").focus(); };
   $("#lien").focus();
+  var niche = "";
+  choixNiche($("#choixNiche"), function (cle) { niche = cle; });
   rendreListe();
   actualiser();
 
-  function majMode() {
-    mode = ($$("[name=mode]").filter(function (r) { return r.checked; })[0] || {}).value || "nombre";
-    localStorage.setItem("ajout_mode", mode);
-    $("#modeNombre").style.display = mode === "nombre" ? "" : "none";
-    $("#modeCocher").style.display = mode === "cocher" ? "" : "none";
-  }
-  $$("[name=mode]").forEach(function (r) { r.onchange = majMode; });
-  majMode();
   function majComptes() {
-    $("#comptes").innerHTML = casesComptes(ETAT.comptes, type); brancherCases();
-    var dispo = (ETAT.comptes || []).filter(function (c) { return c.publiable; }).length;
-    $("#nbComptes").max = Math.max(1, dispo);
-    if (dispo && +$("#nbComptes").value > dispo) $("#nbComptes").value = dispo;
-    $("#nbDispo").textContent = L("compte(s) par produit, sur ", "account(s) per product, out of ") + dispo + L(" qui peuvent publier", " that can publish");
+    dessinerComptes($("#comptes"), ETAT.comptes, type);
   }
   chargerComptes().then(majComptes);
-  $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; $$("[data-type]").forEach(function (x) { x.classList.toggle("actif", x === b); }); var coches = comptesCoches(); majComptes(); $$(".cc").forEach(function (c) { if (coches.indexOf(c.value) >= 0 && !c.disabled) { c.checked = true; c.closest(".compte-case").classList.add("coche"); } }); }; });
+  $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; $$("[data-type]").forEach(function (x) { x.classList.toggle("actif", x === b); }); majComptes(); }; });
 
   function voyant() {
     if (!$("#voyant")) return;
@@ -666,13 +694,8 @@ function pageAjouter(h) {
       var el = $("#lp" + manque[0].id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "" }; }), type: type };
-    if (mode === "nombre") {
-      var n = parseInt($("#nbComptes").value, 10);
-      if (!(n >= 1)) { $("#res").innerHTML = '<span class="erreur">' + L("Mets un nombre de comptes.", "Enter a number of accounts.") + "</span>"; return; }
-      localStorage.setItem("ajout_nb", String(n));
-      corps.nb_comptes = n;
-    } else corps.comptes = comptesCoches();
+    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "" }; }), type: type, niche: niche, comptes: comptesCoches() };
+    if (!corps.comptes.length) corps.nb_comptes = 1;
     var b = this; b.disabled = true;
     api("POST", "/api/lancer", corps).then(function (r) {
       liens = []; garder();
@@ -688,20 +711,23 @@ function pageAjouter(h) {
 function pageBrouillon(id) {
   $("#page").innerHTML = '<div class="entete"><h1 class="etire">' + L("Nouvel article", "New item") + '</h1></div><div id="b" class="carte">…</div>';
   Promise.all([api("GET", "/api/brouillons/" + id), chargerComptes()]).then(function (res) {
-    var d = res[0], f = d.fiche, type = "", variante = f.variante_choisie || "";
+    var d = res[0], f = d.fiche, type = "", variante = f.variante_choisie || "", niche = "";
+    $("#b").insertAdjacentHTML("beforebegin", '<div class="carte" id="choixNiche" style="padding-top:8px"></div>');
+    choixNiche($("#choixNiche"), function (cle) { niche = cle; });
     function rendre() {
+      var coches = comptesCoches();
       $("#b").innerHTML = '<div class="ligne" style="align-items:flex-start;gap:16px">' + (f.images[0] ? '<img class="vignette" style="width:110px;height:146px" src="' + esc(f.images[0]) + '" referrerpolicy="no-referrer">' : "") +
         '<div class="etire"><h2>' + esc(f.titre) + '</h2><p class="aide">' + esc(f.couleur) + " · " + esc(f.prix_texte || euros(f.prix)) + "</p></div></div>" +
         ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") +
         "<h3>" + L("Type d'annonce", "Listing type") + "</h3>" + choixTypes(type, true) +
-        "<h3>" + L("Comptes", "Accounts") + "</h3>" + casesComptes(res[1], type) +
+        "<h3>" + L("Compte", "Account") + '</h3><div id="comptes"></div>' +
         '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">' + L("Créer les annonces", "Create the listings") + '</button></div><p id="res"></p>';
-      brancherCases();
+      dessinerComptes($("#comptes"), res[1], type, coches);
       $$("[data-variante]").forEach(function (b) { b.onclick = function () { variante = b.dataset.variante; rendre(); }; });
       $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; rendre(); }; });
       $("#go").onclick = function () {
         if ((f.variantes || []).length > 1 && !variante) return toast(L("Choisis d'abord la variante achetée.", "First choose the variant you bought."));
-        api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type }).then(function () {
+        api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type, niche: niche }).then(function () {
           toast(L("C'est parti : les annonces sont en cours de rédaction.", "Off we go: the listings are being written.")); location.hash = "#articles";
         }).catch(function (e) { $("#res").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; });
       };

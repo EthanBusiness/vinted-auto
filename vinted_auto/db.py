@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS journal (
     quand REAL, qui TEXT DEFAULT 'auto', distance INTEGER DEFAULT 0,
     quoi TEXT, detail TEXT DEFAULT '', annonce_id INTEGER, produit_id INTEGER
 );
+-- Mot de fin de journée écrit par l'employée (un par jour), montré à Ethan jusqu'à ce qu'il clique « Vu »
+CREATE TABLE IF NOT EXISTS mots (jour TEXT PRIMARY KEY, texte TEXT, quand REAL, vu INTEGER DEFAULT 0);
 -- Une ligne par annonce envoyée à Scalency : sert à compter les annonces du jour d'un compte (mode chauffage)
 CREATE TABLE IF NOT EXISTS envois (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -101,7 +103,13 @@ REGLAGES_DEFAUT = {
     "employe_acces": "tout",     # « tout » : l'employée a tout le site sauf Réglages ; « photos » : page Photos seulement
     "zoom_photo": "2",           # photo 2 = zoom du centre de la photo 1 (2 = ¼ de la photo ; 1 = pas de zoom)
     "verification": "1",         # 1 = une annonce ne part sur Vinted qu'après vérification (onglet « Ma journée »)
-    "objectif_sourcing": "20",   # articles à ajouter par jour (objectif affiché à l'employée)
+    # Objectifs du jour de l'employée, fixés par Ethan (onglet « Équipe »)
+    "objectif_sourcing": "20",   # nouveaux articles à trouver par jour
+    "objectif_niche": "5",       # articles du même genre qu'un best-seller à trouver par jour
+    "objectif_verif": "",        # articles à vérifier par jour (vide = la somme des deux autres)
+    "note_employee": "",         # note affichée en haut de « Ma journée » jusqu'à ce qu'Ethan l'efface
+    "tache_speciale": "",        # tâche en plus, que l'employée coche quand c'est fait
+    "tache_faite_le": "0",       # quand elle l'a cochée (0 = pas encore)
 }
 
 
@@ -138,6 +146,7 @@ COLONNES_AJOUTEES = {
                  "programmee_le": "REAL DEFAULT 0", "forcer": "INTEGER DEFAULT 0", "envoi_incertain": "INTEGER DEFAULT 0",
                  "photos_main": "INTEGER DEFAULT 0"},     # 1 = photos refaites à la main par l'employée (« Refaire moi-même »)
     "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise
+                 "niche_de": "TEXT DEFAULT ''",          # clé du best-seller dont cet article est proche ('' = article nouveau)
                  "type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
                  "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)
                  "prix_achat_manuel": "REAL DEFAULT 0",   # prix d'achat corrigé à la main (0 = celui de la variante)

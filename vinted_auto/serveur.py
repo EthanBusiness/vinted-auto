@@ -343,6 +343,8 @@ class Handler(BaseHTTPRequestHandler):
                         db._local.qui = None
                     if methode == "POST" and fonction.__name__ in ACTIONS_NOTEES:
                         self.noter_action(fonction.__name__, chemin, role)
+                    if methode == "POST" and role in equipe.EQUIPE:
+                        atelier.lancer(equipe.verifier_fin_de_journee, role)
                     return retour
             raise Refus("Adresse inconnue.", 404)
         except Refus as e:
@@ -841,8 +843,9 @@ def r_preparer_supprimer(h, pid):
 def r_lancer(h):
     d = h.corps_json()
     try:
+        niche = str(d.get("niche") or "")
         r = atelier.lancer_liens(d.get("liens") or [], d.get("comptes") or [], int(d.get("nb_comptes") or 0),
-                                 str(d.get("type") or ""))
+                                 str(d.get("type") or ""), niche=niche, conseilles=ventes.comptes_conseilles(niche))
     except (TypeError, ValueError) as e:
         raise Refus(str(e))
     h.json(r)
@@ -889,7 +892,8 @@ def r_brouillon_valider(h, pid):
     d = h.corps_json()
     try:
         atelier.valider_brouillon(int(pid), d.get("comptes") or [], d.get("taille") or "", str(d.get("variante") or ""),
-                                  str(d.get("type") or ""))
+                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""),
+                                  conseilles=ventes.comptes_conseilles(str(d.get("niche") or "")))
     except ValueError as e:
         raise Refus(str(e))
     h.json({"ok": True})

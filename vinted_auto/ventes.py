@@ -12,6 +12,7 @@ import re
 import threading
 import time
 from collections import Counter, defaultdict
+from urllib.parse import quote
 
 from . import atelier, config, db, scalency
 
@@ -258,6 +259,7 @@ def classement(jours: int = 30, compte: str = "") -> dict:
         lignes.append({
             "cle": g["cle"], "titre": g["titre"], "photo": g["photo"], "lien": g["lien"],
             "ventes": g["ventes"], "annulees": g["annulees"], "ca": round(g["ca"], 2), "prix_moyen": round(prix_moyen, 2),
+            "recherche": lien_recherche(g["titre"], g["lien"]),
             "derniere": g["derniere"], "produit_id": p["id"] if p else None,
             "prix_achat": round(achat, 2) if achat else None,
             "marge": round(prix_moyen - achat, 2) if achat and g["ventes"] else None,
@@ -287,7 +289,70 @@ def classement(jours: int = 30, compte: str = "") -> dict:
     }
 
 
-# ---------------------------------------------------------------- remettre sur d'autres comptes
+# ---------------------------------------------------------------- articles du même genre qu'un best-seller
+# Décision d'Ethan (2026-12-22) : copier un best-seller sur ses autres comptes, c'est se faire concurrence à soi-même.
+# On cherche plutôt un AUTRE article du même genre, pour un compte qui ne vend pas ce best-seller.
+
+MOTS_VIDES = set("""a à au aux avec avez d de des dans du en et état etat l la le les neuf ou par pour s sans sur taille tailles très tres
+un une bon shein temu femme homme fille idéal idéale parfait parfaite style tendance xs m xl xxl xxxl unique cm mm pcs pièce pièces lot""".split())
+COULEURS_TITRE = re.compile(
+    r"^(noir|blanc|blanche|gris|beige|rose|violet|violette|rouge|jaune|bleu|vert|orange|marron|bordeaux|kaki|marine|crème|creme|"
+    r"argent|argenté|argentée|doré|dorée|écru|ecru|multicolore|camel|turquoise|lilas|corail|menthe|moutarde|clair|claire|foncé|foncée)e?s?$")
+
+
+def mots_recherche(titre: str) -> str:
+    """Mots à chercher en boutique pour trouver des articles du même genre : le titre sans la taille ni la couleur."""
+    mots = []
+    for m in re.split(r"[^a-zàâäçéèêëîïôöùûüÿœ]+", re.sub(r"#\S+", " ", (titre or "").lower())):
+        if len(m) > 1 and m not in MOTS_VIDES and not COULEURS_TITRE.match(m) and m not in mots:
+            mots.append(m)
+    return " ".join(mots[:4])
+
+
+def lien_recherche(titre: str, lien: str = "") -> str:
+    """Page de recherche de la boutique d'où vient le best-seller (Shein par défaut)."""
+    mots = quote(mots_recherche(titre) or _titre_norm(titre))
+    if atelier.boutique(lien or "") == "temu":
+        return "https://www.temu.com/search_result.html?search_key=" + mots
+    return f"https://fr.shein.com/pdsearch/{mots}/"
+
+
+def _sans_ce_best_seller(ligne: dict) -> list:
+    """Comptes où l'article n'est ni en ligne, ni en préparation, ni vendu ces 30 derniers jours."""
+    vendeurs = {v["id"] for v in ligne["vendu_sur"]}
+    return [c for c in ligne["libres"] if c["id"] not in vendeurs]
+
+
+def idees_niche(debut_jour: float, limite: int = 6) -> dict:
+    """Best-sellers des 30 derniers jours dont il faut trouver des articles proches, avec les comptes à servir en premier.
+    Ceux pour lesquels rien n'a encore été trouvé aujourd'hui passent devant."""
+    if not config.get("SCALENCY_API_KEY"):
+        return {"pret": False, "sans_cle": True, "lignes": []}
+    res = classement(JOURS_LUS)
+    if not res.get("pret") or res["age"] > FRAICHEUR:
+        lancer_rafraichir()
+    if not res.get("pret"):
+        return {"pret": False, "lignes": [], "en_cours": ETAT["en_cours"], "erreur": ETAT["erreur"]}
+    trouves = {r["niche_de"]: r["n"] for r in db.q(
+        "SELECT niche_de, COUNT(*) AS n FROM produits WHERE niche_de != '' AND brouillon = 0 AND cree >= ? GROUP BY niche_de",
+        (debut_jour,))}
+    charge = atelier.charge_comptes()
+    vendus = sorted((l for l in res["lignes"] if l["ventes"]), key=lambda l: trouves.get(l["cle"], 0) > 0)   # tri stable
+    return {"pret": True, "total": len(vendus), "lignes": [
+        {"cle": l["cle"], "titre": l["titre"], "photo": l["photo"], "ventes": l["ventes"],
+         "trouves": trouves.get(l["cle"], 0), "recherche": lien_recherche(l["titre"], l["lien"]),
+         "comptes": sorted(_sans_ce_best_seller(l), key=lambda c: charge.get(c["id"], 0))[:3]} for l in vendus[:limite]]}
+
+
+def comptes_conseilles(cle: str) -> set:
+    """Comptes qui ne vendent pas ce best-seller : un article proche y va en priorité."""
+    if not cle:
+        return set()
+    ligne = next((l for l in classement(JOURS_LUS).get("lignes") or [] if l["cle"] == cle), None)
+    return {c["id"] for c in _sans_ce_best_seller(ligne)} if ligne else set()
+
+
+# ---------------------------------------------------------------- option : remettre le même article sur d'autres comptes
 
 def remettre(cle: str, comptes: list) -> dict:
     """Met l'article sur d'autres comptes : nouvelles annonces du même produit (texte et photos propres à chaque compte)."""

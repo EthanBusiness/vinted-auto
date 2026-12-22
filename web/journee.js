@@ -1,112 +1,148 @@
-/* Vinted Auto : onglet « Ma journée » (liste de tâches de l'employée) et « Équipe » (ce qu'elle a fait, vu par Ethan).
-   Ses 3 missions, dans l'ordre : ① vérifier les annonces, ② remettre les best-sellers sur d'autres comptes, ③ sourcing. */
+/* Vinted Auto : onglet « Ma journée » (objectifs du jour de l'employée) et « Équipe » (Ethan fixe les objectifs et suit).
+   Ses missions, dans l'ordre : trouver de nouveaux articles, trouver des articles du même genre que les best-sellers,
+   vérifier les annonces. Copier le même best-seller sur un autre compte reste possible, en option, dans Best-sellers. */
 "use strict";
+
+// Mots de fin de journée de l'employée, montrés à Ethan (tableau de bord et Équipe) jusqu'à ce qu'il clique « Vu »
+function afficherMots(el, mots) {
+  el.innerHTML = mots.map(function (m, i) {
+    return '<div class="carte jr-mot"><div class="etire"><h2>' + L("Mot de ton employée", "Note from your employee") + ' <span class="aide">· ' +
+      new Date(m.quand * 1000).toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long" }) + ", " + heure(m.quand) + '</span></h2><p class="jr-note">' + esc(m.texte) + '</p></div><button class="petit" data-vu="' + i + '">' + L("Vu", "Seen") + "</button></div>";
+  }).join("");
+  $$("[data-vu]", el).forEach(function (b) {
+    b.onclick = function () {
+      var m = mots[+b.dataset.vu];
+      api("POST", "/api/journee/mot-vu", { jour: m.jour, quand: m.quand }).then(function () { return api("GET", "/api/journee/mots"); })
+        .then(function (r) { afficherMots(el, r.mots); }).catch(function (e) { toast(e.message, 6000); });
+    };
+  });
+}
 
 function pageJournee() {
   var admin = ETAT.role === "admin";
-  var ouvert = {};      // formulaire ouvert par annonce : "photos" ou "signaler"
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + (admin ? "" + L("Équipe", "Team") : "" + L("Ma journée", "My day")) +
-    '</h1><p class="sous-titre">' + (admin
-      ? L("La liste de tâches de ton employée, et ce qu'elle a fait aujourd'hui.", "Your employee's task list, and what she did today.")
-      : L("Tes 3 missions du jour, dans l'ordre. Commence par la 1re, puis passe à la suivante.", "Your 3 missions for today, in order. Start with the 1st, then move on.")) +
-    '</p></div><button id="jrMaj">' + L("Actualiser", "Refresh") + '</button></div><div id="jr"><p class="vide">…</p></div>';
-  $("#jrMaj").onclick = charger;
+  var ouvert = {};      // formulaire ouvert par annonce signalée : "photos" ou "signaler"
   var minuteur = null;
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + (admin ? L("Équipe", "Team") : L("Ma journée", "My day")) +
+    '</h1><p class="sous-titre">' + (admin
+      ? L("Fixe les objectifs de ton employée et suis sa journée.", "Set your employee's goals and follow her day.")
+      : L("Remplis tes objectifs : quand tout est vert, ta journée est terminée.", "Fill in your goals: when everything is green, your day is done.")) +
+    '</p></div><button id="jrMaj">' + L("Actualiser", "Refresh") + '</button></div>' +
+    // Les formulaires sont à part : ils ne sont pas redessinés (donc pas effacés) quand la suite de la page se met à jour
+    (admin ? '<div id="jrMots"></div><div id="jrObjectifs"></div>' : "") + '<div id="jr"><p class="vide">…</p></div>' + (admin ? "" : '<div id="jrMot"></div>');
+  $("#jrMaj").onclick = charger;
 
   function charger() {
     clearTimeout(minuteur);
-    api("GET", "/api/journee").then(function (r) { if ($("#jr")) rendre(r); })
-      .catch(function (e) { if ($("#jr")) $("#jr").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
+    api("GET", "/api/journee").then(function (r) {
+      if (!$("#jr")) return;
+      if (admin && !$("#jrObjectifs").innerHTML) formulaireObjectifs(r);
+      if (!admin && !$("#jrMot").innerHTML) formulaireMot(r);
+      if (admin) afficherMots($("#jrMots"), r.mots);
+      rendre(r);
+    }).catch(function (e) { if ($("#jr")) $("#jr").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
   }
 
-  function kpi(ic, v, l, coul) { return '<div class="kpi" style="--k:' + coul + '"><div class="ic">' + ic + '</div><div class="v">' + v + '</div><div class="l">' + l + "</div></div>"; }
+  // Les missions du jour, avec ce qui est fait : [clé, titre, fait, objectif]
+  function missions(r) {
+    var o = r.objectifs, f = r.fait;
+    return [
+      ["nouveaux", L("Trouver de nouveaux articles", "Find new items"), f.nouveaux, o.nouveaux],
+      ["niche", L("Trouver des articles proches des best-sellers", "Find items similar to the best-sellers"), f.niche, o.niche],
+      ["verif", L("Vérifier les annonces", "Check the listings"), f.controles, r.verification_active ? o.verif : 0]
+    ].filter(function (m) { return m[3] > 0; });
+  }
+  function avancement(n, m) {
+    var fini = m[2] >= m[3];
+    return '<div class="jr-tete' + (fini ? " fini" : "") + '"><span class="jr-num">' + (fini ? "✓" : n) + '</span><div class="etire"><b>' + m[1] + '</b><div class="jr-barre"><span style="width:' +
+      Math.min(100, Math.round(100 * m[2] / m[3])) + '%"></span></div></div><span class="jr-compte"><b>' + m[2] + "</b> / " + m[3] + "</span></div>";
+  }
 
   function rendre(r) {
-    var f = r.fait, rem = r.remises;
-    var h = "";
-    // Les 3 missions en un coup d'œil
-    var fini1 = !r.verification_active || r.nb_a_verifier === 0;
-    var fini2 = rem.pret && rem.total === 0;
-    var fini3 = r.objectif_sourcing > 0 && f.ajoutes >= r.objectif_sourcing;
-    function etapeJr(n, fini, titre, detail, ancre) {
-      return '<a class="jr-etape' + (fini ? " fini" : "") + '" href="#" data-ancre="' + ancre + '"><span class="jr-num">' + (fini ? "✓" : n) + '</span><span><b>' + titre + "</b><br><span class=\"aide\">" + detail + "</span></span></a>";
-    }
-    h += '<div class="jr-etapes">' +
-      etapeJr(1, fini1, L("Vérifier les annonces", "Check the listings"),
-        r.verification_active ? (r.nb_a_verifier ? r.nb_a_verifier + L(" à vérifier", " to check") : L("tout est vérifié", "all checked")) + " · " + f.verifiees + L(" validée(s) aujourd'hui", " approved today") : L("vérification coupée", "checking turned off"), "jrVerif") +
-      etapeJr(2, fini2, L("Remettre les best-sellers", "Re-post the best-sellers"),
-        rem.sans_cle ? L("clé Scalency manquante", "Scalency key missing") : rem.pret ? (rem.total ? rem.total + L(" article(s) à remettre", " item(s) to re-post") : L("tout est partout", "everything is everywhere")) + " · " + f.remises + L(" remis aujourd'hui", " re-posted today") : L("lecture des ventes…", "reading sales…"), "jrRemises") +
-      etapeJr(3, fini3, L("Trouver des articles", "Find items"),
-        f.ajoutes + " / " + r.objectif_sourcing + L(" ajoutés aujourd'hui", " added today"), "jrSourcing") +
-      "</div>";
-
-    if (r.preparation) h += voyantPreparation(r.preparation);
-    if (admin) h += blocAdmin(r);
-
-    // ① Vérification
-    h += '<div class="carte" id="jrVerif"><h2>① ' + L("Vérifier les annonces", "Check the listings") + "</h2>";
-    if (!r.verification_active) {
-      h += '<p class="aide">' + L("La vérification est coupée : les annonces partent sans être vérifiées. ", "Checking is off: listings go out without being checked. ") +
-        (admin ? L("Tu peux la remettre dans ", "You can turn it back on in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>." : "") + "</p>";
-    } else {
-      h += r.nb_a_verifier
-        ? '<p><b>' + r.nb_a_verifier + "</b> " + L("annonce(s) à vérifier, déjà contrôlées par l'IA.", "listing(s) to check, already reviewed by the AI.") + '</p><a class="bouton principal gros" href="#verification">' + L("Commencer la vérification", "Start checking") + "</a>"
-        : '<p class="vide">' + L("Rien à vérifier pour le moment.", "Nothing to check right now.") +
-          (r.photos_en_preparation ? " " + r.photos_en_preparation + L(" annonce(s) attendent encore leurs photos : elles arriveront dans « Vérification ».", " listing(s) still waiting for photos: they will come to “Checking”.") : "") + "</p>";
-    }
-    h += "</div>";
-
-    // Signalées (Ethan les traite ; l'employée voit juste qu'elles attendent)
-    if (r.signalees.length) {
-      h += '<div class="carte" id="jrSignal"><h2>' + (admin ? L("Ce que ton employée t'a signalé", "What your employee flagged") : L("Signalées à Ethan", "Flagged to Ethan")) + " (" + r.signalees.length + ")</h2>" +
-        (admin ? '<p class="aide">' + L("Corrige l'annonce (bouton « Ouvrir »), puis clique ✅ pour la laisser partir. Ou refais les photos.", "Fix the listing (“Open” button), then click ✅ to let it go. Or redo the photos.") + "</p>" +
-          r.signalees.map(function (a) { return carteVerif(a, r, true); }).join("")
-          : '<div class="liste">' + r.signalees.map(function (a) {
-            return '<div class="aide"><b>' + esc(a.titre) + "</b> · " + esc(a.compte) + " — " + esc(a.verif_note) + "</div>";
-          }).join("") + "</div>") + "</div>";
-    }
-
-    // ② Best-sellers à remettre
-    h += '<div class="carte" id="jrRemises"><h2>② ' + L("Remettre les best-sellers sur d'autres comptes", "Re-post best-sellers on other accounts") + '</h2><p class="aide">' +
-      L("Ces articles se sont vendus ces 30 derniers jours et ne sont pas encore sur tous les comptes. Les comptes libres sont cochés : décoche ceux que tu ne veux pas, puis clique. Les nouvelles annonces arriveront dans ① pour être vérifiées.", "These items sold in the last 30 days and aren't on every account yet. Free accounts are ticked: untick the ones you don't want, then click. The new listings will come to ① to be checked.") + "</p>";
-    if (rem.sans_cle) h += '<p class="aide">' + L("La clé Scalency n'est pas encore remplie.", "The Scalency key isn't filled in yet.") + "</p>";
-    else if (!rem.pret) { h += rem.erreur ? '<p class="erreur">' + esc(rem.erreur) + "</p>" : '<p class="aide">' + L("Lecture des ventes dans Scalency…", "Reading sales from Scalency…") + "</p>"; minuteur = setTimeout(function () { if ($("#jr")) charger(); }, 6000); }
-    else if (!rem.lignes.length) h += '<p class="vide">' + L("Tous les best-sellers sont déjà sur tous les comptes.", "All best-sellers are already on every account.") + "</p>";
-    else {
-      h += '<div class="liste">' + rem.lignes.map(ligneRemise).join("") + "</div>";
-      if (rem.total > rem.lignes.length) h += '<p class="aide">' + L("… et ", "… and ") + (rem.total - rem.lignes.length) + L(" autres dans ", " more in ") + '<a href="#bestsellers">' + L("Best-sellers", "Best-sellers") + "</a>.</p>";
-    }
-    h += "</div>";
-
-    // ③ Sourcing
-    var pc = r.objectif_sourcing ? Math.min(100, Math.round(100 * f.ajoutes / r.objectif_sourcing)) : 100;
-    h += '<div class="carte" id="jrSourcing"><h2>③ ' + L("Trouver des articles", "Find items") + '</h2>' +
-      '<div class="jr-barre"><span style="width:' + pc + '%"></span></div>' +
-      '<p><b>' + f.ajoutes + " / " + r.objectif_sourcing + "</b> " + L("articles ajoutés aujourd'hui", "items added today") + (fini3 ? " 🎉" : "") + "</p>" +
-      '<p class="aide">' + L("Cherche sur Shein des articles qui ont l'air de bien se vendre (toutes catégories), puis ajoute-les avec le bouton de l'extension ou dans « Nouvelle annonce ». Idées : regarde ce qui marche dans ", "Look on Shein for items that seem to sell well (any category), then add them with the extension button or in “New listing”. Ideas: see what works in ") +
-      '<a href="#bestsellers">' + L("Best-sellers", "Best-sellers") + "</a>.</p>" +
-      '<div class="ligne"><a class="bouton principal" href="#ajouter">' + L("Ajouter des articles", "Add items") + "</a>" +
-      (admin ? '<span class="aide" style="margin-left:auto">' + L("Objectif par jour :", "Daily goal:") + '</span><input id="jrObj" type="number" min="0" max="500" value="' + r.objectif_sourcing + '" style="width:90px"><button id="jrObjOk">💾</button>' : "") +
-      "</div></div>";
-
-    $("#jr").innerHTML = h;
+    $("#jr").innerHTML = admin ? vueEthan(r) : vueEmployee(r);
     brancher(r);
   }
 
-  function blocAdmin(r) {
-    var f = r.fait;
-    var h = '<div class="carte"><h2>' + L("Ce que ton employée a fait aujourd'hui", "What your employee did today") + '</h2><div class="grille4" style="margin-bottom:14px">' +
-      kpi("✅", f.verifiees, L("annonces validées", "listings approved"), "var(--vert)") +
-      kpi("🔁", f.refaites, L("photos à refaire", "photos to redo"), "var(--orange)") +
-      kpi("⚑", f.signalees, L("signalées", "flagged"), "var(--rouge)") +
-      kpi("➕", f.ajoutes + (f.remises ? " · " + f.remises : ""), L("articles ajoutés", "items added") + (f.remises ? L(" · best-sellers remis", " · best-sellers re-posted") : ""), "var(--accent)") + "</div>";
-    if (!r.journal.length) h += '<p class="vide">' + L("Rien pour l'instant aujourd'hui.", "Nothing yet today.") + "</p>";
-    else h += '<div class="journal">' + r.journal.map(function (j) {
-      var ev = EVENEMENTS[j.quoi] || ["•", j.quoi, j.quoi, "var(--doux)"];
-      var lien = j.annonce_id ? '<a href="#article/' + j.annonce_id + '">' + esc(j.titre || ("#" + j.annonce_id)) + "</a>" + (j.compte ? ' <span class="aide">· ' + esc(j.compte) + "</span>" : "") : "";
-      return '<div class="jr-j"><span class="aide">' + heure(j.quand) + "</span> " + ev[0] + " <b>" + esc(L(ev[1], ev[2])) + "</b> " + lien + (j.detail ? ' <span class="aide">— ' + esc(j.detail) + "</span>" : "") + "</div>";
+  // ------------------------------------------------ ce que voit l'employée
+  function vueEmployee(r) {
+    var o = r.objectifs, h = "", liste = missions(r);
+    if (r.terminee) h += '<div class="alerte vert jr-finie"><b>' + L("Journée terminée, bravo !", "Day done, well done!") + "</b> " + L("Tous tes objectifs sont remplis.", "All your goals are filled.") + "</div>";
+    if (o.note) h += '<div class="carte"><h2>' + L("Note d'Ethan", "Note from Ethan") + '</h2><p class="jr-note">' + esc(o.note) + "</p></div>";
+    if (o.tache) h += '<label class="carte jr-tache' + (o.tache_faite_le ? " fini" : "") + '"><input type="checkbox" id="jrTache"' + (o.tache_faite_le ? " checked" : "") + '><span><b>' +
+      L("Tâche spéciale", "Special task") + '</b><span class="jr-note">' + esc(o.tache) + "</span></span></label>";
+    var p = r.preparation;
+    if (p && ((!p.lecteur_actif && p.a_lire) || p.bloques_shein || p.variante)) h += voyantPreparation(p);
+    liste.forEach(function (m, i) {
+      h += '<div class="carte">' + avancement(i + 1, m) + '<div class="jr-corps">' + { nouveaux: corpsNouveaux, niche: corpsNiche, verif: corpsVerif }[m[0]](r) + "</div></div>";
+    });
+    if (!liste.length && !o.tache) h += '<p class="vide">' + L("Pas d'objectif fixé pour aujourd'hui.", "No goal set for today.") + "</p>";
+    if (r.nb_signalees) h += '<p class="aide">' + r.nb_signalees + L(" annonce(s) signalée(s) attendent Ethan.", " flagged listing(s) waiting for Ethan.") + "</p>";
+    return h;
+  }
+  function formulaireMot(r) {
+    $("#jrMot").innerHTML = '<div class="carte"><h2>' + L("Un mot pour Ethan", "A note for Ethan") + '</h2><textarea id="mot" maxlength="2000" style="min-height:64px" placeholder="' +
+      esc(L("Facultatif : une question, un souci, une idée…", "Optional: a question, a problem, an idea…")) + '">' + esc(r.mot) + '</textarea><div class="ligne" style="margin-top:10px"><button id="motOk">' + L("Envoyer", "Send") + "</button></div></div>";
+    $("#motOk").onclick = function () {
+      api("POST", "/api/journee/mot", { texte: $("#mot").value }).then(function () {
+        toast($("#mot").value.trim() ? L("Envoyé : Ethan le verra sur son tableau de bord.", "Sent: Ethan will see it on his dashboard.") : L("Mot effacé.", "Note cleared."));
+      }).catch(function (e) { toast(e.message, 6000); });
+    };
+  }
+  function corpsNouveaux() {
+    return '<a class="bouton principal" href="#ajouter" data-niche="">' + L("Ajouter des articles", "Add items") + "</a>";
+  }
+  function corpsVerif(r) {
+    if (r.nb_a_verifier) return '<a class="bouton principal" href="#verification">' + L("Commencer la vérification", "Start checking") + '</a> <span class="aide">' + r.nb_a_verifier + L(" annonce(s) en attente", " listing(s) waiting") + "</span>";
+    return '<p class="aide">' + L("Rien à vérifier pour le moment.", "Nothing to check right now.") + (r.photos_en_preparation ? " " + r.photos_en_preparation + L(" annonce(s) attendent leurs photos.", " listing(s) waiting for photos.") : "") + "</p>";
+  }
+  function corpsNiche(r) {
+    var n = r.niches;
+    if (n.sans_cle) return '<p class="aide">' + L("La clé Scalency n'est pas encore remplie.", "The Scalency key isn't filled in yet.") + "</p>";
+    if (!n.pret) {
+      minuteur = setTimeout(function () { if ($("#jr")) charger(); }, 6000);
+      return n.erreur ? '<p class="erreur">' + esc(n.erreur) + "</p>" : '<p class="aide">' + L("Lecture des ventes dans Scalency…", "Reading sales from Scalency…") + "</p>";
+    }
+    if (!n.lignes.length) return '<p class="aide">' + L("Aucune vente ces 30 derniers jours.", "No sales in the last 30 days.") + "</p>";
+    return '<p class="aide">' + L("Cherche un article différent mais du même genre, puis ajoute-le.", "Look for a different item of the same kind, then add it.") + '</p><div class="jr-idees">' + n.lignes.map(function (l) {
+      return '<div class="jr-idee">' + (l.photo ? '<img src="' + esc(l.photo) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="vignette"></div>') +
+        '<div class="etire"><b>' + esc(l.titre) + '</b><div class="aide">' + l.ventes + L(" vente(s)", " sale(s)") +
+        (l.comptes.length ? " · " + L("pour ", "for ") + l.comptes.map(function (c) { return esc(c.login); }).join(", ") : "") +
+        (l.trouves ? ' · <span class="ok">' + l.trouves + L(" trouvé(s) aujourd'hui", " found today") + "</span>" : "") + "</div></div>" +
+        '<a class="bouton petit" href="' + esc(l.recherche) + '" target="_blank" rel="noopener noreferrer" data-niche="' + esc(l.cle) + '">' + L("Chercher", "Search") + ' ↗</a><a class="bouton petit" href="#ajouter" data-niche="' + esc(l.cle) + '">' + L("Ajouter", "Add") + "</a></div>";
     }).join("") + "</div>";
-    return h + "</div>";
+  }
+
+  // ------------------------------------------------ ce que voit Ethan
+  function formulaireObjectifs(r) {
+    var o = r.objectifs;
+    function champ(id, titre, v, attr) { return "<div><label for=\"" + id + '">' + titre + '</label><input id="' + id + '" type="number" min="0" max="500" value="' + v + '"' + (attr || "") + "></div>"; }
+    $("#jrObjectifs").innerHTML = '<div class="carte"><h2>' + L("Objectifs par jour", "Daily goals") + '</h2><div class="grille3">' +
+      champ("obNouveaux", L("Nouveaux articles à trouver", "New items to find"), o.nouveaux) +
+      champ("obNiche", L("Articles proches des best-sellers", "Items similar to best-sellers"), o.niche) +
+      champ("obVerif", L("Articles à vérifier", "Items to check"), o.verif_auto ? "" : o.verif) + "</div>" +
+      '<p class="aide">' + L("« Articles à vérifier » vide = la somme des deux autres. 0 = pas d'objectif.", "“Items to check” empty = the sum of the other two. 0 = no goal.") + "</p>" +
+      '<label for="obNote">' + L("Note pour elle", "Note for her") + '</label><textarea id="obNote" maxlength="2000" style="min-height:64px" placeholder="' + esc(L("Reste affichée jusqu'à ce que tu l'effaces", "Stays until you clear it")) + '">' + esc(o.note) + "</textarea>" +
+      '<label for="obTache">' + L("Tâche spéciale", "Special task") + '</label><input id="obTache" maxlength="500" value="' + esc(o.tache) + '" placeholder="' + esc(L("Elle la coche quand c'est fait", "She ticks it when done")) + '">' +
+      '<div class="ligne" style="margin-top:14px"><button class="principal" id="obOk">' + L("Enregistrer", "Save") + '</button></div></div>';
+    function somme() { $("#obVerif").placeholder = (+$("#obNouveaux").value || 0) + (+$("#obNiche").value || 0); }
+    $("#obNouveaux").oninput = $("#obNiche").oninput = somme; somme();
+    $("#obOk").onclick = function () {
+      api("POST", "/api/journee/objectifs", { nouveaux: $("#obNouveaux").value, niche: $("#obNiche").value, verif: $("#obVerif").value, note: $("#obNote").value, tache: $("#obTache").value })
+        .then(function () { toast(L("Objectifs enregistrés ✔", "Goals saved ✔")); charger(); }).catch(function (e) { toast(e.message, 6000); });
+    };
+  }
+  function vueEthan(r) {
+    var o = r.objectifs, liste = missions(r);
+    var h = '<div class="carte"><h2>' + L("Sa journée", "Her day") + (r.terminee ? ' <span class="badge b-ok">' + L("Terminée", "Done") + "</span>" : "") + "</h2>" +
+      liste.map(function (m, i) { return avancement(i + 1, m); }).join("") +
+      (o.tache ? '<p class="aide">' + L("Tâche spéciale : ", "Special task: ") + (o.tache_faite_le ? '<span class="ok">' + L("faite à ", "done at ") + heure(o.tache_faite_le) + "</span>" : L("pas encore faite", "not done yet")) + "</p>" : "") +
+      (r.journal.length ? '<details style="margin-top:12px"><summary>' + L("Voir le détail", "See the details") + '</summary><div class="journal">' + r.journal.map(function (j) {
+        var ev = EVENEMENTS[j.quoi] || ["•", j.quoi, j.quoi];
+        var lien = j.annonce_id ? '<a href="#article/' + j.annonce_id + '">' + esc(j.titre || ("#" + j.annonce_id)) + "</a>" + (j.compte ? ' <span class="aide">· ' + esc(j.compte) + "</span>" : "") : "";
+        return '<div class="jr-j"><span class="aide">' + heure(j.quand) + "</span> " + ev[0] + " <b>" + esc(L(ev[1], ev[2])) + "</b> " + lien + (j.detail ? ' <span class="aide">— ' + esc(j.detail) + "</span>" : "") + "</div>";
+      }).join("") + "</div></details>" : '<p class="aide">' + L("Rien pour l'instant aujourd'hui.", "Nothing yet today.") + "</p>") + "</div>";
+    if (r.signalees.length) h += '<div class="carte"><h2>' + L("Ce qu'elle t'a signalé", "What she flagged") + " (" + r.signalees.length + ')</h2><p class="aide">' +
+      L("Corrige l'annonce (« Ouvrir »), puis « C'est bon » pour la laisser partir.", "Fix the listing (“Open”), then “Looks good” to let it go.") + "</p>" + r.signalees.map(function (a) { return carteVerif(a, r, true); }).join("") + "</div>";
+    return h;
   }
 
   function photoGrande(src, legende) {
@@ -151,20 +187,7 @@ function pageJournee() {
       '<div class="ligne" style="margin-top:8px"><button class="principal" data-envoyer="' + a.id + '" data-type="' + t + '">' + (t === "photos" ? "" + L("Refaire avec cette correction", "Redo with this correction") : "" + L("Envoyer à Ethan", "Send to Ethan")) + '</button><button class="fantome" data-fermer="' + a.id + '">' + L("Annuler", "Cancel") + "</button></div></div>";
   }
 
-  function ligneRemise(l) {
-    return '<div class="produit" style="grid-template-columns:60px 1fr">' +
-      (l.photo ? '<img src="' + esc(l.photo) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="vignette"></div>') +
-      '<div style="min-width:0"><div class="t">' + esc(l.titre) + '</div><div class="m">' + l.ventes + " " + L("vente(s)", "sale(s)") + " · " + euros(l.ca) +
-      (l.marge != null ? ' · <span class="ok">' + L("marge ≈ ", "margin ≈ ") + euros(l.marge) + "</span>" : "") + "</div>" +
-      '<div class="m">' + L("Vendu sur : ", "Sold on: ") + l.vendu_sur.map(function (c) { return '<span class="badge sans">' + esc(c.login) + "</span>"; }).join(" ") +
-      (l.en_cours_sur.length ? " · ⏳ " + L("en préparation sur ", "being prepared on ") + l.en_cours_sur.map(esc).join(", ") : "") + "</div>" +
-      '<div class="comptes-choix" style="margin-top:8px">' + l.libres.map(function (c) {
-        return '<label class="compte-case coche"><input type="checkbox" class="jr-cc" checked value="' + esc(c.id) + '"><span>' + esc(c.login) + "</span></label>";
-      }).join("") + '</div><div class="ligne" style="margin-top:8px"><button class="principal" data-remettre="' + esc(l.cle) + '">' + L("Mettre sur ces comptes", "Post on these accounts") + "</button></div></div></div>";
-  }
-
   function brancher(r) {
-    $$("[data-ancre]").forEach(function (a) { a.onclick = function (e) { e.preventDefault(); var el = $("#" + a.dataset.ancre); if (el) el.scrollIntoView({ behavior: "smooth" }); }; });
     $$("[data-zoom]").forEach(function (im) { im.onclick = function () { zoom(im.dataset.zoom); }; });
     $$("[data-ok]").forEach(function (b) {
       b.onclick = function () { decider(b, b.dataset.ok, { decision: "ok" }); };
@@ -179,22 +202,9 @@ function pageJournee() {
         decider(b, id, { decision: b.dataset.type, raison: $("#raison" + id).value, note: $("#note" + id).value });
       };
     });
-    $$(".jr-cc").forEach(function (c) { c.onchange = function () { c.closest(".compte-case").classList.toggle("coche", c.checked); }; });
-    $$("[data-remettre]").forEach(function (b) {
-      b.onclick = function () {
-        var boite = b.closest(".produit");
-        var comptes = $$(".jr-cc", boite).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
-        if (!comptes.length) return toast(L("Coche au moins un compte.", "Tick at least one account."));
-        b.disabled = true;
-        api("POST", "/api/bestsellers/remettre", { cle: b.dataset.remettre, comptes: comptes }).then(function (x) {
-          if (x.produits && x.produits.length) envoyerAExtension(x.produits);
-          toast("✔ " + x.message, 6000);
-          charger();
-        }).catch(function (er) { toast(er.message, 7000); b.disabled = false; });
-      };
-    });
-    if ($("#jrObjOk")) $("#jrObjOk").onclick = function () {
-      api("POST", "/api/journee/objectif", { objectif: $("#jrObj").value }).then(function () { toast(L("Objectif enregistré ✔", "Goal saved ✔")); charger(); }).catch(function (e) { toast(e.message); });
+    $$("[data-niche]").forEach(function (a) { a.addEventListener("click", function () { retenirNiche(a.dataset.niche); }); });
+    if ($("#jrTache")) $("#jrTache").onchange = function () {
+      api("POST", "/api/journee/tache", { faite: this.checked, texte: r.objectifs.tache }).then(charger).catch(function (e) { toast(e.message, 6000); charger(); });
     };
   }
 
