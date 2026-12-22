@@ -84,6 +84,12 @@ CREATE TABLE IF NOT EXISTS envois (
     quand REAL, publie_le REAL DEFAULT 0,
     attente INTEGER DEFAULT 0               -- 1 = sortie de l'attente du mode chauffage
 );
+-- Comptabilité : commandes Shein d'Ethan lues par l'extension (articles = JSON, une entrée par article acheté)
+CREATE TABLE IF NOT EXISTS achats (
+    no TEXT PRIMARY KEY, date REAL, signature TEXT DEFAULT '', frais REAL DEFAULT 0, articles TEXT DEFAULT '[]', lu REAL
+);
+-- Choix d'Ethan pour une vente : l'achat qui lui correspond, ou le prix payé tapé à la main, ou vente écartée
+CREATE TABLE IF NOT EXISTS compta_manuel (vente TEXT PRIMARY KEY, achat TEXT DEFAULT '', cout REAL, ecartee INTEGER DEFAULT 0, quand REAL);
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """
@@ -112,6 +118,8 @@ REGLAGES_DEFAUT = {
     "objectif_sourcing": "20",   # ancien objectif (total de nouveaux articles), remplacé par objectif_par_compte
     "objectif_niche": "5",       # dont annonces proches d'un best-seller (total par jour)
     "objectif_verif": "",        # annonces à vérifier par jour (vide = le total à ajouter)
+    "compta_depuis": "2026-09-01",   # onglet Comptabilité : date de départ choisie par Ethan
+    "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
     "note_employee": "",         # note affichée en haut de « Ma journée » jusqu'à ce qu'Ethan l'efface
     "tache_speciale": "",        # tâche en plus, que l'employée coche quand c'est fait
     "tache_faite_le": "0",       # quand elle l'a cochée (0 = pas encore)

@@ -9,6 +9,9 @@
     if (ev.data.type === "jeton") {
       chrome.runtime.sendMessage({ type: "jeton", jeton: String(ev.data.jeton || ""), site: location.origin });
     }
+    if (ev.data.type === "achats") {
+      chrome.runtime.sendMessage({ type: "achats", site: location.origin });
+    }
     if (ev.data.type === "lire") {
       chrome.runtime.sendMessage({ type: "lire", produits: ev.data.produits || [], site: location.origin });
     }

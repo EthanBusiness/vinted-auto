@@ -40,6 +40,7 @@ var ICONES = {
   photos: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
   bestsellers: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   comptes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.5 3.5 5.2"/>',
+  compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   journee: '<rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M9 15l2 2 4-4"/>',
   reglages: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   soleil: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -167,6 +168,7 @@ function routes() {
   if (!admin) r.push(["journee", "journee", L("Ma journée", "My day"), 0, ""]);
   r.push(["accueil", "accueil", L("Tableau de bord", "Dashboard"), 0, ""]);
   r.push(["bestsellers", "bestsellers", L("Best-sellers", "Best-sellers"), 0, ""]);
+  if (admin) r.push(["compta", "compta", L("Comptabilité", "Accounting"), 0, ""]);
   var g = L("Annonces", "Listings");
   r.push(["ajouter", "ajouter", L("Nouvelle annonce", "New listing"), 0, g]);
   r.push(["verification", "verification", L("Vérification", "Checking"), c.a_verifier || 0, g]);
@@ -199,9 +201,9 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, verification: pageVerification };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, verification: pageVerification };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
-  if (ETAT.role === "equipe" && h.page === "reglages") { location.hash = "#accueil"; return; }
+  if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta")) { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
   rendreModes();
   (pages[h.page] || pageAccueil)(h);

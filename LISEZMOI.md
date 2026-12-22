@@ -104,6 +104,19 @@ ou avec **🔄 Actualiser**), regroupées par article, sur les 7 ou 30 derniers 
 
 Le même compte qu'une vente n'est pas proposé : la remise en vente sur le même compte, c'est le Restocker de Scalency.
 
+## Comptabilité (toi seul)
+
+Onglet **Comptabilité**, invisible et interdit pour l'employée. Il rapproche tes ventes Vinted (lues dans Scalency) de tes
+commandes Shein, article par article grâce au SKU, depuis la date que tu choisis (1er septembre 2026 au départ).
+
+- **Lire mes achats Shein** : l'extension Chrome (version 3.6 ou plus) lit tes commandes dans TA session Shein. À faire dans le
+  Chrome où tu es connecté à Shein. Aucun mot de passe, adresse ou moyen de paiement n'est lu ni gardé.
+- **Bénéfice encaissé** : ventes finalisées, moins le prix payé à Shein (bons de réduction déduits, livraison comprise).
+- **Bénéfice en cours** : vendu et acheté, argent pas encore versé par Vinted.
+- Rien n'est deviné : les ventes sans achat retrouvé (Temu, vente sans SKU), les annulations, les transactions suspendues et
+  les achats sans vente sont montrés à part. **Corriger** permet de choisir l'achat ou de taper le prix payé.
+- **Télécharger pour Excel** : toutes les lignes dans un fichier.
+
 ## Mettre à jour
 
 Page **Réglages** › **Mettre à jour maintenant**. Le site télécharge la dernière version et redémarre tout seul.
@@ -139,6 +152,7 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Serveur : Python (bibliothèque standard + `anthropic`), base SQLite, pages HTML/JS sans framework.
 - Test de bout en bout (Chromium + extension + faux services) : `node tests/e2e.js` (variable `PY` = Python avec `anthropic`).
 - Test de l'onglet Best-sellers (faux Scalency) : `python tests/test_bestsellers.py`.
+- Test de la comptabilité (faux Scalency) : `python tests/test_compta.py`.
 - Test du mode chauffage (limite par jour, redémarrage, pas de doublon) : `python tests/test_chauffage.py`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
