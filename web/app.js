@@ -316,6 +316,8 @@ var EVENEMENTS = {
   controle_alerte: ["🤖", "Contrôle IA : défaut signalé", "AI review: defect flagged", "var(--orange)"],
   verif_photos: ["🔁", "Photos à refaire (vérification)", "Photos to redo (check)", "var(--orange)"],
   verif_signalee: ["⚑", "Signalée à Ethan", "Flagged to Ethan", "var(--rouge)"],
+  tache_faite: ["☑️", "Tâche spéciale faite", "Special task done", "var(--vert)"],
+  journee_finie: ["🏁", "Journée terminée", "Day done", "var(--vert)"],
   remise: ["🏆", "Best-seller remis", "Best-seller re-posted", "var(--violet)"]
 };
 function quiLibelle(qui, distance) {
@@ -361,7 +363,8 @@ function pageAccueil(h) {
     '<input type="date" id="jChoix" value="' + jour + '" max="' + dateIso(new Date()) + '">' +
     '<button class="fantome" id="jSuiv" title="' + esc(L("Jour d'après", "Next day")) + '">▶</button>' +
     '<button id="jAuj">' + L("Aujourd'hui", "Today") + "</button></div>" +
-    '</div><div id="tb"><p class="vide">…</p></div>';
+    '</div><div id="tbMots"></div><div id="tb"><p class="vide">…</p></div>';
+  if (ETAT.role === "admin") api("GET", "/api/journee/mots").then(function (r) { if ($("#tbMots")) afficherMots($("#tbMots"), r.mots); }).catch(function () { /* rien */ });
   function aller(j) { if (j > dateIso(new Date())) return; location.hash = "#accueil?jour=" + j; }
   $("#jChoix").onchange = function () { if (this.value) aller(this.value); };
   $("#jPrec").onclick = function () { var d = dateDe(jour); d.setDate(d.getDate() - 1); aller(dateIso(d)); };
@@ -499,6 +502,31 @@ function lireLiens(texte) {
   return String(texte || "").split(/[\s,;]+/).map(function (x) { return x.trim(); }).filter(function (x) { return /^https?:\/\//i.test(x); });
 }
 
+// « Nouvel article » ou « proche d'un best-seller » : compté dans le bon objectif de « Ma journée ».
+// Le dernier choix est gardé 3 h dans ce navigateur : on part chercher en boutique et on revient (même par l'extension).
+function retenirNiche(cle) { try { localStorage.setItem("va_niche", JSON.stringify({ cle: cle || "", quand: Date.now() })); } catch (e) { /* rien */ } }
+function nicheRetenue() {
+  try { var n = JSON.parse(localStorage.getItem("va_niche") || "{}"); return n.quand > Date.now() - 3 * 3600000 ? n.cle || "" : ""; } catch (e) { return ""; }
+}
+function choixNiche(el, rappel) {
+  api("GET", "/api/niches").then(function (r) {
+    if (!document.body.contains(el) || !r.lignes.length) return;
+    var voulue = nicheRetenue();
+    el.innerHTML = '<label for="niche">' + L("C'est un article…", "This item is…") + '</label><select id="niche"><option value="">' + L("nouveau", "new") + "</option>" + r.lignes.map(function (l) {
+      return '<option value="' + esc(l.cle) + '">' + esc(L("proche du best-seller : ", "similar to the best-seller: ") + l.titre) + "</option>";
+    }).join("") + '</select><p class="aide" id="nicheAide"></p>';
+    var sel = $("#niche", el);
+    if (r.lignes.some(function (l) { return l.cle === voulue; })) sel.value = voulue;
+    function maj() {
+      var l = r.lignes.filter(function (x) { return x.cle === sel.value; })[0];
+      $("#nicheAide", el).textContent = l && l.comptes.length ? L("Comptes conseillés, qui ne vendent pas ce best-seller : ", "Suggested accounts, which don't sell this best-seller: ") + l.comptes.map(function (c) { return c.login; }).join(", ") : "";
+      rappel(sel.value);
+    }
+    sel.onchange = function () { retenirNiche(sel.value); maj(); };
+    maj();
+  }).catch(function () { /* pas de ventes lues : l'article compte comme nouveau */ });
+}
+
 function pageAjouter(h) {
   if (h.q.brouillon) return pageBrouillon(h.q.brouillon);
   var ext = extensionPresente();
@@ -515,7 +543,7 @@ function pageAjouter(h) {
     '<p class="aide">' + L("Colle un lien et appuie sur Entrée : la fiche est lue, puis tu cliques sur la variante que tu veux vendre (taille, modèle, couleur). Pendant la lecture, tu peux déjà coller le lien suivant.", "Paste a link and press Enter: the page is read, then you click the variant you want to sell (size, model, colour). While it reads, you can already paste the next link.") + "</p>" +
     '<div id="listeLiens" class="liste-liens"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">2</span>' + L("Type d'annonce", "Listing type") + "</h2>" + choixTypes("", true) +
-    '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p></div>" +
+    '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p>" + '<div id="choixNiche"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">3</span>' + L("Sur combien de comptes ?", "On how many accounts?") + "</h2>" +
     '<div class="ligne"><label><input type="radio" name="mode" value="nombre" style="width:auto"' + (mode === "nombre" ? " checked" : "") + "> " + L("Le logiciel choisit", "The software chooses") + '</label><label><input type="radio" name="mode" value="cocher" style="width:auto"' + (mode === "cocher" ? " checked" : "") + "> " + L("Je coche les comptes", "I tick the accounts") + "</label></div>" +
     '<div id="modeNombre"><div class="ligne"><input type="number" id="nbComptes" min="1" max="50" value="' + nb + '" style="width:90px"><span id="nbDispo" class="aide"></span></div>' +
@@ -629,6 +657,9 @@ function pageAjouter(h) {
   };
   $("#ajLien").onclick = function () { ajouterTexte($("#lien").value); $("#lien").value = ""; $("#lien").focus(); };
   $("#lien").focus();
+  // Article proche d'un best-seller : un seul compte proposé, pour ne pas se faire concurrence
+  var niche = "";
+  choixNiche($("#choixNiche"), function (cle) { if (!!cle !== !!niche) $("#nbComptes").value = cle ? 1 : nb; niche = cle; });
   rendreListe();
   actualiser();
 
@@ -666,11 +697,11 @@ function pageAjouter(h) {
       var el = $("#lp" + manque[0].id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "" }; }), type: type };
+    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "" }; }), type: type, niche: niche };
     if (mode === "nombre") {
       var n = parseInt($("#nbComptes").value, 10);
       if (!(n >= 1)) { $("#res").innerHTML = '<span class="erreur">' + L("Mets un nombre de comptes.", "Enter a number of accounts.") + "</span>"; return; }
-      localStorage.setItem("ajout_nb", String(n));
+      if (!niche) localStorage.setItem("ajout_nb", String(n));
       corps.nb_comptes = n;
     } else corps.comptes = comptesCoches();
     var b = this; b.disabled = true;
@@ -688,7 +719,9 @@ function pageAjouter(h) {
 function pageBrouillon(id) {
   $("#page").innerHTML = '<div class="entete"><h1 class="etire">' + L("Nouvel article", "New item") + '</h1></div><div id="b" class="carte">…</div>';
   Promise.all([api("GET", "/api/brouillons/" + id), chargerComptes()]).then(function (res) {
-    var d = res[0], f = d.fiche, type = "", variante = f.variante_choisie || "";
+    var d = res[0], f = d.fiche, type = "", variante = f.variante_choisie || "", niche = "";
+    $("#b").insertAdjacentHTML("beforebegin", '<div class="carte" id="choixNiche" style="padding-top:8px"></div>');
+    choixNiche($("#choixNiche"), function (cle) { niche = cle; });
     function rendre() {
       $("#b").innerHTML = '<div class="ligne" style="align-items:flex-start;gap:16px">' + (f.images[0] ? '<img class="vignette" style="width:110px;height:146px" src="' + esc(f.images[0]) + '" referrerpolicy="no-referrer">' : "") +
         '<div class="etire"><h2>' + esc(f.titre) + '</h2><p class="aide">' + esc(f.couleur) + " · " + esc(f.prix_texte || euros(f.prix)) + "</p></div></div>" +
@@ -701,7 +734,7 @@ function pageBrouillon(id) {
       $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; rendre(); }; });
       $("#go").onclick = function () {
         if ((f.variantes || []).length > 1 && !variante) return toast(L("Choisis d'abord la variante achetée.", "First choose the variant you bought."));
-        api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type }).then(function () {
+        api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type, niche: niche }).then(function () {
           toast(L("C'est parti : les annonces sont en cours de rédaction.", "Off we go: the listings are being written.")); location.hash = "#articles";
         }).catch(function (e) { $("#res").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; });
       };

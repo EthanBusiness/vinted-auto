@@ -72,10 +72,10 @@ def main():
         _, e = emp.json("GET", "/api/etat")
         assert e["role"] == "equipe" and e["compteurs"]["a_verifier"] == 2, e["compteurs"]
         code, j = emp.json("GET", "/api/journee")
-        assert code == 200 and j["nb_a_verifier"] == 2 and len(j["a_verifier"]) == 2, j
-        a1, a2 = j["a_verifier"]
+        assert code == 200 and j["nb_a_verifier"] == 2, j
+        a1, a2 = [emp.json("GET", f"/api/verification/{i}")[1] for i in emp.json("GET", "/api/verification")[1]["ids"]]
         assert a1["photo_face"] and a1["images_article"] and a1["prix"] == 14.9, a1
-        assert "journal" not in j and j["remises"].get("sans_cle"), "l'employée ne voit pas le journal d'Ethan"
+        assert "journal" not in j and j["niches"].get("sans_cle"), "l'employée ne voit pas le journal d'Ethan"
         ok("L'employée a 2 annonces à vérifier, avec photos du site et photos créées côte à côte")
 
         code, r = ethan.json("POST", "/api/publier", {"ids": [a1["id"]]})
@@ -92,7 +92,7 @@ def main():
         code, r = emp.json("POST", f"/api/verif/{a2['id']}", {"decision": "signaler", "raison": "texte_faux", "note": "ce n'est pas du cuir"})
         assert code == 200, r
         _, j = emp.json("GET", "/api/journee")
-        assert j["nb_a_verifier"] == 0 and len(j["signalees"]) == 1, j
+        assert j["nb_a_verifier"] == 0 and j["nb_signalees"] == 1 and j["fait"]["controles"] == 2, j
         assert j["fait"]["refaites"] == 1 and j["fait"]["signalees"] == 1, j["fait"]
         ok("« Signaler à Ethan » : l'annonce sort de sa liste et attend Ethan")
 
@@ -110,19 +110,49 @@ def main():
 
         code, _ = emp.json("POST", f"/api/verif/{a2['id']}", {"decision": "photos"})
         assert code == 400
-        code, _ = emp.json("POST", "/api/journee/objectif", {"objectif": 5})
-        assert code == 403
-        code, _ = ethan.json("POST", "/api/journee/objectif", {"objectif": 5})
-        assert code == 200
-        ok("Seul Ethan change l'objectif ; une correction sans raison est refusée")
+        ok("Une correction sans raison est refusée")
 
-        code, r = emp.json("POST", "/api/importer", {"liens": "https://fr.shein.com/robe-p-999.html", "comptes": ["c1"]})
-        assert code == 200, r
+        fixe = {"nouveaux": 1, "niche": 1, "verif": "", "note": "Bonjour", "tache": "Ranger le stock"}
+        assert emp.json("POST", "/api/journee/objectifs", fixe)[0] == 403
+        assert ethan.json("POST", "/api/journee/objectifs", dict(fixe, nouveaux="abc"))[0] == 400
+        assert ethan.json("POST", "/api/journee/objectifs", fixe)[0] == 200
         _, j = emp.json("GET", "/api/journee")
-        assert j["fait"]["ajoutes"] == 1 and j["objectif_sourcing"] == 5, j["fait"]
+        o = j["objectifs"]
+        assert (o["nouveaux"], o["niche"], o["verif"], o["note"], o["tache"]) == (1, 1, 2, "Bonjour", "Ranger le stock"), o
+        assert not j["terminee"]
+        ok("Seul Ethan fixe les objectifs, la note et la tâche ; à vérifier = la somme (1 + 1 = 2)")
+
+        for n, niche in ((998, ""), (999, "g123")):
+            _, r = emp.json("POST", "/api/preparer", {"liens": f"https://fr.shein.com/robe-p-{n}.html"})
+            code, r = emp.json("POST", "/api/lancer", {"liens": [{"id": r["liens"][0]["id"]}], "nb_comptes": 1, "niche": niche})
+            assert code == 200, r
+        _, j = emp.json("GET", "/api/journee")
+        assert (j["fait"]["nouveaux"], j["fait"]["niche"]) == (1, 1) and not j["terminee"], j["fait"]
+        ok("Article nouveau et article proche d'un best-seller : comptés chacun dans leur objectif")
+
+        assert emp.json("POST", "/api/journee/tache", {"faite": True, "texte": "ancienne"})[0] == 400
+        assert emp.json("POST", "/api/journee/tache", {"faite": True, "texte": "Ranger le stock"})[0] == 200
+        assert emp.json("GET", "/api/journee")[1]["terminee"]
+        for _ in range(3):
+            emp.json("POST", "/api/journee/tache", {"faite": True, "texte": "Ranger le stock"})
+        time.sleep(1)
         _, j = ethan.json("GET", "/api/journee")
-        assert j["fait"]["ajoutes"] == 1
-        ok("Sourcing : l'article ajouté par l'employée compte dans son objectif (1 / 5)")
+        assert [x["quoi"] for x in j["journal"]].count("journee_finie") == 1 and j["objectifs"]["tache_faite_le"], j["journal"]
+        ok("Tout est rempli : journée terminée, notée une seule fois")
+        assert ethan.json("POST", "/api/journee/objectifs", dict(fixe, tache="Autre chose"))[0] == 200
+        assert not emp.json("GET", "/api/journee")[1]["terminee"]
+        ok("Nouvelle tâche spéciale : à cocher de nouveau")
+
+        assert emp.json("POST", "/api/journee/mot", {"texte": "Il manque des cartons"})[0] == 200
+        assert emp.json("GET", "/api/journee/mots")[0] == 403 and emp.json("GET", "/api/journee")[1]["mot"] == "Il manque des cartons"
+        m = ethan.json("GET", "/api/journee/mots")[1]["mots"][0]
+        emp.json("POST", "/api/journee/mot", {"texte": "Il manque des cartons et du scotch"})
+        ethan.json("POST", "/api/journee/mot-vu", m)
+        m = ethan.json("GET", "/api/journee/mots")[1]["mots"][0]
+        assert m["texte"].endswith("scotch"), "un mot corrigé après lecture doit rester affiché"
+        ethan.json("POST", "/api/journee/mot-vu", m)
+        assert ethan.json("GET", "/api/journee")[1]["mots"] == []
+        ok("Le mot de l'employée arrive chez Ethan, puis disparaît quand il clique « Vu »")
 
         code, r = ethan.json("POST", "/api/reglages", {"reglages": {"verification": "0"}})
         assert code == 200, r

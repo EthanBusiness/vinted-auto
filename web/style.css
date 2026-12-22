@@ -298,11 +298,25 @@ details summary { cursor: pointer; font-weight: 550; }
 .qui.q-admin { background: var(--accent-doux); color: var(--accent-texte); }
 .qui.q-employee { background: var(--orange-doux); color: var(--orange); }
 /* ---------- onglet « Ma journée » (employée) / « Équipe » (Ethan) */
-.jr-etapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
-.jr-etape { display: flex; gap: 12px; align-items: center; background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); padding: 14px 16px; box-shadow: var(--ombre); color: var(--texte); text-decoration: none; }
-.jr-etape:hover { border-color: var(--accent); }
-.jr-num { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--accent-doux); color: var(--accent-texte); }
-.jr-etape.fini .jr-num { background: var(--vert-doux); color: var(--vert); }
+.jr-tete { display: flex; gap: 14px; align-items: center; }
+.jr-tete + .jr-tete { margin-top: 14px; }
+.jr-num { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--accent-doux); color: var(--accent-texte); }
+.jr-tete.fini .jr-num { background: var(--vert-doux); color: var(--vert); }
+.jr-tete.fini .jr-barre span { background: var(--vert); }
+.jr-compte { color: var(--doux); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jr-compte b { color: var(--texte); font-size: 20px; }
+.jr-corps { margin: 12px 0 0 44px; }
+.jr-note { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.jr-mot { display: flex; gap: 14px; align-items: flex-start; border-left: 3px solid var(--accent); }
+.jr-tache { display: flex; gap: 14px; align-items: flex-start; cursor: pointer; font-weight: 400; font-size: 14px; }
+.jr-tache input { width: 20px; height: 20px; flex: none; margin: 2px 5px 0; }
+.jr-tache.fini .jr-note { color: var(--doux); text-decoration: line-through; }
+.jr-finie { font-size: 15px; }
+.jr-idee { display: flex; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--bord); }
+.jr-idee .etire { min-width: 0; }
+.jr-idee b { display: block; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jr-idee img, .jr-idee .vignette { width: 40px; height: 50px; object-fit: cover; border-radius: 6px; background: var(--fond2); flex: none; }
+.jr-idee .aide { margin: 0; }
 .jr-regles { background: var(--bleu-doux); border-color: color-mix(in srgb, var(--bleu) 25%, transparent); }
 .jr-regles ul { margin: 6px 0 8px; padding-left: 20px; }
 .jr-verif { margin-bottom: 14px; }
@@ -315,12 +329,13 @@ details summary { cursor: pointer; font-weight: 550; }
 .jr-photo img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--fond2); cursor: zoom-in; }
 .jr-photo figcaption { font-size: 12px; color: var(--doux); text-align: center; }
 .jr-form { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--carte2); border: 1px solid var(--bord); }
-.jr-barre { height: 12px; border-radius: 99px; background: var(--fond2); overflow: hidden; margin-bottom: 8px; }
+.jr-barre { height: 8px; border-radius: 99px; background: var(--fond2); overflow: hidden; margin-top: 7px; }
 .jr-barre span { display: block; height: 100%; background: var(--accent); }
 .jr-j { padding: 6px 2px; border-bottom: 1px solid var(--bord); font-size: 14px; }
 .jr-zoom { position: fixed; inset: 0; background: rgba(0, 0, 0, .8); display: grid; place-items: center; z-index: 50; cursor: zoom-out; }
 .jr-zoom img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
-@media (max-width: 900px) { .jr-etapes, .jr-compare { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .jr-compare { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .jr-corps { margin-left: 0; } .jr-idee { flex-wrap: wrap; } }
 
 /* Nouvelles annonces : liens préparés un par un (coller + Entrée), lus puis variante choisie */
 .liste-liens { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
@@ -382,7 +397,7 @@ kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px
 .types button.actif .e { background: var(--accent); color: #fff; }
 .fond-bloc h4 { font-weight: 600; }
 .etape-num { background: var(--accent-doux); color: var(--accent-texte); }
-.produit, .jr-etape { box-shadow: var(--ombre); }
+.produit { box-shadow: var(--ombre); }
 .puce { box-shadow: none; }
 .puce.actif { background: var(--texte); color: var(--carte); border-color: var(--texte); }
 .toast { background: #15181d; color: #fff; border-radius: 8px; font-weight: 550; box-shadow: var(--ombre-haute); }

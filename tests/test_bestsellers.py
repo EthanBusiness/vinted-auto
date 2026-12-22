@@ -151,4 +151,18 @@ db.init()
 assert not db.q1("SELECT name FROM sqlite_master WHERE name = 'niche_cats'") and not db.q1("SELECT 1 FROM reglages WHERE cle = 'niches_actif'")
 ok("anciennes données de l'onglet Niches effacées")
 
+# 9) articles proches d'un best-seller : bons mots de recherche, et comptes qui ne vendent pas ce best-seller d'abord
+assert ventes.mots_recherche("Robe midi noire à manches bouffantes taille S") == "robe midi manches bouffantes"
+assert ventes.lien_recherche("Lampe dorée", "https://www.temu.com/x.html").startswith("https://www.temu.com/search_result.html?search_key=lampe")
+i = ventes.idees_niche(0)
+assert i["pret"] and i["lignes"][0]["recherche"].startswith("https://fr.shein.com/pdsearch/"), i
+db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES ('vt-6', 'compte_six', 1, 1, 'ok')")
+assert ventes.comptes_conseilles("g24616628") == {"vt-6"} and ventes.comptes_conseilles("inconnu") == set()
+assert "vt-2" in [c["id"] for c in ventes.classement(30)["lignes"][1]["libres"]] and "vt-2" not in ventes.comptes_conseilles("g777777")
+assert atelier.choisir_comptes(1, "https://fr.shein.com/x-p-1.html", {"vt-6": 50}, {"vt-6"}) == ["vt-6"]
+db.ex("INSERT INTO produits(lien, statut, niche_de, cree, maj) VALUES ('l', 'lu', ?, ?, ?)", (i["lignes"][0]["cle"], now, now))
+i2 = ventes.idees_niche(0)
+assert i2["lignes"][-1]["cle"] == i["lignes"][0]["cle"] and i2["lignes"][-1]["trouves"] == 1, i2
+ok("articles du même genre : recherche sans taille ni couleur, compte conseillé servi d'abord, best-sellers en rotation")
+
 print("\nTout est bon ✔")

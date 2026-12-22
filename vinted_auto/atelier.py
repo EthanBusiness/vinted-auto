@@ -143,12 +143,13 @@ def comptes_deja_pris(lien: str) -> set:
     return {r["compte_id"] for r in lignes}
 
 
-def choisir_comptes(nb: int, lien: str, charge: dict) -> list:
+def choisir_comptes(nb: int, lien: str, charge: dict, conseilles=()) -> list:
     """Les nb comptes les moins chargés qui peuvent publier et n'ont pas encore ce produit. charge est mis à jour,
-    pour que les liens suivants du même ajout aillent sur d'autres comptes (répartition équilibrée)."""
+    pour que les liens suivants du même ajout aillent sur d'autres comptes (répartition équilibrée).
+    conseilles : comptes à prendre en premier (article proche d'un best-seller : ceux qui ne vendent pas ce best-seller)."""
     pris = comptes_deja_pris(lien)
     libres = [c for c in db.q("SELECT * FROM comptes ORDER BY login") if compte_publiable(c) and c["id"] not in pris]
-    libres.sort(key=lambda c: (charge.get(c["id"], 0), random.random()))
+    libres.sort(key=lambda c: (c["id"] not in conseilles, charge.get(c["id"], 0), random.random()))
     choisis = [c["id"] for c in libres[:nb]]
     for c in choisis:
         charge[c] = charge.get(c, 0) + 1
@@ -516,13 +517,14 @@ def creer_brouillon(donnees: dict) -> int:
                   fiche.get("taille_choisie", ""), now, now))
 
 
-def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante: str = "", type_produit: str = ""):
+def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante: str = "", type_produit: str = "",
+                      niche: str = ""):
     if not comptes:
         raise ValueError("Coche au moins un compte Vinted.")
-    activer_brouillon(produit_id, comptes_publiables(comptes), variante or taille, type_produit)
+    activer_brouillon(produit_id, comptes_publiables(comptes), variante or taille, type_produit, niche)
 
 
-def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_produit: str = ""):
+def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_produit: str = "", niche: str = ""):
     """Le lien préparé devient un vrai produit, avec une annonce par compte. Fiche lue et variante connue : la rédaction
     démarre. Fiche pas encore lue : les annonces attendent la lecture (puis le choix de la variante s'il en manque une)."""
     now = time.time()
@@ -531,7 +533,7 @@ def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_p
     if variante and variante in {v["nom"] for v in fiche.get("variantes") or []}:
         fiche["variante_choisie"] = variante
     champs = {"brouillon": 0, "taille_demandee": (variante or p.get("taille_demandee") or "")[:60], "donnees": fiche,
-              "ajoute_par": db.qui_actuel()[0], "cree": now}
+              "ajoute_par": db.qui_actuel()[0], "niche_de": niche[:120], "cree": now}
     if type_produit in TYPES:
         champs.update(type_produit=type_produit, type_manuel=1)
     db.maj("produits", produit_id, **champs)
@@ -615,8 +617,10 @@ def supprimer_lien(pid: int):
     db.ex("DELETE FROM produits WHERE id = ? AND brouillon = 1", (pid,))
 
 
-def lancer_liens(items: list, comptes: list, nb_comptes: int = 0, type_produit: str = "") -> dict:
-    """« Lancer » : chaque lien préparé devient un produit avec ses annonces, sur la variante choisie."""
+def lancer_liens(items: list, comptes: list, nb_comptes: int = 0, type_produit: str = "", niche: str = "",
+                 conseilles=()) -> dict:
+    """« Lancer » : chaque lien préparé devient un produit avec ses annonces, sur la variante choisie.
+    niche : clé du best-seller dont ces articles sont proches ; conseilles : comptes à servir en premier."""
     nb_comptes = max(0, int(nb_comptes or 0))
     if not items:
         raise ValueError("Ajoute au moins un lien.")
@@ -640,12 +644,12 @@ def lancer_liens(items: list, comptes: list, nb_comptes: int = 0, type_produit: 
     charge = charge_comptes() if nb_comptes else {}
     lances, ignores, en_lecture, annonces = [], [], 0, 0
     for p, variante in a_faire:
-        ses_comptes = choisir_comptes(nb_comptes, p["lien"], charge) if nb_comptes else comptes
+        ses_comptes = choisir_comptes(nb_comptes, p["lien"], charge, conseilles) if nb_comptes else comptes
         if not ses_comptes:
             ignores.append(p["id"])
             continue
         en_lecture += p["statut"] != "lu"
-        activer_brouillon(p["id"], ses_comptes, variante, type_produit)
+        activer_brouillon(p["id"], ses_comptes, variante, type_produit, niche)
         lances.append({"id": p["id"], "lien": p["lien"], "comptes": len(ses_comptes)})
         annonces += len(ses_comptes)
     if not lances:
