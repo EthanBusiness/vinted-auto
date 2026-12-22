@@ -111,10 +111,13 @@ commandes Shein, article par article grâce au SKU, depuis la date que tu choisi
 
 - **Lire mes achats Shein** : l'extension Chrome (version 3.6 ou plus) lit tes commandes dans TA session Shein. À faire dans le
   Chrome où tu es connecté à Shein. Aucun mot de passe, adresse ou moyen de paiement n'est lu ni gardé.
-- **Bénéfice encaissé** : ventes finalisées, moins le prix payé à Shein (bons de réduction déduits, livraison comprise).
-- **Bénéfice en cours** : vendu et acheté, argent pas encore versé par Vinted.
-- Rien n'est deviné : les ventes sans achat retrouvé (Temu, vente sans SKU), les annulations, les transactions suspendues et
-  les achats sans vente sont montrés à part. **Corriger** permet de choisir l'achat ou de taper le prix payé.
+- **La liste** : tous les articles vendus, du plus récent au plus ancien : article, SKU, prix de vente, prix d'achat retrouvé sur
+  Shein (bons de réduction déduits, livraison comprise) et bénéfice.
+- **Pas trouvé sur Shein** (Temu, autre SKU, pas encore acheté) : l'article reste dans la liste, tape son prix d'achat dans la case.
+  Le bouton **À remplir** ne montre que ceux-là. **Corriger** permet aussi de choisir l'achat Shein qui correspond.
+- **En haut, trois totaux** : argent récolté, argent dépensé en achats, bénéfice. Le bénéfice ne porte que sur les articles dont le
+  prix d'achat est connu : rien n'est deviné.
+- Repliés sous la liste, pas comptés : les achats Shein pas vendus, et les ventes annulées, suspendues ou écartées.
 - **Télécharger pour Excel** : toutes les lignes dans un fichier.
 
 ## Mettre à jour

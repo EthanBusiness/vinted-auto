@@ -85,9 +85,16 @@ assert {k: v["n"] for k, v in b["totaux"].items()} == {"encaissee": 2, "en_cours
 assert b["totaux"]["encaissee"]["benefice"] == 31.5 and b["totaux"]["en_cours"]["benefice"] == 19, b["totaux"]
 assert [l["prix"] for l in b["lignes"] if l["titre"].startswith("Lot")] == [15.5, 15.5]
 ok("annulée, suspendue, Temu, lot et article pas encore acheté : montrés à part, jamais dans le bénéfice")
-assert [(a["suivi"], a["vente_annulee"], a["cout"]) for a in b["restants"]] == [("retour", "Jupe annulée", 12.0)], b["restants"]
+assert [(a["suivi"], a["vente"], a["vente_etat"], a["cout"]) for a in b["restants"]] == [("retour", "Jupe annulée", "annulee", 12.0)], b["restants"]
 assert b["achats"]["paye"] == 36.5 and b["achats"]["rembourses"] == 6, b["achats"]
 ok("achats : livraison répartie au centime, remboursement déduit, jupe en retour rattachée à la vente annulée")
+
+c = b["recap"]
+liste = [l for l in b["lignes"] if l["groupe"] in compta.VENDU]
+assert c["vendus"] == len(liste) == 7 and c["recolte"] == 136 and c["depense"] == 24.5 and c["benefice"] == 50.5, c
+assert c["manquants"] == 4 and c["ventes_manquants"] == 61 and c["recolte"] - c["ventes_manquants"] - c["depense"] == c["benefice"], c
+assert [l["date"] for l in liste] == sorted((l["date"] for l in liste), reverse=True)
+ok("liste des articles vendus, dans l'ordre : les totaux du haut sont la somme des colonnes, 4 articles à remplir")
 
 for mauvaise in (commande("GSO0000009", "2026-09-15", [(*ROBE, None, 18)]), commande("GSO0000009", "2026-09-15", [(*ROBE, 5, 18)], devise="USD"),
                  commande("../x", "2026-09-15", [])):
@@ -136,6 +143,7 @@ try:
     assert choix(vente=lots[1], ecartee=True) == 200
     b = ethan.json("GET", "/api/compta")[1]
     assert b["totaux"]["encaissee"]["benefice"] == round(31.5 + 8.8 + 8.5, 2) and b["totaux"]["sans_achat"]["n"] == 0 and b["totaux"]["ecartee"]["n"] == 1, b["totaux"]
+    assert b["recap"]["manquants"] == 1 and b["recap"]["benefice"] == round(50.5 + 8.8 + 8.5, 2), b["recap"]
     assert choix(vente=temu, auto=True) == 200 and ethan.json("GET", "/api/compta")[1]["totaux"]["sans_achat"]["n"] == 1
     ok("Corriger : prix tapé, achat choisi (une seule fois), vente écartée, retour au calcul automatique")
 
