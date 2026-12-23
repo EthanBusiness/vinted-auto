@@ -146,13 +146,16 @@ async function chercherALire() {
   try {
     var base = await site();
     // Version envoyée au site : il ne demande la catégorie des best-sellers qu'aux extensions qui savent la lire
-    var r = await fetch(base + "/api/a-lire", { headers: await entetes(base, { "X-Vinted-Extension": chrome.runtime.getManifest().version }) });
+    var extra = { "X-Vinted-Extension": chrome.runtime.getManifest().version };
+    if (await librePourAchats()) extra["X-Vinted-Achats"] = "1";
+    var r = await fetch(base + "/api/a-lire", { headers: await entetes(base, extra) });
     if (!r.ok) return;
     var j = await r.json();
     (j.produits || []).forEach(function (p) {
       if (p && p.id && p.lien && !dejaVus[p.id]) { dejaVus[p.id] = 1; file.push(p); }
     });
     traiter();
+    if (j.achats) lireAchats(true);      // relecture automatique de tes commandes Shein, plusieurs fois par jour
   } catch (e) { /* site fermé : on réessaiera */ }
 }
 
@@ -176,7 +179,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender) {
       chrome.storage.local.set({ jetons: j });
     });
   }
-  if (msg && msg.type === "achats") lireAchats();      // onglet Comptabilité : lire tes commandes Shein
+  if (msg && msg.type === "achats") lireAchatsDemande();      // onglet Comptabilité : lire tes commandes Shein
   if (msg && msg.type === "panier") remplirPanier();   // onglet À acheter : mettre au panier Shein
   if (msg && msg.type === "lire") {
     (msg.produits || []).forEach(function (p) {

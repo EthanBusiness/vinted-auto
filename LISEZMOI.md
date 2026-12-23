@@ -92,8 +92,8 @@ Toi, tu as l'onglet **👥 Équipe** (voir « Ma journée »). Sur la fiche d'un
 
 ## Best-sellers : tes propres ventes
 
-Onglet **🏆 Best-sellers**. Toutes tes ventes lues dans Scalency (relues toutes les 15 minutes quand tu ouvres l'onglet,
-ou avec **🔄 Actualiser**), regroupées par article, sur les 7 ou 30 derniers jours (les ventes plus anciennes ne sont pas lues) :
+Onglet **🏆 Best-sellers**. Toutes tes ventes lues dans Scalency (relues toutes seules toutes les heures, plus souvent quand
+l'onglet est ouvert, ou avec **🔄 Actualiser**), regroupées par article, sur les 7 ou 30 derniers jours (les ventes plus anciennes ne sont pas lues) :
 
 - combien de ventes, le chiffre d'affaires, le prix moyen, les annulations, et la marge quand Vinted Auto connaît le prix Shein ;
 - sur quels comptes l'article s'est vendu, sur lesquels il est en ligne en ce moment ;
@@ -128,6 +128,9 @@ commandes Shein, article par article grâce au SKU, depuis le 1er septembre 2026
 
 - **Lire mes achats Shein** : l'extension Chrome (version 3.6 ou plus) lit tes commandes dans TA session Shein. À faire dans le
   Chrome où tu es connecté à Shein. Aucun mot de passe, adresse ou moyen de paiement n'est lu ni gardé.
+- **Mise à jour automatique** : les ventes sont relues toutes les heures. Après une première lecture à la main, les achats Shein
+  sont relus vers 9 h, 13 h, 18 h et 22 h par l'extension 3.8 (un onglet Shein s'ouvre en arrière-plan puis se ferme). Chrome
+  fermé à cette heure-là : ce sera à sa prochaine ouverture. Si Shein demande une connexion ou une vérification, l'onglet le dit.
 - **La période** : aujourd'hui, cette semaine, ce mois, tout, ou les dates de ton choix. Les totaux, la liste et le fichier Excel
   suivent. Une vente compte à sa date de vente.
 - **La liste** : tous les articles vendus, du plus récent au plus ancien : article, SKU, prix de vente, prix d'achat retrouvé sur
@@ -175,6 +178,7 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de bout en bout (Chromium + extension + faux services) : `node tests/e2e.js` (variable `PY` = Python avec `anthropic`).
 - Test de l'onglet Best-sellers (faux Scalency) : `python tests/test_bestsellers.py`.
 - Test de la comptabilité (faux Scalency) : `python tests/test_compta.py`.
+- Test de l'actualisation automatique : `python tests/test_actualisation.py` (serveur) et `node tests/test_achats.js` (extension).
 - Test de l'onglet À acheter : `python tests/test_panier.py` (règles) et `node tests/test_panier.js` (extension et faux Shein).
 - Test du mode chauffage (limite par jour, redémarrage, pas de doublon) : `python tests/test_chauffage.py`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.

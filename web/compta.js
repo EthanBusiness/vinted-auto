@@ -131,7 +131,8 @@ function pageCompta() {
     h += replie("restants", r.restants, "cout", L("Achetés sur Shein mais pas vendus, pas comptés", "Bought on Shein but not sold, not counted"), L("Prix d'achat", "Purchase price"), ligneAchat) +
       replie("autres", r.lignes.filter(function (v) { return vendus.indexOf(v) < 0; }), "prix", L("Ventes annulées, suspendues ou écartées, pas comptées", "Cancelled, suspended or left-out sales, not counted"), L("Prix de vente", "Sale price"), ligneVente);
     h += '<p class="aide">' + L("Prix d'achat = ce que tu as payé à Shein après bons de réduction, livraison comprise (une carte cadeau compte comme de l'argent). Le bénéfice ne retire pas Scalency, l'IA, les emballages, la publicité ni tes cotisations.", "Purchase price = what you paid Shein after coupons, shipping included (a gift card counts as money). The profit doesn't deduct Scalency, AI, packaging, ads or your taxes.") +
-      " " + L("Ventes lues ", "Sales read ") + ilYa(r.age) + (l.finie_le ? L(", achats lus ", ", purchases read ") + ilYa(Date.now() / 1000 - l.finie_le) : "") + '. <a href="#" id="coMaj">' + L("Relire les ventes", "Read sales again") + "</a></p>";
+      " " + L("Ventes lues ", "Sales read ") + ilYa(r.age) + (l.finie_le ? L(", achats lus ", ", purchases read ") + ilYa(Date.now() / 1000 - l.finie_le) : "") + '. <a href="#" id="coMaj">' + L("Relire les ventes", "Read sales again") + "</a><br>" +
+      L("Mise à jour automatique : les ventes toutes les heures, les achats Shein vers 9 h, 13 h, 18 h et 22 h (Chrome ouvert et connecté à Shein, extension 3.8).", "Automatic update: sales every hour, Shein orders around 9 am, 1 pm, 6 pm and 10 pm (Chrome open and signed in to Shein, extension 3.8).") + "</p>";
     // une nouvelle lecture ne doit pas effacer le prix en train d'être tapé
     var actif = document.activeElement, saisie = actif && actif.dataset && actif.dataset.prix ? { id: actif.dataset.prix, valeur: actif.value } : null;
     enRendu = true; $("#co").innerHTML = h; enRendu = false;
@@ -215,5 +216,6 @@ function pageCompta() {
       if ($("#coAuto")) $("#coAuto").onclick = function () { choix({ auto: true }); };
     }
   }
+  ETAT.minuteur = setInterval(function () { if (!COMPTA.ouvert) charger(); }, 300000);      // page laissée ouverte (pas pendant une correction)
   charger();
 }
