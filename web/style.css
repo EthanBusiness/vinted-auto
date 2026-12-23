@@ -464,6 +464,8 @@ kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px
 .en-lot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
 .en-lot h2 { margin: 0 0 4px; }
 .en-no { font-weight: 700; font-variant-numeric: tabular-nums; }
+.en-table td.n { white-space: normal; }
+.en-table td.n .petit { white-space: nowrap; margin: 2px 0; }
 .en-tard { color: var(--rouge); font-weight: 600; }
 .en-session { max-width: 1060px; margin: 0 auto; }
 .en-barre { height: 6px; border-radius: 6px; background: var(--fond2); overflow: hidden; margin: 10px 0 16px; }

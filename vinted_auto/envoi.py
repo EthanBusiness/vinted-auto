@@ -36,12 +36,17 @@ def _livre(achat) -> bool:
     return bool(achat) and achat["etat"] in compta.LIVRE
 
 
-def servir_les_urgents(lignes: list):
-    """Deux ventes du même article dans la même variante, un seul arrivé : il part pour la vente qui presse le plus.
+def repartir_les_arrivages(lignes: list, choix: dict, emballees: set):
+    """Plusieurs ventes du même article dans la même variante, pas encore tout arrivé : ce qui est livré sert la vente la plus
+    ancienne d'abord, comme dans Comptabilité (décision d'Ethan, 2026-12-23). Avant elle passent les colis dont on sait qu'ils ont
+    déjà pris un article : partis, emballés, ou « Je l'ai ».
     Note aussi l["doute"] : l'achat est plus vieux que la vente à laquelle il a été rapproché."""
     # ventes dont Ethan a choisi lui-même l'achat dans Comptabilité : on n'y touche pas, et il n'y a pas de doute
     choisies = {m["vente"] for m in db.q("SELECT vente FROM compta_manuel WHERE achat != ''")}
     douteux = {l["achat"]["id"] for l in lignes if l["id"] not in choisies and panier.avant_vente(l)}
+
+    def rang(l):
+        return (0 if l["parti"] or l["commande"] in emballees else 1 if choix.get(l["id"]) == "ai" else 2, l["date"])
     piles = defaultdict(list)
     for l in lignes:
         if l["achat"] and l["id"] not in choisies:
@@ -52,7 +57,7 @@ def servir_les_urgents(lignes: list):
         sans = [l for l in lignes if gid and not l["achat"] and not l["regle"] and l["gid"] == gid and panier._meme_variante(achats[0], l["variante"])]
         for l in pile:
             l["achat"] = None
-        for l, a in zip(sorted(pile + sans, key=lambda l: (l["limite"] or "9", l["date"])), achats):
+        for l, a in zip(sorted(pile + sans, key=rang), achats):
             l["achat"] = a
     for l in lignes:
         l["doute"] = bool(l["achat"]) and l["achat"]["id"] in douteux
@@ -63,7 +68,7 @@ def situation(l: dict, choix: str) -> str:
     if choix == "ai":
         return "ici"
     if choix == "pas":
-        return "en_route" if l["achat"] and not _livre(l["achat"]) else "pas"
+        return "pas"
     if l["achat"]:
         return "en_route" if not _livre(l["achat"]) else "douteux" if l["doute"] else "ici"
     return "inconnu"
@@ -72,14 +77,19 @@ def situation(l: dict, choix: str) -> str:
 def colis() -> dict | None:
     """{"prets", "douteux", "en_route", "inconnus", "faits"} : un colis par commande Vinted. None si les ventes sont à lire."""
     unites = _unites()
-    lignes = panier.ventes_a_preparer() if unites is not None else None
+    faits = {x["commande"]: x["quand"] for x in db.q("SELECT * FROM envoi_faits")}
+    lignes = panier.ventes_a_preparer(set(faits)) if unites is not None else None
     if lignes is None:
         return None
     for l in lignes:
-        l["limite"] = unites[l["id"]]["limite"]
-    servir_les_urgents(lignes)
+        l["commande"] = unites[l["id"]]["commande"]
     choix = {x["vente"]: x["etat"] for x in db.q("SELECT * FROM envoi_choix")}
-    faits = {x["commande"]: x["quand"] for x in db.q("SELECT * FROM envoi_faits")}
+    repartir_les_arrivages(lignes, choix, set(faits))
+    lignes = [l for l in lignes if not l["parti"]]
+    for l in lignes:      # « Je ne l'ai pas » vaut pour l'article déjà livré : si le sien est en route, le colis reviendra à son arrivée
+        if choix.get(l["id"]) == "pas" and l["achat"] and not _livre(l["achat"]):
+            db.ex("DELETE FROM envoi_choix WHERE vente = ? AND etat = 'pas'", (l["id"],))
+            del choix[l["id"]]
     par_commande = {}
     for l in lignes:
         u, a = unites[l["id"]], l["achat"]
@@ -341,7 +351,8 @@ def r_demander(h):
 
 
 def r_fait(h):
-    """Pendant la session : colis fait, mis de côté (pas trouvé), ou retour en arrière. Hors session : etat '' remet un colis fait dans la liste."""
+    """Pendant la session : colis fait, mis de côté (pas trouvé), ou retour en arrière. Hors session : « Déjà emballé »
+    (colis fait sans passer par la session), et etat '' le remet dans la liste."""
     d = h.corps_json()
     commande, etat = str(d.get("commande") or ""), d.get("etat")
     if etat not in ("fait", "cote", ""):
@@ -351,8 +362,10 @@ def r_fait(h):
         dans = any(c["commande"] == commande for c in s.get("colis", []))
         if d.get("session") and (d["session"] != s.get("id") or not dans):
             raise ValueError("De nouveaux bordereaux ont été préparés entre-temps : recharge la page.")
-        if not dans and etat:
+        if not dans and etat == "cote":
             raise ValueError("Ce colis n'est pas dans la session.")
+        if not dans and etat and commande not in {u["commande"] for u in (_unites() or {}).values()}:
+            raise ValueError("Vente introuvable : actualise la page.")
         if etat == "fait":
             db.ex("INSERT OR REPLACE INTO envoi_faits(commande, quand) VALUES (?, ?)", (commande, time.time()))
         else:

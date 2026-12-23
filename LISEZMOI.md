@@ -154,7 +154,8 @@ Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas 
 
 - **Je ne l'ai pas** / **Je l'ai** corrige la liste. À part : à vérifier dans ton stock (acheté avant la vente), en route, aucun achat trouvé
   (choisis l'achat Shein dans Comptabilité, ou clique sur « Je l'ai »).
-- Un lot de plusieurs articles attend que tout soit arrivé. Deux ventes du même article : le premier arrivé va à la plus urgente.
+- Un lot de plusieurs articles attend que tout soit arrivé. Deux ventes du même article : le premier arrivé va à la plus ancienne.
+- Colis fait sans passer par la session : bouton **Déjà emballé**, il quitte la liste et son article n'est plus proposé pour une autre vente.
 - « Livré » vient de tes commandes Shein (relues toutes les 2 heures de 9 h à 21 h, ou avec le lien en bas de page).
 - **Alerte** : dès que des colis sont arrivés et pas encore envoyés, l'onglet Envoi passe en rouge dans le menu avec leur nombre, et un
   bandeau l'indique sur le tableau de bord. Le bandeau passe au rouge si l'un d'eux doit partir dans les 24 heures.

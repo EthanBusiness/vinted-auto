@@ -87,9 +87,11 @@ def _meme_variante(achat: dict, nom: str) -> bool:
     return bool(nom) and atelier._norm(nom) in [atelier._norm(achat["variante"])] + [atelier._norm(x) for x in achat["variante"].split(" / ")]
 
 
-def ventes_a_preparer() -> list | None:
+def ventes_a_preparer(emballees: set | None = None) -> list | None:
     """Les ventes dont le colis n'est pas préparé, chacune avec sa fiche Shein, sa variante et son achat (ou None). Sert aussi à
-    l'onglet « Envoi ». None si les ventes ne sont pas encore lues."""
+    l'onglet « Envoi ». None si les ventes ne sont pas encore lues.
+    emballees (onglet « Envoi ») : commandes qu'Ethan a notées emballées. On ajoute alors, avec l["parti"], les ventes déjà parties
+    qui ont pris un article livré à Ethan sans que le rapprochement le sache."""
     c = db.q1("SELECT valeur FROM cache WHERE cle = 'compta_ventes'")
     if not c:
         return None
@@ -101,14 +103,22 @@ def ventes_a_preparer() -> list | None:
     catalogue = Catalogue(achetes)
     lignes = []
     for v in vendus:
-        if v["famille"] != "en_cours" or not v.get("a_preparer") or (manuels.get(v["id"]) or {}).get("ecartee"):
+        if (manuels.get(v["id"]) or {}).get("ecartee"):
             continue
+        parti = not (v["famille"] == "en_cours" and v.get("a_preparer"))
+        if parti:
+            if emballees is None or v["famille"] not in ("en_cours", "encaissee"):
+                continue
+            a = (liens.get(v["id"]) or {}).get("achat")
+            # partie alors que « son » achat n'est pas livré : elle a forcément pris l'article d'une autre vente
+            if v["commande"] not in emballees and not (v["envoyee"] and a and a["etat"] not in compta.LIVRE):
+                continue
         ch = choix.get(v["id"]) or {}
         lien = ch.get("lien") or v["lien"]
         temu = not ch.get("lien") and (v["sku"].upper().startswith("TEMU-") or atelier.boutique(lien) == "temu")
         l = {k: v[k] for k in ("id", "date", "compte", "titre", "photo", "prix")}
         l.update({"gid": "", "variante": "", "variante_id": "", "variantes": []}, lien=lien, temu=temu, choix=ch.get("etat") or "",
-                 achat=(liens.get(v["id"]) or {}).get("achat"), regle=v["id"] in liens)
+                 achat=(liens.get(v["id"]) or {}).get("achat"), regle=v["id"] in liens, parti=parti)
         if not temu:
             l.update(catalogue.article(v, ch))
         lignes.append(l)
