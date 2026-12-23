@@ -117,7 +117,7 @@ function pleinAcces() { return ETAT.role === "admin" || ETAT.role === "equipe"; 
 function enLigne() { return !!(ETAT.etat && ETAT.etat.en_ligne); }
 function extensionPresente() { return !!document.documentElement.getAttribute("data-extension-vinted"); }
 function versionExtension() { return (document.documentElement.getAttribute("data-extension-vinted") || "").split(".").map(Number); }
-function extensionAncienne() { var v = versionExtension(); return !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < 5)); }
+function extensionAncienne() { var v = versionExtension(); return !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < (ETAT.role === "admin" ? 8 : 5))); }      // 3.8 : achats Shein relus tout seuls (Ethan)
 function envoyerAExtension(produits) {
   if (produits && produits.length) window.postMessage({ source: "vinted-auto-site", type: "lire", produits: produits }, location.origin);
 }
@@ -234,7 +234,7 @@ function rafraichirEtat() {
       if (manque.length && e.role === "admin") b += '<div class="alerte orange">' + L("À faire une seule fois : remplir ", "One-time setup: fill in ") + esc(manque.join(", ")) + L(" dans ", " in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</div>";
       var surCePC = e.local || e.en_ligne;
       if (surCePC && !extensionPresente()) b += '<div class="alerte orange">' + L("L'extension « lecteur Shein et Temu » n'est pas installée dans ce navigateur : ", "The “Shein and Temu reader” extension is not installed in this browser: ") + '<a href="#extension">' + L("l'installer (2 minutes)", "install it (2 minutes)") + "</a>.</div>";
-      else if (surCePC && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour pour lire la catégorie Shein de tes best-sellers : ", "Update the extension so it reads your best-sellers' Shein category: ") + '<a href="#extension">' + L("comment faire (2 minutes)", "how to (2 minutes)") + "</a>.</div>";
+      else if (surCePC && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour pour que tes achats Shein se relisent tout seuls : ", "Update the extension so your Shein orders are read automatically: ") + '<a href="#extension">' + L("comment faire (2 minutes)", "how to (2 minutes)") + "</a>.</div>";
     }
     $("#bandeau").innerHTML = b;
     return e;

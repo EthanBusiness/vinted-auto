@@ -138,6 +138,32 @@ def lancer_rafraichir():
 
 # ---------------------------------------------------------------- achats (Shein, envoyés par l'extension)
 
+HEURES_ACHATS = (9, 13, 18, 22)      # relecture automatique : peu de passages, Shein affiche une vérification si on vient trop souvent
+ACHATS_AUTO = {"prochain": 0.0}      # pas de nouvelle demande avant (une lecture vient d'être confiée à un Chrome)
+
+
+def dernier_passage(t: float) -> float:
+    """La dernière heure de relecture prévue avant t (celle de 22 h la veille si on est le matin)."""
+    a, m, j = time.localtime(t)[:3]
+    return max(x for x in (time.mktime((a, m, j - veille, h, 0, 0, 0, 0, -1)) for veille in (0, 1) for h in HEURES_ACHATS) if x <= t)
+
+
+def achats_a_relire_auto() -> bool:
+    """Vrai si l'extension doit relire les commandes Shein toute seule. PC éteint à l'heure prévue : ce sera dès que Chrome est ouvert.
+    La toute première lecture reste un clic d'Ethan (elle est longue)."""
+    now = time.time()
+    lecture = json.loads(db.reglage("compta_lecture") or "{}")
+    if not lecture.get("finie_le") or lecture["finie_le"] >= dernier_passage(now):
+        return False
+    if lecture.get("en_cours") and now - lecture.get("maj", 0) < 180:
+        return False
+    with _verrou:
+        if now < ACHATS_AUTO["prochain"]:
+            return False
+        ACHATS_AUTO["prochain"] = now + 600
+    return True
+
+
 def _texte(v, n=200) -> str:
     return str(v if v is not None else "")[:n]
 
@@ -427,6 +453,7 @@ def r_achats(h):
             champs["problemes"] = (anciens + refus + remarques)[:20]
         if d.get("fini"):
             champs["finie_le"] = time.time()
+            ACHATS_AUTO["prochain"] = 0.0
             champs["lu_depuis"] = json.loads(db.reglage("compta_lecture") or "{}").get("visee", debut_lecture())
         _noter_lecture(**champs)
     h.json({"ok": True, "refus": refus})

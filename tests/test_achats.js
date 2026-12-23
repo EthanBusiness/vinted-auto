@@ -85,6 +85,31 @@ function shein(req, res) {
     if (lectures.GSO0000000001A !== 1 || lectures.GSO0000000002B !== 2) throw new Error("relectures : " + JSON.stringify(lectures));
     if (r2.achats.paye !== 15.5) throw new Error("payé " + r2.achats.paye);
     ok("Relecture : seule la commande dont l'état a changé est relue");
+    // Relecture automatique : on fait croire que la dernière lecture date d'il y a deux jours
+    const vieillir = () => execFileSync(PY, ["-c", `import sqlite3, json, sys, time, glob, os
+f = [x for x in glob.glob(os.path.join(sys.argv[1], "*")) if os.path.isfile(x) and open(x, "rb").read(15) == b"SQLite format 3"][0]
+c = sqlite3.connect(f, timeout=20)
+e = json.loads(c.execute("SELECT valeur FROM reglages WHERE cle = 'compta_lecture'").fetchone()[0])
+e["finie_le"] = time.time() - 2 * 86400
+c.execute("UPDATE reglages SET valeur = ? WHERE cle = 'compta_lecture'", (json.dumps(e),))
+c.commit()`, DONNEES]);
+    const lecture = async () => (await (await fetch(url + "api/compta")).json()).achats.lecture;
+    const ongletsShein = () => ctx.pages().filter(x => /shein/.test(x.url())).length;
+    // l'onglet laissé ouvert par le premier essai (pas connecté) n'est pas concerné
+    for (const x of ctx.pages()) if (/shein/.test(x.url())) await x.close();
+    vieillir();
+    const vieux = (await lecture()).finie_le;
+    await jusqua(async () => (await lecture()).finie_le > vieux + 86400, "relecture automatique", 90000);
+    await jusqua(() => !ongletsShein(), "onglet Shein refermé");
+    ok("Lecture trop ancienne : l'extension relit les commandes toute seule et referme l'onglet Shein");
+    connecte = false;
+    vieillir();
+    await jusqua(async () => /Relecture automatique impossible/.test((await lecture()).erreur), "erreur montrée", 90000);
+    await jusqua(() => !ongletsShein(), "onglet Shein refermé après l'échec");
+    connecte = true;
+    await p.click("#coAchats");
+    await jusqua(async () => { const l = await lecture(); return !l.erreur && l.finie_le > Date.now() / 1000 - 60; }, "lecture à la main après l'échec", 60000);
+    ok("Plus connecté à Shein : message dans Comptabilité, aucun onglet laissé ouvert, et le bouton marche toujours");
     if (erreurs.length) throw new Error("Erreurs JavaScript : " + erreurs.join(" | "));
     code = 0; console.log("\nTout est bon.");
   } catch (e) { console.error("\n✘ " + e.message); }
