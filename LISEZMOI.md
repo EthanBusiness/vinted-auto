@@ -40,6 +40,8 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 Page **Comptes**, carte **Mode chauffage** : coche les comptes neufs, choisis le nombre d'annonces par jour (5 par défaut)
 et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Mettre en chauffage**.
 
+- **Nouveau compte** : dès qu'il est relié à Scalency, il passe tout seul en chauffage (5 par jour pendant 7 jours), puis
+  publie normalement. Les comptes déjà là avant la version 4.20.1 ne changent pas.
 - Tu publies ou valides autant d'annonces que tu veux : la limite du jour part vers Scalency, le reste passe en
   « En attente (chauffage) » et part les jours suivants à partir de 8 h, dans l'ordre. Rien ne se perd si le site redémarre.
 - Les annonces encore en file chez Scalency comptent dans la limite. Si tu actives le mode alors que trop d'annonces y

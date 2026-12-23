@@ -1252,7 +1252,8 @@ function carteChauffage(cs) {
   var z = $("#chauffage"); if (!z) return;
   var premier = cs.filter(function (c) { return c.chauffe && c.chauffe.actif; })[0];
   z.innerHTML = '<div class="carte"><h2>' + L("Mode chauffage (comptes neufs)", "Warm-up mode (new accounts)") + '</h2><p class="aide">' +
-    L("Un compte en chauffage ne reçoit que quelques annonces par jour. Les autres annonces validées attendent ici et partent les jours suivants, dans l'ordre.", "An account in warm-up only gets a few listings per day. The other approved listings wait here and go on the following days, in order.") + "</p>" +
+    L("Un compte en chauffage ne reçoit que quelques annonces par jour. Les autres annonces validées attendent ici et partent les jours suivants, dans l'ordre.", "An account in warm-up only gets a few listings per day. The other approved listings wait here and go on the following days, in order.") + " <b>" +
+    L("Tout nouveau compte relié à Scalency y passe tout seul : 5 par jour pendant 7 jours, puis il publie normalement.", "Every new account linked to Scalency starts here by itself: 5 per day for 7 days, then it posts normally.") + "</b></p>" +
     '<div class="comptes-choix">' + cs.map(function (c) {
       return '<label class="compte-case"><input type="checkbox" class="ch" value="' + esc(c.id) + '">' + avatar(c) + "<span>" + esc(c.login) + "<small>" + etatChauffe(c) + "</small></span></label>";
     }).join("") + "</div>" +
@@ -1443,7 +1444,7 @@ function pageReglages() {
         var avant = champ && champ.value.trim() ? api("POST", "/api/reglages", { cles: (function () { var o = {}; o[champ.dataset.cle] = champ.value.trim(); var u = $('[data-cle="SUPABASE_URL"]'); if (u && u.value.trim()) o.SUPABASE_URL = u.value.trim(); return o; })() }) : Promise.resolve();
         b.disabled = true; b.textContent = "…";
         avant.then(function () { return api("POST", "/api/tester", { quoi: b.dataset.test }); })
-          .then(function (r) { toast("✔ " + r.message, 7000); rafraichirEtat().then(pageReglages); })
+          .then(function (r) { toast("✔ " + r.message, 7000); rafraichirEtat().then(function () { if (lireHash().page === "reglages") pageReglages(); }); })
           .catch(function (e) { toast("" + e.message, 9000); b.disabled = false; b.textContent = L("Tester", "Test"); });
       };
     });
