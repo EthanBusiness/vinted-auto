@@ -161,13 +161,20 @@ assert sorted(x["id"] for x in a_lire) == ["cat-24616628", "cat-777777"] and ven
 ventes.recevoir_categorie("777777", {"pret": True, "cat_id": "3218", "categorie": "Lampes de table"})
 i = ventes.idees_niche(0)
 assert i["lignes"][0]["recherche"] == "https://fr.shein.com/categorie-c-3218.html" and i["lignes"][0]["categorie"] == "Lampes de table", i
-ventes._LECTURE_CAT["prochaine"] = 0
-assert ventes.categories_a_lire() == [], "déjà essayé il y a moins de 6 h"
+ventes.LECTURE_CAT["prochaine"] = 0
+assert ventes.categories_a_lire() == [], "déjà essayé il y a moins d'une heure"
 db.ex("UPDATE categories_shein SET quand = 0")
-ventes._LECTURE_CAT["prochaine"] = 0
+ventes.LECTURE_CAT["prochaine"] = 0
 assert [x["id"] for x in ventes.categories_a_lire()] == ["cat-24616628"]
 ventes.recevoir_categorie("24616628", {"bloque": True})
-assert ventes._LECTURE_CAT["prochaine"] > time.time() + 5 * 3600
+assert ventes.LECTURE_CAT["prochaine"] > time.time() + 1700 and ventes.categories_a_lire() == []
+e = ventes.etat_categories(ventes.classement(30)["lignes"])
+assert e["lues"] == 1 and e["reste"] == 1 and e["bloque"] and not e["extension"], e
+ventes.recevoir_categorie("777777", {"pret": True, "cat_id": "3218", "categorie": "Lampes de table"})
+assert not ventes.LECTURE_CAT["bloque"], "une fiche lue lève la pause"
+# Fiche d'un autre pays : lue sur le Shein français (us.shein.com affiche une vérification depuis la France)
+assert ventes.lien_shein_fr("https://us.shein.com/Leg-Warmers-p-565724518.html?x=1") == "https://fr.shein.com/Leg-Warmers-p-565724518.html"
+assert ventes.lien_shein_fr("https://m.shein.com/fr/Robe-p-24616628.html") == "https://fr.shein.com/Robe-p-24616628.html"
 f = {"titre": "Robe", "lien": ROBE, "goods_id": "24616628", "cat_id": "1727", "categorie": "Robes courtes", "images": ["https://x/y.jpg"], "prix": 8}
 atelier.creer_brouillon(f)
 assert ventes.classement(30)["lignes"][0]["recherche"].endswith("-c-1727.html")

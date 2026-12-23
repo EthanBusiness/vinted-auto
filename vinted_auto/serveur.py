@@ -858,8 +858,9 @@ def r_preparation(h):
 def r_a_lire(h):
     produits = atelier.produits_a_lire()
     # L'en-tête vient de l'extension 3.5 ou plus récente, la première à lire la catégorie Shein
-    if not produits and h.headers.get("X-Vinted-Extension"):
-        produits = ventes.categories_a_lire()
+    if h.headers.get("X-Vinted-Extension"):
+        ventes.LECTURE_CAT["vu"] = time.time()
+        produits = produits or ventes.categories_a_lire()
     h.json({"produits": produits})
 
 

@@ -1444,7 +1444,7 @@ function pageReglages() {
         var avant = champ && champ.value.trim() ? api("POST", "/api/reglages", { cles: (function () { var o = {}; o[champ.dataset.cle] = champ.value.trim(); var u = $('[data-cle="SUPABASE_URL"]'); if (u && u.value.trim()) o.SUPABASE_URL = u.value.trim(); return o; })() }) : Promise.resolve();
         b.disabled = true; b.textContent = "…";
         avant.then(function () { return api("POST", "/api/tester", { quoi: b.dataset.test }); })
-          .then(function (r) { toast("✔ " + r.message, 7000); rafraichirEtat().then(pageReglages); })
+          .then(function (r) { toast("✔ " + r.message, 7000); rafraichirEtat().then(function () { if (lireHash().page === "reglages") pageReglages(); }); })
           .catch(function (e) { toast("" + e.message, 9000); b.disabled = false; b.textContent = L("Tester", "Test"); });
       };
     });
