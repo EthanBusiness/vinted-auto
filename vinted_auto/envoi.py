@@ -3,8 +3,8 @@ et la session d'envoi (un colis à l'écran, Entrée, le suivant).
 
 - « Chez toi » = l'achat Shein rapproché de la vente (compta.py, panier.py) est livré. Rien n'est supposé : un achat plus vieux
   que la vente, ou une vente sans achat reconnu, est montré à part et c'est Ethan qui dit s'il a l'article.
-- Les bordereaux viennent de Scalency (GET /orders/{id}/label). On ajoute en bas de chacun son numéro dans le lot, le numéro de
-  transaction et le SKU. Seuls les bordereaux réellement dans le PDF font partie de la session, dans le même ordre.
+- Les bordereaux viennent de Scalency (GET /orders/{id}/label). On ajoute en bas de chacun le numéro de transaction,
+  et rien d'autre (décision d'Ethan, 2026-12-23). Seuls les bordereaux réellement dans le PDF font partie de la session, dans le même ordre.
 - Rien n'est envoyé à Vinted : « colis fait » est noté ici. La vente quitte l'onglet quand Scalency la voit expédiée.
 """
 import io
@@ -18,7 +18,6 @@ from concurrent.futures import ThreadPoolExecutor
 from . import atelier, compta, config, db, panier, scalency
 
 PDF = config.DONNEES / "bordereaux.pdf"      # le dernier lot seulement (il contient des adresses d'acheteurs)
-FORMATS = ("etiquette", "a4")
 ETAT = {"en_cours": False, "faits": 0, "total": 0, "erreur": ""}
 _verrou = threading.Lock()
 
@@ -40,9 +39,9 @@ def _livre(achat) -> bool:
 def servir_les_urgents(lignes: list):
     """Deux ventes du même article dans la même variante, un seul arrivé : il part pour la vente qui presse le plus.
     Note aussi l["doute"] : l'achat est plus vieux que la vente à laquelle il a été rapproché."""
-    douteux = {l["achat"]["id"] for l in lignes if panier.avant_vente(l)}
-    # ventes dont Ethan a choisi lui-même l'achat dans Comptabilité : on n'y touche pas
+    # ventes dont Ethan a choisi lui-même l'achat dans Comptabilité : on n'y touche pas, et il n'y a pas de doute
     choisies = {m["vente"] for m in db.q("SELECT vente FROM compta_manuel WHERE achat != ''")}
+    douteux = {l["achat"]["id"] for l in lignes if l["id"] not in choisies and panier.avant_vente(l)}
     piles = defaultdict(list)
     for l in lignes:
         if l["achat"] and l["id"] not in choisies:
@@ -134,42 +133,24 @@ def _photo_shein(achat, l) -> str:
 # ---------------------------------------------------------------- le PDF
 
 MM = 72 / 25.4
-L_ETIQ, H_ETIQ, BANDE = 100 * MM, 150 * MM, 13 * MM
-L_A4, H_A4 = 210 * MM, 297 * MM
+L_ETIQ, H_ETIQ, BANDE = 100 * MM, 150 * MM, 8 * MM
 
 
-def _txt(s: str) -> str:
-    s = s.replace("’", "'").encode("cp1252", "replace").decode("cp1252")
-    return "<" + s.encode("cp1252").hex() + ">"
+def _bande(transaction: str) -> str:
+    """Le bas de l'étiquette : le numéro de transaction, centré. Écrit en langage PDF, pour ne pas ajouter d'outil."""
+    t, taille = re.sub(r"[^0-9A-Za-z-]", "", transaction), 15
+    largeur = len(t) * taille * 0.556      # largeur d'un chiffre en Helvetica gras
+    return f"q 1 g 0 0 {L_ETIQ:.2f} {BANDE:.2f} re f BT 0 g /VAG {taille} Tf {(L_ETIQ - largeur) / 2:.2f} 7 Td ({t}) Tj ET Q"
 
 
-def _bande(numero: int, total: int, c: dict) -> str:
-    """Le bas de l'étiquette : grand numéro du lot, transaction, SKU. Écrit en langage PDF, pour ne pas ajouter d'outil."""
-    a = c["articles"][0]
-    plus = f" + {len(c['articles']) - 1} article(s)" if len(c["articles"]) > 1 else ""
-    sku = (a["sku"] or "sans SKU")[:34] + plus
-    detail = " · ".join(x for x in (a["variante"][:24], a["titre"]) if x)[:52]
-    gros = 22 if numero < 100 else 15
-    noir = 38
-    largeur_no = len(str(numero)) * gros * 0.556
-    y = BANDE
-    return (f"q 1 g 0 0 {L_ETIQ:.2f} {y:.2f} re f 0 g 6 4 {noir} {y - 8:.2f} re f "
-            f"BT 1 g /VAG {gros} Tf {6 + (noir - largeur_no) / 2:.2f} {4 + (y - 8 - gros * 0.72) / 2:.2f} Td {_txt(str(numero))} Tj ET "
-            f"BT 0 g /VAG 11 Tf 50 {y - 13:.2f} Td {_txt('N° ' + (c['transaction'] or '?'))} Tj /VAN 7 Tf {_txt(f'   colis {numero} / {total}')} Tj ET "
-            f"BT 0 g /VAG 8 Tf 50 {y - 23:.2f} Td {_txt('SKU ' + sku)} Tj ET "
-            f"BT 0 g /VAN 6.5 Tf 50 {y - 32:.2f} Td {_txt(detail)} Tj ET Q")
-
-
-def assembler(lot: list, forme: str) -> bytes:
-    """lot = [(colis, octets du PDF reçu)] dans l'ordre. etiquette : une page de 10 × 15 cm par bordereau ; a4 : 4 par feuille."""
+def assembler(lot: list) -> bytes:
+    """lot = [(colis, octets du PDF reçu)] dans l'ordre : une page de 10 × 15 cm par bordereau (imprimante thermique)."""
     from pypdf import PageObject, PdfReader, PdfWriter, Transformation
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
-    polices = DictionaryObject({NameObject(cle): DictionaryObject({
-        NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
-        NameObject("/BaseFont"): NameObject(nom), NameObject("/Encoding"): NameObject("/WinAnsiEncoding")})
-        for cle, nom in (("/VAN", "/Helvetica"), ("/VAG", "/Helvetica-Bold"))})
-    etiquettes = []
-    for n, (c, octets) in enumerate(lot, 1):
+    polices = DictionaryObject({NameObject("/VAG"): DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"), NameObject("/BaseFont"): NameObject("/Helvetica-Bold")})})
+    sortie = PdfWriter()
+    for c, octets in lot:
         for page in PdfReader(io.BytesIO(octets)).pages:
             page.transfer_rotation_to_content()
             b = page.cropbox
@@ -180,24 +161,11 @@ def assembler(lot: list, forme: str) -> bytes:
                 (L_ETIQ - w * e) / 2, BANDE + (H_ETIQ - BANDE - h * e) / 2))
             texte = PageObject.create_blank_page(width=L_ETIQ, height=H_ETIQ)
             flux = DecodedStreamObject()
-            flux.set_data(_bande(n, len(lot), c).encode("ascii"))
+            flux.set_data(_bande(c["transaction"]).encode("ascii"))
             texte[NameObject("/Contents")] = flux
             texte[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): polices})
             feuille.merge_page(texte)
-            etiquettes.append(feuille)
-    sortie = PdfWriter()
-    if forme == "a4":
-        lc, hc = L_A4 / 2, H_A4 / 2
-        for i in range(0, len(etiquettes), 4):
-            page = PageObject.create_blank_page(width=L_A4, height=H_A4)
-            for k, et in enumerate(etiquettes[i:i + 4]):      # dans le sens de lecture
-                e = min((lc - 12) / L_ETIQ, (hc - 12) / H_ETIQ)
-                page.merge_transformed_page(et, Transformation().scale(e).translate(
-                    (k % 2) * lc + (lc - L_ETIQ * e) / 2, (1 - k // 2) * hc + (hc - H_ETIQ * e) / 2))
-            sortie.add_page(page)
-    else:
-        for et in etiquettes:
-            sortie.add_page(et)
+            sortie.add_page(feuille)
     for p in sortie.pages:
         p.compress_content_streams()
     s = io.BytesIO()
@@ -232,7 +200,7 @@ def _recuperer(c: dict):
         octets = scalency.bordereau(c["commande"])
         if not octets.startswith(b"%PDF"):
             raise scalency.ErreurScalency("le fichier reçu de Scalency n'est pas un PDF.")
-        assembler([(c, octets)], "etiquette")      # un PDF abîmé ne doit pas bloquer tout le lot
+        assembler([(c, octets)])      # un PDF abîmé ne doit pas bloquer tout le lot
         for a in c["articles"]:
             _grande_photo(a)
         return c, octets, ""
@@ -246,7 +214,7 @@ def _recuperer(c: dict):
             ETAT["faits"] += 1
 
 
-def preparer(liste: list, forme: str):
+def preparer(liste: list):
     try:
         with ThreadPoolExecutor(4) as pool:
             recus = list(pool.map(_recuperer, liste))      # map garde l'ordre
@@ -254,11 +222,11 @@ def preparer(liste: list, forme: str):
         rates = [{"commande": c["commande"], "titre": c["articles"][0]["titre"], "transaction": c["transaction"], "raison": r} for c, o, r in recus if not o]
         if not bons:
             raise ValueError("Aucun bordereau n'a pu être récupéré. " + (rates[0]["raison"] if rates else ""))
-        octets = assembler(bons, forme)
+        octets = assembler(bons)
         tmp = PDF.with_suffix(".tmp")
         tmp.write_bytes(octets)
         tmp.replace(PDF)
-        _enregistrer({"id": int(time.time() * 1000), "forme": forme, "colis": [c for c, _ in bons], "etats": {}, "rates": rates, "position": 0})
+        _enregistrer({"id": int(time.time() * 1000), "colis": [c for c, _ in bons], "etats": {}, "rates": rates, "position": 0})
     except Exception as e:  # noqa
         ETAT["erreur"] = str(e)
         if not isinstance(e, ValueError):
@@ -323,9 +291,6 @@ def r_choix(h):
 def r_bordereaux(h):
     """Prépare le PDF des colis cochés, dans l'ordre de la page. Le travail se fait en arrière-plan."""
     d = h.corps_json()
-    forme = d.get("forme") or "etiquette"
-    if forme not in FORMATS:
-        raise ValueError("Format inconnu.")
     voulus = {str(x) for x in (d.get("commandes") or [])}
     b = colis()
     liste = [c for c in (b or {}).get("prets", []) if c["commande"] in voulus and c["bordereau"]]
@@ -335,7 +300,7 @@ def r_bordereaux(h):
         if ETAT["en_cours"]:
             raise ValueError("Les bordereaux sont déjà en préparation.")
         ETAT.update(en_cours=True, faits=0, total=len(liste), erreur="")
-    threading.Thread(target=preparer, args=(liste, forme), daemon=True).start()
+    threading.Thread(target=preparer, args=(liste,), daemon=True).start()
     h.json({"ok": True, "total": len(liste)})
 
 

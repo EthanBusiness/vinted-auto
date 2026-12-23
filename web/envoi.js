@@ -1,11 +1,10 @@
 /* Vinted Auto : onglet « Envoi » (Ethan seul) : les colis qui peuvent partir, leurs bordereaux dans l'ordre, et la session d'envoi. */
 "use strict";
 
-var ENVOI = { sans: {}, deplies: {}, enSession: false, position: 0, forme: "" };
+var ENVOI = { sans: {}, deplies: {}, enSession: false, position: 0 };
 
 function pageEnvoi() {
   var minuteur = null, donnees = null, occupe = false, ecritures = 0, affiche = "";
-  try { ENVOI.forme = localStorage.getItem("va_envoi_forme") || "etiquette"; } catch (e) { ENVOI.forme = "etiquette"; }
   document.removeEventListener("keydown", ENVOI.touches);
   ENVOI.touches = touches;
   document.addEventListener("keydown", touches);
@@ -43,7 +42,7 @@ function pageEnvoi() {
   function article(c) {
     return "<td>" + c.articles.map(function (a) {
       return '<div class="co-article">' + image(a.photo_vinted) + image(a.photo_shein) + '<div><div class="t">' + esc(a.titre) + '</div><div class="m">' +
-        [a.variante, a.sku || L("sans SKU", "no SKU"), c.compte].filter(Boolean).map(esc).join(" · ") + "</div></div></div>";
+        [a.variante, a.sku, c.compte].filter(Boolean).map(esc).join(" · ") + "</div></div></div>";
     }).join("") + "</td>";
   }
   function bouton(c, etat, nom) { return '<button class="petit" data-choix="' + etat + '" data-c="' + esc(c.commande) + '">' + nom + "</button>"; }
@@ -80,7 +79,6 @@ function pageEnvoi() {
     var n = choisis().length, sansB = r.prets.filter(function (c) { return !c.bordereau; }).length;
     h += '<div class="carte"><div class="en-lot"><div><h2>' + r.prets.length + L(" colis à envoyer", " parcel(s) to ship") + '</h2><p class="aide" style="margin:0">' +
       (sansB ? sansB + L(" sans bordereau pour l'instant. ", " without a label yet. ") : "") + L("Les bordereaux sortiront dans l'ordre de cette liste.", "Labels will come out in the order of this list.") + '</p></div><div class="ligne">' +
-      '<select id="enForme" class="en-forme" aria-label="' + L("Format", "Format") + '"><option value="etiquette">' + L("Étiquettes 10 × 15 cm", "10 × 15 cm labels") + '</option><option value="a4">' + L("Feuilles A4, 4 par page", "A4 sheets, 4 per page") + "</option></select>" +
       '<button id="enPreparer" class="' + (s && !termine(s) ? "" : "principal") + '"' + (n && !r.lot.en_cours ? "" : " disabled") + ">" + L("Préparer ", "Prepare ") + n + L(" bordereau(x)", " label(s)") + "</button></div></div>";
     h += r.prets.length ? table(["", L("Article (Vinted, Shein)", "Item (Vinted, Shein)"), L("Transaction", "Transaction"), L("À envoyer avant", "Ship before"), L("Transporteur", "Carrier"), ""], r.prets.map(function (c) {
       return "<tr><td>" + (c.bordereau ? '<input type="checkbox" data-coche="' + esc(c.commande) + '" aria-label="' + L("Imprimer ce bordereau", "Print this label") + '"' + (ENVOI.sans[c.commande] ? "" : " checked") + ">" : "") + "</td>" + article(c) + transaction(c) + tdLimite(c) +
@@ -92,7 +90,7 @@ function pageEnvoi() {
     var jai = function (c) { return bouton(c, "ai", L("Je l'ai", "I have it")); };
     h += replie("douteux", r.douteux, L("À vérifier dans ton stock", "Check your stock"), L("Un achat Shein livré correspond, mais il date d'avant la vente : il est peut-être déjà parti chez un autre acheteur.", "A delivered Shein purchase matches, but it's older than the sale: it may already have gone to another buyer."), jai);
     h += replie("en_route", r.en_route, L("En route : acheté, pas encore livré", "On the way: bought, not delivered yet"), L("Ils passeront tout seuls dans la liste du haut quand Shein les aura livrés.", "They'll move to the list above by themselves once Shein has delivered them."), jai);
-    h += replie("inconnus", r.inconnus, L("Aucun achat Shein trouvé", "No Shein purchase found"), L("Pas encore achetés, achetés sur Temu, ou vendus sans SKU. Si tu as l'article chez toi, clique sur « Je l'ai ».", "Not bought yet, bought on Temu, or sold without a SKU. If you have the item at home, click “I have it”."),
+    h += replie("inconnus", r.inconnus, L("Aucun achat Shein trouvé", "No Shein purchase found"), L("Pas encore achetés, ou achetés ailleurs. Tu as l'article chez toi : clique sur « Je l'ai ». Tu peux aussi choisir son achat Shein dans Comptabilité, il passera en haut une fois livré.", "Not bought yet, or bought elsewhere. You have the item at home: click “I have it”. You can also pick its Shein purchase in Accounting, it will move up once delivered."),
       function (c) { return c.articles.some(function (a) { return a.choix === "pas"; }) ? bouton(c, "", L("Annuler « je ne l'ai pas »", "Undo “I don't have it”")) : jai(c); });
     h += replie("faits", r.faits, L("Colis faits, pas encore partis", "Parcels packed, not gone yet"), L("Ils disparaissent quand Scalency voit le colis chez le transporteur.", "They disappear once Scalency sees the parcel with the carrier."), function (c) { return '<button class="petit" data-refaire="' + esc(c.commande) + '">' + L("Remettre à envoyer", "Put back") + "</button>"; });
     h += '<p class="aide">' + L("Ventes lues ", "Sales read ") + ilYa(r.age) + (r.achats.finie_le ? L(", commandes Shein lues ", ", Shein orders read ") + ilYa(Date.now() / 1000 - r.achats.finie_le) : "") +
@@ -122,14 +120,12 @@ function pageEnvoi() {
   function brancher() {
     $$("[data-relire]").forEach(function (a) { a.onclick = function (e) { e.preventDefault(); charger(true); attendre(); }; });
     if ($("#enShein")) $("#enShein").onclick = lireShein;
-    if ($("#enForme")) {
-      $("#enForme").value = ENVOI.forme;
-      $("#enForme").onchange = function () { ENVOI.forme = this.value; try { localStorage.setItem("va_envoi_forme", this.value); } catch (e) { /* rien */ } };
+    if ($("#enPreparer")) {
       $("#enPreparer").onclick = function () {
         var s = donnees.session;
-        if (s && !termine(s) && !window.confirm(L("Le lot précédent n'est pas terminé. Le remplacer par de nouveaux bordereaux ? Leurs numéros changeront.", "The previous batch isn't finished. Replace it with new labels? Their numbers will change."))) return;
+        if (s && !termine(s) && !window.confirm(L("Le lot précédent n'est pas terminé. Le remplacer par de nouveaux bordereaux ?", "The previous batch isn't finished. Replace it with new labels?"))) return;
         this.disabled = true;
-        envoyer("/api/envoi/bordereaux", { forme: ENVOI.forme, commandes: choisis().map(function (c) { return c.commande; }) });
+        envoyer("/api/envoi/bordereaux", { commandes: choisis().map(function (c) { return c.commande; }) });
       };
     }
     if ($("#enSession")) $("#enSession").onclick = commencer;
@@ -155,9 +151,9 @@ function pageEnvoi() {
     var s = donnees.session, n = s.colis.length, i = ENVOI.position, c = s.colis[i], h = '<div class="en-session">';
     affiche = JSON.stringify(s);
     if (!c) {
-      var cote = s.colis.map(function (x, k) { return { c: x, k: k }; }).filter(function (x) { return s.etats[x.c.commande] === "cote"; }), faits = s.colis.filter(function (x) { return s.etats[x.commande] === "fait"; }).length;
+      var cote = s.colis.filter(function (x) { return s.etats[x.commande] === "cote"; }), faits = s.colis.filter(function (x) { return s.etats[x.commande] === "fait"; }).length;
       h += '<div class="carte"><h1>' + L("Session terminée", "Session finished") + "</h1><p>" + faits + " / " + n + L(" colis faits. Il ne reste qu'à les déposer.", " parcels packed. Now drop them off.") + "</p>" +
-        (cote.length ? '<div class="alerte orange">' + L("Bordereaux mis de côté :", "Labels set aside:") + "<br>" + cote.map(function (x) { return L("n° ", "no. ") + (x.k + 1) + " · " + esc(x.c.transaction) + " · " + esc(x.c.articles[0].titre); }).join("<br>") + "</div>" : "") +
+        (cote.length ? '<div class="alerte orange">' + L("Bordereaux mis de côté :", "Labels set aside:") + "<br>" + cote.map(function (x) { return esc(x.transaction) + " · " + esc(x.articles[0].titre); }).join("<br>") + "</div>" : "") +
         '<div class="en-actions"><button data-s="retour">' + L("← Colis précédent", "← Previous parcel") + '</button><button class="principal" data-s="quitter">' + L("Revenir à la liste", "Back to the list") + "</button></div></div></div>";
       $("#en").innerHTML = h; brancherSession(); return;
     }
@@ -167,12 +163,12 @@ function pageEnvoi() {
     else if (c.alerte === "a_verifier") h += '<div class="alerte orange">' + L("Cette vente a un souci sur Vinted (suspendue ou en litige). Vérifie-la avant d'envoyer.", "This sale has an issue on Vinted (suspended or disputed). Check it before shipping.") + "</div>";
     else if (c.alerte === "envoyee") h += '<div class="alerte orange">' + L("Scalency voit déjà ce colis comme envoyé.", "Scalency already sees this parcel as shipped.") + "</div>";
     if (etat) h += '<div class="alerte bleu">' + (etat === "fait" ? L("Tu as déjà marqué ce colis comme fait.", "You already marked this parcel as packed.") : L("Tu as mis ce colis de côté.", "You set this parcel aside.")) + "</div>";
-    h += '<div class="en-tete"><div class="en-numero">' + (i + 1) + '</div><div class="en-ref etire"><div class="l">' + L("Numéro de transaction, écrit en bas du bordereau", "Transaction number, printed at the bottom of the label") + '</div><div class="v"><small>' + esc(t.slice(0, -4)) + "</small>" + esc(t.slice(-4)) + "</div></div>" +
+    h += '<div class="en-tete"><div class="en-ref en-grand etire"><div class="l">' + L("Numéro de transaction, écrit en bas du bordereau", "Transaction number, printed at the bottom of the label") + '</div><div class="v"><small>' + esc(t.slice(0, -4)) + "</small>" + esc(t.slice(-4)) + "</div></div>" +
       '<div class="en-ref"><div class="l">' + L("Transporteur", "Carrier") + '</div><div class="v">' + esc(c.transporteur || "–") + "</div></div></div>";
     if (c.articles.length > 1) h += '<div class="alerte orange" style="margin:16px 0 0"><b>' + c.articles.length + L(" articles dans ce colis.", " items in this parcel.") + "</b></div>";
     h += c.articles.map(function (a) {
       return '<div class="en-article"><figure>' + grande(a.photo_vinted) + "<figcaption>Vinted</figcaption></figure><figure>" + grande(a.photo_shein) + '<figcaption>Shein</figcaption></figure><div><h2>' + esc(a.titre) + "</h2><dl>" +
-        "<dt>SKU</dt><dd>" + esc(a.sku || L("sans SKU", "no SKU")) + "</dd>" + (a.variante ? "<dt>" + L("Variante", "Variant") + "</dt><dd>" + esc(a.variante) + "</dd>" : "") +
+        (a.sku ? "<dt>SKU</dt><dd>" + esc(a.sku) + "</dd>" : "") + (a.variante ? "<dt>" + L("Variante", "Variant") + "</dt><dd>" + esc(a.variante) + "</dd>" : "") +
         "<dt>" + L("Vendu par", "Sold by") + "</dt><dd>" + esc(c.compte) + (c.acheteur ? L(" à ", " to ") + esc(c.acheteur) : "") + "</dd>" +
         (a.commande_shein ? "<dt>" + L("Commande Shein", "Shein order") + "</dt><dd>" + esc(a.commande_shein) + "</dd>" : "") + "</dl></div></div>";
     }).join("");

@@ -128,11 +128,18 @@ try:
     assert poster("choix", commande="ag-5", etat="")[0] == 200 and "5" in noms(lire()["prets"])
     ok("« Je l'ai », « Je ne l'ai pas » et retour en arrière")
 
+    achat = next(a["id"] for a in compta.unites_achetees() if a["goods_id"] == "7007")
+    assert ethan.json("POST", "/api/compta/vente", {"vente": "ag-9#0", "achat": achat})[0] == 200
+    r = lire()
+    assert "9" in noms(r["prets"]) and "7" in noms(r["inconnus"])
+    assert ethan.json("POST", "/api/compta/vente", {"vente": "ag-9#0", "auto": True})[0] == 200
+    ok("achat choisi par Ethan dans Comptabilité : le colis passe à envoyer, sans SKU commun")
+
     assert ethan.req("GET", "/api/envoi/bordereaux.pdf")[0] == 400
     prets = lire()["prets"]
 
-    def lot(forme, commandes):
-        code, r = poster("bordereaux", forme=forme, commandes=commandes)
+    def lot(commandes):
+        code, r = poster("bordereaux", commandes=commandes)
         assert code == 200, r
         for _ in range(80):
             r = lire()
@@ -142,24 +149,21 @@ try:
         assert not r["lot"]["erreur"], r["lot"]
         return r["session"], PdfReader(io.BytesIO(ethan.req("GET", "/api/envoi/bordereaux.pdf")[1]))
 
-    s, doc = lot("etiquette", [c["commande"] for c in reversed(prets)])
+    s, doc = lot([c["commande"] for c in reversed(prets)])
     ordre = [c["commande"] for c in s["colis"]]
     assert ordre == [c["commande"] for c in prets if c["commande"] not in ("ag-12", "ag-13")], ordre
     assert len(doc.pages) == len(ordre)
-    for n, (page, c) in enumerate(zip(doc.pages, s["colis"]), 1):
+    for page, c in zip(doc.pages, s["colis"]):
         t = page.extract_text()
-        assert c["transaction"] in t and f"colis {n} / {len(ordre)}" in t and (c["articles"][0]["sku"] or "sans SKU") in t, t
+        assert t.strip() == c["transaction"], t
         assert abs(float(page.mediabox.width) - 283.5) < 1 and abs(float(page.mediabox.height) - 425.2) < 1
-    ok("PDF et session dans le même ordre, avec numéro, transaction et SKU sur chaque bordereau")
+    ok("PDF et session dans le même ordre, avec le numéro de transaction et rien d'autre en bas")
     assert [x["commande"] for x in s["rates"]] == ["ag-13"] and "pas encore reçu" in s["rates"][0]["raison"]
     ok("bordereau introuvable : hors du PDF ET hors de la session, et signalé")
     assert not any("mark_printed" in q for _, q in faux_services.JOURNAL["bordereaux"]) and not faux_services.JOURNAL.get("bordereaux_demandes")
     ok("rien n'est noté imprimé ni demandé à Vinted sans un clic")
-    s4, doc = lot("a4", ordre)
-    assert len(doc.pages) == -(-len(ordre) // 4)
-    t = doc.pages[0].extract_text()
-    assert [c["commande"] for c in s4["colis"]] == ordre and all(c["transaction"] in t for c in s4["colis"][:4])
-    ok("feuilles A4 : quatre bordereaux par page, même ordre")
+    s4, _ = lot(ordre)
+    assert [c["commande"] for c in s4["colis"]] == ordre
 
     assert poster("fait", session=s["id"], commande=ordre[0], etat="fait")[0] == 400
     assert poster("fait", session=s4["id"], commande=ordre[0], etat="fait")[0] == 200
