@@ -2343,8 +2343,8 @@ def urls_photos(a: dict) -> list:
         return deja
     urls = []
     for i, nom in enumerate(noms, 1):
-        contenu = (IMAGES / nom).read_bytes()
-        urls.append(photos.envoyer(contenu, nom.rsplit(".", 1)[-1], f"annonce{a['id']}-{i}"))
+        contenu, ext = photos.alleger((IMAGES / nom).read_bytes(), nom.rsplit(".", 1)[-1])
+        urls.append(photos.envoyer(contenu, ext, f"annonce{a['id']}-{i}"))
     db.maj("annonces", a["id"], photos_en_ligne=urls)
     return urls
 

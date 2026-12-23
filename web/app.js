@@ -1465,10 +1465,15 @@ function pageReglages() {
       (enLigne()
         ? '<div class="carte"><h2>' + L("Mise à jour", "Update") + '</h2><p class="aide">' + L("Version : ", "Version: ") + esc(ETAT.etat.version) + L(". Le site se met à jour tout seul, pour toi et ton employée, à chaque modification envoyée sur GitHub.", ". The site updates by itself, for you and your employee, every time a change is sent to GitHub.") + "</p></div>"
         : '<div class="carte"><h2>' + L("Mise à jour", "Update") + '</h2><p id="mv" class="aide">' + L("Version installée : ", "Installed version: ") + esc(ETAT.etat.version) + '</p><button id="maj">' + L("Mettre à jour maintenant", "Update now") + "</button></div>") +
+      '<div class="carte" id="carteStockage"><h2>' + L("Photos en ligne (Supabase)", "Online photos (Supabase)") + '</h2><div id="stockage"><p class="aide">…</p></div></div>' +
       '<div class="carte"><h2>' + L("Tes données", "Your data") + '</h2><p class="aide">' + L("Comptes, articles, annonces, photos et clés, dans un seul fichier. Garde-le pour toi : il contient tes clés.", "Accounts, items, listings, photos and keys, in a single file. Keep it to yourself: it contains your keys.") + "</p>" +
         '<p><a class="bouton" href="/api/donnees.zip" download>' + (enLigne() ? L("Télécharger une sauvegarde", "Download a backup") : L("Exporter mes données (pour la mise en ligne)", "Export my data (to go online)")) + "</a></p>" +
         (enLigne() ? "<label>" + L("Importer les données d'un PC (fichier exporté depuis Vinted Auto sur ce PC)", "Import data from a PC (file exported from Vinted Auto on that PC)") + '</label><div class="ligne"><input type="file" id="fichierImport" accept=".zip" class="etire"><button id="importer">' + L("Importer", "Import") + '</button></div><p class="aide">' +
           L("Cela remplace les articles, annonces et comptes du site par ceux du fichier (une copie de l'ancienne base est gardée). Les clés déjà réglées ici sont gardées.", "This replaces the site's items, listings and accounts with those in the file (a copy of the old base is kept). Keys already set here are kept.") + "</p>" : "") + "</div>";
+    if (c.SUPABASE_URL.rempli && c.SUPABASE_KEY.rempli) api("GET", "/api/stockage").then(blocStockage).catch(function (e) {
+      if ($("#stockage")) $("#stockage").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>";
+    });
+    else $("#carteStockage").hidden = true;
     function enregistrerCles() {
       var cles = {}; $$("[data-cle]").forEach(function (i) { if (i.value.trim()) cles[i.dataset.cle] = i.value.trim(); });
       if (!Object.keys(cles).length) return toast(L("Rien à enregistrer : colle d'abord une clé.", "Nothing to save: paste a key first."));
@@ -1532,6 +1537,31 @@ function pageReglages() {
         .catch(function (e) { toast(e.message, 8000); b.disabled = false; b.textContent = "" + L("Mettre à jour maintenant", "Update now"); });
     };
   }).catch(function (e) { if ($("#r")) $("#r").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
+}
+
+function tailleFichiers(octets) {
+  var mo = octets / 1e6;
+  return mo >= 1000 ? (mo / 1000).toFixed(2).replace(".", L(",", ".")) + L(" Go", " GB") : Math.round(mo) + L(" Mo", " MB");
+}
+
+function blocStockage(s) {
+  var el = $("#stockage"); if (!el) return;
+  el.innerHTML = "<p>" + L("Place prise : ", "Space used: ") + "<b>" + tailleFichiers(s.octets) + "</b> (" + s.fichiers + L(" photos). Offre gratuite : 1 Go.", " photos). Free plan: 1 GB.") + "</p>" +
+    '<p class="aide">' + L("Une photo en ligne sert seulement à créer l'annonce. 3 jours après la publication, Vinted a sa copie et l'original reste sur ce site : celle de Supabase peut partir. Les photos des annonces pas encore publiées ou en échec sont toujours gardées.",
+      "An online photo is only used to create the listing. 3 days after publishing, Vinted has its copy and the original stays on this site: the Supabase one can go. Photos of listings not published yet or failed are always kept.") + "</p>" +
+    '<div class="ligne"><button class="principal" id="liberer"' + (s.inutiles ? "" : " disabled") + ">" + (s.inutiles ? L("Libérer ", "Free up ") + tailleFichiers(s.octets_inutiles) + " (" + s.inutiles + " photos)" : L("Rien à libérer", "Nothing to free up")) + "</button></div>" +
+    '<label><input type="checkbox" id="menageAuto" style="width:auto"' + (s.auto ? " checked" : "") + ">" + L("Faire ce ménage tout seul, une fois par jour", "Do this cleanup by itself, once a day") + "</label>";
+  $("#liberer").onclick = function () {
+    if (!confirm(L("Supprimer de Supabase ", "Delete from Supabase ") + s.inutiles + L(" photos qui ne servent plus ? Les annonces Vinted et les originaux ne bougent pas.", " photos no longer used? Vinted listings and originals are not touched."))) return;
+    var b = this; b.disabled = true; b.textContent = "…";
+    api("POST", "/api/stockage", { nettoyer: true }).then(function (r) { toast("✔ " + tailleFichiers(r.bilan.octets) + L(" libérés", " freed"), 7000); blocStockage(r); })
+      .catch(function (e) { toast(e.message, 9000); blocStockage(s); });
+  };
+  $("#menageAuto").onchange = function () {
+    var c = this; c.disabled = true;
+    api("POST", "/api/stockage", { auto: c.checked }).then(function (r) { toast(L("✔ Enregistré", "✔ Saved")); blocStockage(r); })
+      .catch(function (e) { toast(e.message, 9000); c.checked = !c.checked; c.disabled = false; });
+  };
 }
 
 function attendreRedemarrage() {

@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi
+from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -1284,6 +1284,26 @@ def r_tester(h):
     h.json({"ok": True, "message": msg})
 
 
+def r_stockage(h):
+    """Place prise par les photos en ligne (Supabase)."""
+    try:
+        h.json(menage.etat())
+    except photos.ErreurPhotos as e:
+        raise Refus(str(e))
+
+
+def r_stockage_changer(h):
+    """Ethan lance le ménage, ou active / coupe le ménage automatique."""
+    d = h.corps_json()
+    if "auto" in d:
+        db.set_reglage("menage_photos", "1" if d["auto"] else "0")
+    try:
+        bilan = menage.nettoyer() if d.get("nettoyer") else None
+        h.json({**menage.etat(), "bilan": bilan})
+    except photos.ErreurPhotos as e:
+        raise Refus(str(e))
+
+
 def r_maj_info(h):
     h.json({"version": VERSION, "disponible": "" if EN_LIGNE else maj.version_disponible(), "en_ligne": EN_LIGNE})
 
@@ -1485,6 +1505,8 @@ ROUTES = [
     ("GET", r"/api/reglages", r_reglages, PATRON),
     ("POST", r"/api/reglages", r_reglages_enregistrer, PATRON),
     ("POST", r"/api/tester", r_tester, PATRON),
+    ("GET", r"/api/stockage", r_stockage, PATRON),
+    ("POST", r"/api/stockage", r_stockage_changer, PATRON),
     ("GET", r"/api/maj", r_maj_info, PATRON),
     ("POST", r"/api/maj", r_maj, PATRON),
     ("POST", r"/api/extension/ouvrir", r_ouvrir_extension, ADMIN),
@@ -1542,6 +1564,7 @@ def main():
     threading.Thread(target=atelier.boucle_suivi, args=(stop,), daemon=True).start()
     threading.Thread(target=boucle_comptes, args=(stop,), daemon=True).start()
     threading.Thread(target=boucle_ventes, args=(stop,), daemon=True).start()
+    threading.Thread(target=menage.boucle, args=(stop,), daemon=True).start()
     if config.get("ANTHROPIC_API_KEY"):
         atelier.lancer(decrire_scenes_manquantes)
     atelier.reprendre_au_demarrage()
