@@ -218,6 +218,26 @@ def regler(ids: list, marche: bool, nb=PAR_JOUR, jours=JOURS):
     atelier.lancer(appliquer, [c["id"] for c in comptes])
 
 
+def chauffer_nouveaux(premiere_lecture: bool = False) -> int:
+    """Après chaque lecture des comptes Scalency : un compte jamais vu passe tout seul en chauffage (5 par jour, 7 jours),
+    à partir du jour où il est relié. Toute première lecture (logiciel neuf) : ce sont les comptes déjà en service."""
+    from . import atelier
+    if premiere_lecture:
+        db.ex("UPDATE comptes SET chauffage_vu = 1")
+        return 0
+    n = 0
+    for c in db.q("SELECT * FROM comptes WHERE chauffage_vu = 0"):
+        if atelier.compte_mort(c):
+            continue                    # pas encore relié à Scalency : ses 7 jours commenceront quand il le sera
+        if not c["chauffage"]:          # (déjà mis en chauffage à la main : on garde ces réglages)
+            db.ex("UPDATE comptes SET chauffage = 1, chauffage_debut = ?, chauffage_par_jour = ?, chauffage_jours = ? "
+                  "WHERE id = ?", (time.time(), PAR_JOUR, JOURS, c["id"]))
+            db.noter("chauffage", f"nouveau compte {c['login']} : {PAR_JOUR} par jour pendant {JOURS} jours", qui=("auto", 0))
+            n += 1
+        db.ex("UPDATE comptes SET chauffage_vu = 1 WHERE id = ?", (c["id"],))
+    return n
+
+
 def appliquer(ids: list):
     from . import atelier
     try:
