@@ -96,6 +96,13 @@ CREATE TABLE IF NOT EXISTS compta_manuel (vente TEXT PRIMARY KEY, achat TEXT DEF
 CREATE TABLE IF NOT EXISTS panier_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAULT '', lien TEXT DEFAULT '', variante TEXT DEFAULT '', variante_id TEXT DEFAULT '', quand REAL);
 -- Variantes d'une fiche Shein (goods_id) lues par l'extension pour les articles qui ne viennent pas de Vinted Auto
 CREATE TABLE IF NOT EXISTS panier_fiches (goods_id TEXT PRIMARY KEY, variantes TEXT DEFAULT '[]', quand REAL);
+-- Onglet « Stock Shein » : dernière lecture de la fiche des articles en ligne (dispo.py). premiers = prix de la 1re lecture ;
+-- acceptes = nouveaux prix validés par Ethan ; masques = alertes déjà vues
+CREATE TABLE IF NOT EXISTS dispo (
+    goods_id TEXT PRIMARY KEY, demande REAL DEFAULT 0, lu REAL DEFAULT 0, ratees INTEGER DEFAULT 0, ratee_le REAL DEFAULT 0,
+    en_vente TEXT DEFAULT '', stock INTEGER, variantes TEXT DEFAULT '[]', premiers TEXT DEFAULT '{}',
+    acceptes TEXT DEFAULT '{}', masques TEXT DEFAULT '{}'
+);
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """

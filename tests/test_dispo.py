@@ -1,0 +1,176 @@
+"""Onglet « Stock Shein » : ce qui est signalé, ce qui ne l'est jamais à tort, rythme de lecture, accès réservé à Ethan.
+Lancement : python tests/test_dispo.py
+"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RACINE))
+sys.path.insert(0, str(RACINE / "tests"))
+
+import faux_services  # noqa: E402
+from test_en_ligne import Client, demarrer, port_libre  # noqa: E402
+
+faux = ThreadingHTTPServer(("127.0.0.1", 0), faux_services.H)
+threading.Thread(target=faux.serve_forever, daemon=True).start()
+DOSSIER = tempfile.mkdtemp(prefix="va-dispo-")
+os.environ.update({
+    "VINTED_AUTO_DONNEES": DOSSIER,
+    "SCALENCY_BASE_URL": f"http://127.0.0.1:{faux.server_address[1]}/api/pub/public_api/v1",
+    "SCALENCY_API_KEY": "scal_live_test", "ANTHROPIC_API_KEY": "",
+    "HTTP_PROXY": "", "HTTPS_PROXY": "", "http_proxy": "", "https_proxy": "", "NO_PROXY": "*",
+})
+from vinted_auto import db, dispo  # noqa: E402
+
+etape = 0
+
+
+def ok(msg):
+    global etape
+    etape += 1
+    print(f"  ✔ {etape}. {msg}")
+
+
+def produit(gid, variantes, choisie="", lien="", titre="", vinted="", compte="c1"):
+    fiche = {"lien": lien, "variantes": [{"nom": n, "id": "I" + n, "prix": p} for n, p in variantes], "variante_choisie": choisie}
+    pid = db.ex("INSERT INTO produits(lien, goods_id, sku, statut, donnees) VALUES (?, ?, ?, 'lu', ?)",
+                (lien or f"https://fr.shein.com/a-p-{gid}.html", gid, "sn" + gid, json.dumps(fiche)))
+    return db.ex("INSERT INTO annonces(produit_id, compte_id, statut, titre, vinted_id) VALUES (?, ?, 'publiee', ?, ?)", (pid, compte, titre, vinted))
+
+
+def ligne(vinted, titre="", sku="", lien="", compte="c1", prix=30):
+    return {"compte": compte, "sku": sku, "lien": lien, "titre": titre, "prix": prix, "vinted_id": vinted, "photo": ""}
+
+
+def lu(gid, variantes, **x):
+    dispo.recevoir(gid, dict({"pret": True, "goods_id": gid, "variantes": [{"nom": n, "id": "I" + n, "prix": f"{p},00€", "stock": s} for n, p, s in variantes]}, **x))
+
+
+def etats():
+    dispo._memo["lignes"] = None
+    return {g["cle"]: g["etat"] for g in dispo._a_signaler()}
+
+
+db.init()
+for c, login, statut in (("c1", "compte_un", "ok"), ("c2", "compte_deux", "ok"), ("mort", "compte_banni", "bloque")):
+    db.ex("INSERT INTO comptes(id, login, relie, statut) VALUES (?, ?, 1, ?)", (c, login, statut))
+robe_m = produit("1001", [("S", 10), ("M", 10)], "M", vinted="501", titre="Robe noire")
+produit("1001", [("S", 10), ("M", 10)], "S", vinted="502", compte="c2", titre="Robe noire en S")
+produit("1002", [("Taille Unique", 5)], titre="Châle gris")
+produit("1003", [("A", 8), ("B", 12)], "B", lien="https://us.shein.com/x-p-1003.html", vinted="503", titre="Lampe")
+db.cache_set("ventes_en_ligne", [
+    ligne("501", "Robe noire", "SHEIN-sn1001"), ligne("502", "Robe noire en S", "SHEIN-sn1001", compte="c2"),
+    ligne("999", "Châle gris"),                                                   # remise en ligne : ni SKU ni lien, nouveau numéro
+    ligne("503", "Lampe", "SHEIN-sn1003"),
+    ligne("504", "Vieille jupe", "sz1", "https://fr.shein.com/j-p-1004.html"),    # jamais passée par Vinted Auto
+    ligne("505", "Inconnu"), ligne("506", "Tapis", "TEMU-601"), ligne("507", "Banni", "", "https://fr.shein.com/j-p-1005.html", compte="mort"),
+])
+b = dispo.bilan()
+assert set(b["groupes"]) == {"1001|m", "1001|s", "1002|taille unique", "1003|b", "1004|"}, b
+assert b["sans_lien"] == 1 and b["temu"] == 1
+ok("Annonces regroupées par article et variante ; remise en ligne reconnue au titre ; Temu, sans lien et compte banni à part")
+
+assert not etats()
+lu("1001", [("S", 10, "0"), ("M", 10, "20")])
+assert etats() == {"1001|s": "variante"}
+lu("1001", [("S", 10, "3"), ("M", 10, "0")])
+assert etats() == {"1001|m": "variante"}
+ok("Seule l'annonce qui vend la variante épuisée est signalée")
+lu("1004", [("S", 10, "0"), ("M", 10, "4")])
+assert "1004|" not in etats()
+lu("1004", [("S", 10, "0"), ("M", 10, "0")])
+assert etats()["1004|"] == "epuise"
+ok("Variante inconnue : signalé seulement si tout l'article est épuisé")
+lu("1002", [("Taille Unique", 5, "20")], en_vente="0")
+assert etats()["1002|taille unique"] == "epuise"
+lu("1002", [("Taille Unique", 5, "")])
+assert "1002|taille unique" not in etats()
+ok("Article retiré de la vente signalé ; stock illisible : rien n'est affirmé")
+
+lu("1001", [("S", 10, "3"), ("M", 10.4, "9")])
+dispo.recevoir("1001", {"pret": True, "goods_id": "1001", "variantes": [{"nom": "S", "id": "IS", "prix": "10,40€", "stock": "3"}, {"nom": "M", "id": "IM", "prix": "14,00€", "stock": "9"}]})
+assert etats() == {"1004|": "epuise", "1001|m": "hausse"}
+g = dispo.bilan()["groupes"]["1001|m"]
+assert (g["avant"], g["apres"]) == (10, 14) and g["conseille"] >= 42 / 0.8, g
+ok("Prix de la variante vendue en hausse : avant, après et prix conseillé ; un petit écart ne dit rien")
+lu("1003", [("A", 8, "5"), ("B", 20, "5")])
+assert "1003|b" not in etats()
+lu("1003", [("A", 8, "5"), ("B", 15, "5")])
+assert etats()["1003|b"] == "baisse"
+avant = dispo.nb_alertes()
+assert avant == 2
+ok("Ajouté depuis le Shein américain (dollars) : le prix de départ est celui de la 1re lecture ; une baisse ne compte pas dans la pastille")
+
+dispo.recevoir("1003", {"erreur": "Failed to fetch"})
+assert db.q1("SELECT ratees FROM dispo WHERE goods_id = '1003'")["ratees"] == 0
+for _ in range(2):
+    dispo.recevoir("1003", {"erreur": dispo.PAS_UNE_FICHE + " ou ce n'est pas une fiche produit."})
+assert etats().get("1003|b") is None
+time.sleep(0.01)
+lu("1002", [("Taille Unique", 5, "20")])
+assert etats()["1003|b"] == "introuvable"
+lu("1003", [("A", 8, "5"), ("B", 20, "5")])
+dispo.recevoir("1003", {"pret": True, "goods_id": "777", "variantes": [{"nom": "B", "id": "IB", "prix": "1", "stock": "0"}]})
+assert "1003|b" not in etats()
+lu("1003", [("A", 8, "5"), ("B", 20, "5")])
+ok("Fiche introuvable : 2 ratés, et seulement si d'autres fiches s'ouvrent ; un autre article affiché à la place n'est jamais pris pour le bon")
+
+db.ex("UPDATE dispo SET demande = ?", (time.time(),))
+db.ex("DELETE FROM dispo WHERE goods_id = '1002'")
+dispo.LECTURE.update(prochaine=0, bloque=0)
+assert dispo.a_lire() == [{"id": "cat-1002", "lien": "https://fr.shein.com/x-p-1002.html"}]
+dispo.LECTURE["prochaine"] = 0
+assert dispo.a_lire() == [] and dispo.LECTURE["prochaine"] > time.time() + 200
+db.ex("UPDATE dispo SET demande = ?, lu = ? WHERE goods_id = '1004'", (time.time() - 7 * 3600, time.time() - 7 * 3600))
+db.ex("UPDATE dispo SET demande = ?, lu = ? WHERE goods_id = '1003'", (time.time() - 8 * 3600, time.time() - 8 * 3600))
+dispo.LECTURE["prochaine"] = 0
+assert dispo.a_lire()[0]["id"] == "cat-1004"
+ok("Une fiche à la fois, jamais lues d'abord ; un article signalé est relu au bout de 6 h, les autres au bout de 20 h")
+dispo.recevoir("1004", {"bloque": True})
+dispo.LECTURE["prochaine"] = 0
+db.ex("DELETE FROM dispo WHERE goods_id = '1003'")
+assert dispo.a_lire() == [] and dispo.LECTURE["bloque"] > time.time() + 3 * 3600 and etats()["1004|"] == "epuise"
+ok("Vérification Shein : pause de 4 h, ce qu'on savait reste affiché")
+dispo.LECTURE.update(prochaine=0, bloque=0)
+vrai, dispo.bilan = dispo.bilan, lambda: 1 / 0
+assert dispo.a_lire() == [] and dispo.nb_alertes() == 0
+dispo.bilan = vrai
+ok("Une erreur ici ne bloque ni le menu, ni la lecture des liens collés")
+
+port = port_libre()
+p = demarrer(DOSSIER, port, {"VINTED_AUTO_EN_LIGNE": "1", "ADMIN_PASSWORD": "patron-123", "EMPLOYEE_PASSWORD": "employee-123", "SCALENCY_API_KEY": "scal_live_test"})
+try:
+    base = f"http://127.0.0.1:{port}"
+    ethan, elle = Client(base), Client(base)
+    assert ethan.json("POST", "/api/connexion", {"mot_de_passe": "patron-123"})[0] == 200
+    assert elle.json("POST", "/api/connexion", {"mot_de_passe": "employee-123"})[0] == 200
+    for m, chemin, _, _ in dispo.ROUTES:
+        assert elle.json(m, chemin, {} if m == "POST" else None)[0] == 403, chemin
+    assert "dispo" not in elle.json("GET", "/api/etat")[1]["compteurs"]
+    ok("L'employée n'a accès ni à l'onglet ni au compteur")
+    r = ethan.json("GET", "/api/dispo")[1]
+    l = {x["cle"]: x for x in r["lignes"]}
+    assert set(l) == {"1004|", "1001|m"} and l["1001|m"]["annonces"][0]["annonce_id"] == robe_m, r
+    assert ethan.json("GET", "/api/etat")[1]["compteurs"]["dispo"] == 2
+    assert ethan.json("POST", "/api/dispo/vu", {"cle": "1001|m"})[0] == 200 and ethan.json("POST", "/api/dispo/vu", {"cle": "1004|"})[0] == 200
+    assert ethan.json("POST", "/api/dispo/vu", {"cle": "1001|m"})[0] == 400
+    r = ethan.json("GET", "/api/dispo")[1]
+    assert not r["lignes"] and r["masques"] == 1, r
+    ok("« Vu » : le nouveau prix devient la référence, l'épuisé n'est plus montré")
+    ext = Client(base, {"X-Vinted-Session": ethan.json("GET", "/api/jeton-extension")[1]["jeton"], "Origin": "chrome-extension://abc", "X-Vinted-Extension": "3.9.0"})
+
+    def lire(stock):
+        assert ext.json("POST", "/api/shein/cat-1004", {"pret": True, "goods_id": "1004", "variantes": [{"nom": "S", "id": "IS", "prix": "10", "stock": stock}]})[0] == 200
+        return len(ethan.json("GET", "/api/dispo")[1]["lignes"])
+
+    assert lire("0") == 0 and lire("5") == 0 and lire("0") == 1
+    ok("Revenu en stock puis de nouveau épuisé : signalé à nouveau")
+finally:
+    p.terminate()
+print("\nTout est bon.")

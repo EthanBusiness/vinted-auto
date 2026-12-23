@@ -58,7 +58,8 @@ def commande_courte(o: dict) -> dict:
 
 def annonce_courte(a: dict) -> dict:
     return {"compte": a.get("account_id") or "", "sku": a.get("sku") or "", "lien": a.get("supplier_link") or "",
-            "titre": a.get("title") or "", "prix": _prix(a.get("price")), "vinted_id": str(a.get("id") or "")}
+            "titre": a.get("title") or "", "prix": _prix(a.get("price")), "vinted_id": str(a.get("id") or ""),
+            "photo": a.get("photo_url") or ""}
 
 
 def rafraichir():

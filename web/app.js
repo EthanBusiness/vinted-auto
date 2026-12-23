@@ -41,6 +41,7 @@ var ICONES = {
   bestsellers: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   comptes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.5 3.5 5.2"/>',
   acheter: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.5h11L21 7H6"/>',
+  dispo: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M12 8v5M12 16v.5"/>',
   compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   journee: '<rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M9 15l2 2 4-4"/>',
   reglages: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -117,7 +118,7 @@ function pleinAcces() { return ETAT.role === "admin" || ETAT.role === "equipe"; 
 function enLigne() { return !!(ETAT.etat && ETAT.etat.en_ligne); }
 function extensionPresente() { return !!document.documentElement.getAttribute("data-extension-vinted"); }
 function versionExtension() { return (document.documentElement.getAttribute("data-extension-vinted") || "").split(".").map(Number); }
-function extensionAncienne() { var v = versionExtension(); return !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < (ETAT.role === "admin" ? 8 : 5))); }      // 3.8 : achats Shein relus tout seuls (Ethan)
+function extensionAncienne() { var v = versionExtension(); return !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < (ETAT.role === "admin" ? 9 : 5))); }      // 3.8 : achats Shein relus tout seuls ; 3.9 : articles retirés de la vente (Ethan)
 function envoyerAExtension(produits) {
   if (produits && produits.length) window.postMessage({ source: "vinted-auto-site", type: "lire", produits: produits }, location.origin);
 }
@@ -170,6 +171,7 @@ function routes() {
   r.push(["accueil", "accueil", L("Tableau de bord", "Dashboard"), 0, ""]);
   r.push(["bestsellers", "bestsellers", L("Best-sellers", "Best-sellers"), 0, ""]);
   if (admin) r.push(["acheter", "acheter", L("À acheter", "To buy"), 0, ""]);
+  if (admin) r.push(["dispo", "dispo", L("Stock Shein", "Shein stock"), c.dispo || 0, ""]);
   if (admin) r.push(["compta", "compta", L("Comptabilité", "Accounting"), 0, ""]);
   var g = L("Annonces", "Listings");
   r.push(["ajouter", "ajouter", L("Nouvelle annonce", "New listing"), 0, g]);
@@ -203,9 +205,9 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, verification: pageVerification };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, dispo: pageDispo, verification: pageVerification };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
-  if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta" || h.page === "acheter")) { location.hash = "#accueil"; return; }
+  if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta" || h.page === "acheter" || h.page === "dispo")) { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
   rendreModes();
   (pages[h.page] || pageAccueil)(h);
@@ -234,7 +236,7 @@ function rafraichirEtat() {
       if (manque.length && e.role === "admin") b += '<div class="alerte orange">' + L("À faire une seule fois : remplir ", "One-time setup: fill in ") + esc(manque.join(", ")) + L(" dans ", " in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</div>";
       var surCePC = e.local || e.en_ligne;
       if (surCePC && !extensionPresente()) b += '<div class="alerte orange">' + L("L'extension « lecteur Shein et Temu » n'est pas installée dans ce navigateur : ", "The “Shein and Temu reader” extension is not installed in this browser: ") + '<a href="#extension">' + L("l'installer (2 minutes)", "install it (2 minutes)") + "</a>.</div>";
-      else if (surCePC && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour pour que tes achats Shein se relisent tout seuls : ", "Update the extension so your Shein orders are read automatically: ") + '<a href="#extension">' + L("comment faire (2 minutes)", "how to (2 minutes)") + "</a>.</div>";
+      else if (surCePC && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour (version 3.9) pour suivre tes achats et le stock Shein tout seul : ", "Update the extension (version 3.9) to follow your Shein orders and stock automatically: ") + '<a href="#extension">' + L("comment faire (2 minutes)", "how to (2 minutes)") + "</a>.</div>";
     }
     $("#bandeau").innerHTML = b;
     return e;
@@ -428,6 +430,7 @@ function pageAccueil(h) {
       af("#photos", "📸", L("Photos à faire", "Photos to do"), f.a_photographier, "var(--orange)") +
       af("#articles?statut=prete", "🚀", L("Prêtes à publier", "Ready to publish"), f.prete, "var(--violet)") +
       af("#articles?statut=echec", "⚠️", L("Échecs à regarder", "Failures to check"), f.echec, "var(--rouge)") +
+      af("#dispo", "📦", L("Stock Shein : épuisés ou plus chers", "Shein stock: sold out or pricier"), ((ETAT.etat || {}).compteurs || {}).dispo, "var(--rouge)") +
       af("#articles?statut=programmee", "⏳", L("En attente (comptes en chauffage)", "Waiting (accounts warming up)"), f.programmee, "var(--orange)") +
       af("#articles?statut=en_file", "⏳", L("En file Scalency", "In Scalency queue"), f.en_file, "var(--bleu)");
     var total = 0, totalPub = 0; t.serie.forEach(function (s) { total += s.envoyees; totalPub += s.publiees; });
