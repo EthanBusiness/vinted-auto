@@ -252,7 +252,7 @@ def main():
                                     for i, relie in comptes]
         atelier.synchroniser_comptes()
     chauffe = lambda i: chauffage.actif(chauffage._compte(i))
-    with db._verrou_ecriture:                                       # base d'avant la 4.19 : la colonne n'existe pas
+    with db._verrou_ecriture:                                       # base d'avant la 4.20.1 : la colonne n'existe pas
         db.cx().execute("ALTER TABLE comptes DROP COLUMN chauffage_vu")
         db.cx().execute("UPDATE comptes SET chauffage = 0")
         db.cx().commit()
