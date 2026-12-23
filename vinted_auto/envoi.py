@@ -170,18 +170,18 @@ def _bande(transaction: str) -> str:
 
 def assembler(lot: list) -> bytes:
     """lot = [(colis, octets du PDF reçu)] dans l'ordre : une page de 10 × 15 cm par bordereau (imprimante thermique)."""
-    from pypdf import PageObject, PdfReader, PdfWriter, Transformation
+    from pypdf import PageObject, PdfWriter, Transformation
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
     polices = DictionaryObject({NameObject("/VAG"): DictionaryObject({
         NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"), NameObject("/BaseFont"): NameObject("/Helvetica-Bold")})})
     sortie = PdfWriter()
     for c, octets in lot:
-        for page in PdfReader(io.BytesIO(octets)).pages:
+        for page in PdfWriter(clone_from=io.BytesIO(octets)).pages:      # une copie modifiable : pypdf 7 refuse de toucher aux pages d'un PDF seulement lu
             page.transfer_rotation_to_content()
             b = page.cropbox
             w, h = float(b.width), float(b.height)
             e = min(L_ETIQ / w, (H_ETIQ - BANDE) / h)      # même proportion : codes-barres et QR restent justes
-            feuille = PageObject.create_blank_page(width=L_ETIQ, height=H_ETIQ)
+            feuille = sortie.add_blank_page(width=L_ETIQ, height=H_ETIQ)
             feuille.merge_transformed_page(page, Transformation().translate(-float(b.left), -float(b.bottom)).scale(e).translate(
                 (L_ETIQ - w * e) / 2, BANDE + (H_ETIQ - BANDE - h * e) / 2))
             texte = PageObject.create_blank_page(width=L_ETIQ, height=H_ETIQ)
@@ -190,7 +190,6 @@ def assembler(lot: list) -> bytes:
             texte[NameObject("/Contents")] = flux
             texte[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): polices})
             feuille.merge_page(texte)
-            sortie.add_page(feuille)
     for p in sortie.pages:
         p.compress_content_streams()
     s = io.BytesIO()
@@ -233,7 +232,7 @@ def _recuperer(c: dict):
         return c, None, str(e)
     except Exception as e:  # noqa
         atelier.log_erreur("bordereau " + c["commande"], e)
-        return c, None, "bordereau illisible."
+        return c, None, f"bordereau illisible ({type(e).__name__})."
     finally:
         with _verrou:
             ETAT["faits"] += 1
