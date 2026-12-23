@@ -77,6 +77,8 @@ CREATE TABLE IF NOT EXISTS mots (jour TEXT PRIMARY KEY, texte TEXT, quand REAL, 
 CREATE TABLE IF NOT EXISTS categories_shein (
     goods_id TEXT PRIMARY KEY, cat_id TEXT DEFAULT '', nom TEXT DEFAULT '', quand REAL DEFAULT 0, essais INTEGER DEFAULT 0
 );
+-- Au démarrage, les lectures ratées repartent de zéro
+DELETE FROM categories_shein WHERE cat_id = '';
 -- Une ligne par annonce envoyée à Scalency : sert à compter les annonces du jour d'un compte (mode chauffage)
 CREATE TABLE IF NOT EXISTS envois (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
