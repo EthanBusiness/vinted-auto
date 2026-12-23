@@ -396,13 +396,14 @@ def idees_niche(debut_jour: float, limite: int = 6) -> dict:
     trouves = {r["niche_de"]: r["n"] for r in db.q(
         "SELECT niche_de, COUNT(*) AS n FROM produits WHERE niche_de != '' AND brouillon = 0 AND cree >= ? GROUP BY niche_de",
         (debut_jour,))}
-    charge = atelier.charge_comptes()
+    from . import equipe
+    charge, besoins = atelier.charge_comptes(), equipe.besoins(True)
     # Tri stable : d'abord ceux qu'on peut ouvrir (catégorie connue), puis ceux sans article trouvé aujourd'hui
     vendus = sorted((l for l in res["lignes"] if l["ventes"]), key=lambda l: (not l["recherche"], trouves.get(l["cle"], 0) > 0))
     return {"pret": True, "total": len(vendus), "lignes": [
         {"cle": l["cle"], "titre": l["titre"], "photo": l["photo"], "ventes": l["ventes"],
          "trouves": trouves.get(l["cle"], 0), "recherche": l["recherche"], "categorie": l["categorie"], "lien": l["lien"],
-         "comptes": sorted(_sans_ce_best_seller(l), key=lambda c: charge.get(c["id"], 0))[:3]} for l in vendus[:limite]]}
+         "comptes": sorted(_sans_ce_best_seller(l), key=lambda c: (besoins.get(c["id"], 2), charge.get(c["id"], 0)))[:3]} for l in vendus[:limite]]}
 
 
 def comptes_conseilles(cle: str) -> set:
