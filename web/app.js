@@ -336,6 +336,7 @@ var EVENEMENTS = {
   supprimees: ["🗑️", "Annonces supprimées", "Listings deleted", "var(--rouge)"],
   produit_supprime: ["🗑️", "Produit supprimé", "Product deleted", "var(--rouge)"],
   compte_change: ["🔀", "Changée de compte", "Moved to another account", "var(--doux)"],
+  relance: ["🔄", "Échec relancé", "Failure retried", "var(--doux)"],
   fiche_relue: ["🔄", "Fiche relue", "Page read again", "var(--doux)"],
   prix_achat: ["💶", "Prix d'achat corrigé", "Purchase price fixed", "var(--doux)"],
   type_change: ["🏷️", "Type changé", "Type changed", "var(--doux)"],
@@ -777,6 +778,7 @@ function pageArticles(h) {
     '<div class="filtres">' + groupes.map(function (g) { var x = n(g[0]); return '<button class="puce ' + (FILTRES.statut === g[0] ? "actif" : "") + '" data-s="' + g[0] + '">' + esc(g[1]) + (x ? ' <span class="n">' + x + "</span>" : "") + "</button>"; }).join("") +
     '<select id="fc" style="width:auto"><option value="">' + L("Tous les comptes", "All accounts") + "</option></select></div>" +
     '<div class="barre-actions ligne"><button class="petit" id="toutCocher">' + L("Tout cocher", "Select all") + '</button><button class="petit" id="pub">' + L("Publier la sélection", "Publish selection") + "</button>" +
+    '<button class="petit" id="relancer">' + L("Relancer les échecs", "Retry failures") + (cpt.echec ? " (" + cpt.echec + ")" : "") + "</button>" +
     '<button class="petit danger" id="supprSel">' + L("Supprimer la sélection", "Delete selection") + '</button><span class="aide etire" id="sel"></span></div>' +
     '<div class="liste" id="liste"><p class="vide">…</p></div>';
   $$(".puce").forEach(function (b) { b.onclick = function () { FILTRES.statut = b.dataset.s; location.hash = "#articles"; pageArticles({ q: {} }); }; });
@@ -831,6 +833,27 @@ function pageArticles(h) {
     Promise.all(ids.map(function (i) { return api("POST", "/api/produits/" + i + "/supprimer"); })).then(function () { toast(L("Supprimé ✔", "Deleted ✔")); coches = {}; majSel(); rafraichirEtat().then(charger); })
       .catch(function (e) { toast(e.message, 6000); charger(); });
   };
+  $("#relancer").onclick = function () {
+    var b = this, ids = Object.keys(coches);           // des produits cochés : seulement ceux-là ; sinon tous (ou ceux du compte choisi)
+    b.disabled = true;
+    api("GET", "/api/relancer?compte=" + encodeURIComponent(FILTRES.compte) + "&produits=" + ids.join(",")).then(function (r) {
+      var e = r.etapes, n = function (k) { return e[k] || 0; }, l = [];
+      var total = n("lecture") + n("redaction") + n("photos") + n("verification") + n("publication"), main = n("doublon") + n("completer");
+      if (!total) { toast(main ? main + L(" annonce(s) à corriger à la main : ouvre-les pour voir pourquoi.", " listing(s) to fix by hand: open them to see why.") : L("Aucun échec à relancer.", "No failure to retry."), 6000); return; }
+      if (n("lecture")) l.push(n("lecture") + L(" : fiche Shein / Temu à relire", ": Shein / Temu page to read again"));
+      if (n("redaction")) l.push(n("redaction") + L(" : texte à rédiger, puis photos", ": text to write, then photos"));
+      if (n("photos")) l.push(n("photos") + L(" : photos à faire", ": photos to make"));
+      if (n("verification")) l.push(n("verification") + L(" : retour dans « Vérification »", ": back to “Check”"));
+      if (n("publication")) l.push(n("publication") + L(" : renvoi sur Vinted via Scalency", ": sent to Vinted again via Scalency"));
+      if (main) l.push(main + L(" : à corriger à la main, pas relancée(s)", ": to fix by hand, not retried"));
+      if (!confirm(L("Relancer ", "Retry ") + total + L(" annonce(s) en échec ?", " failed listing(s)?") + "\n\n" + l.join("\n"))) return;
+      return api("POST", "/api/relancer", { compte: FILTRES.compte, produits: ids.map(Number) }).then(function (rep) {
+        toast(L(rep.message, "Retried ✔ Follow the status in the list."), 8000);
+        if (rep.faits.lecture) relancerLectures();
+        coches = {}; majSel(); return rafraichirEtat().then(charger);
+      });
+    }).catch(function (e) { toast(e.message, 9000); }).then(function () { b.disabled = false; });
+  };
   $("#pub").onclick = function () {
     var ids = [];
     produits.forEach(function (p) { if (coches[p.id]) p.annonces.forEach(function (a) { if (["prete", "echec", "annulee"].indexOf(a.statut) >= 0) ids.push(a.id); }); });
@@ -879,7 +902,7 @@ function pageArticle(h) {
       var dispo = (ETAT.comptes || []).filter(function (c) { return c.publiable && c.id !== a.compte_id && !autres.some(function (x) { return x.compte === c.login; }); });
       html += '<div class="alerte rouge">' + esc(a.erreur) + (dispo.length ? '<div class="ligne" style="margin-top:8px"><select id="nvCompte" style="width:auto">' + dispo.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.login) + "</option>"; }).join("") + '</select><button class="principal petit" id="deplacer">' + L("Déplacer vers ce compte", "Move to this account") + "</button></div>" : "") + "</div>";
     } else if (a.erreur && a.statut !== "variante") {
-      html += '<div class="alerte rouge">' + esc(a.erreur) + (a.statut === "echec" && a.lecture_erreur ? ' <button class="petit" id="relire">' + L("Relire la fiche", "Read the page again") + "</button>" : "") + "</div>";
+      html += '<div class="alerte rouge">' + esc(a.erreur) + (a.statut === "echec" ? ' <button class="petit" id="relancer">' + L("Relancer", "Retry") + "</button>" : "") + "</div>";
     }
     if (a.attente) html += '<div class="alerte orange">' + esc(texteAttente(a.attente)) + "</div>";
     if (a.job_info && ["en_file", "publiee", "annulee"].indexOf(a.statut) >= 0) html += '<div class="alerte bleu">Scalency : ' + esc(a.job_info) + (a.vinted_id ? " · Vinted n°" + esc(a.vinted_id) : "") + "</div>";
@@ -1009,7 +1032,14 @@ function pageArticle(h) {
       if (!confirm(L("Supprimer ce produit et ses annonces sur tous les comptes de la liste ?\nLes annonces en file Scalency en sont retirées. Rien n'est supprimé sur Vinted.", "Delete this product and its listings on every account from the list?\nListings in the Scalency queue are removed from it. Nothing is deleted on Vinted."))) return;
       api("POST", "/api/produits/" + a.produit_id + "/supprimer").then(function (r) { toast(r.message); location.hash = "#articles"; }).catch(function (e) { toast(e.message, 6000); });
     };
-    if ($("#relire")) $("#relire").onclick = function () { api("POST", "/api/produits/" + a.produit_id + "/relire").then(function () { relancerLectures(); toast(L("Relecture lancée.", "Reading again.")); charger(); }).catch(function (e) { toast(e.message); }); };
+    if ($("#relancer")) $("#relancer").onclick = function () {
+      var b = this; b.disabled = true;
+      api("POST", "/api/annonces/" + a.id + "/relancer").then(function (r) {
+        toast(L(r.message, "Retried ✔ This page updates by itself."), 6000);
+        if (r.faits.lecture) relancerLectures();
+        setTimeout(charger, r.faits.publication ? 1500 : 0);
+      }).catch(function (e) { toast(e.message, 9000); b.disabled = false; });
+    };
     if ($("#deplacer")) $("#deplacer").onclick = function () {
       api("POST", "/api/annonces/" + a.id + "/compte", { compte: $("#nvCompte").value }).then(function () { toast(L("Annonce déplacée ✔ Ses photos sont à refaire pour ce compte.", "Listing moved ✔ Its photos must be redone for this account.")); charger(); }).catch(function (e) { toast(e.message, 6000); });
     };

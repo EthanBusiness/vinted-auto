@@ -2529,6 +2529,86 @@ def changer_prix_vinted(annonce_id: int, prix: float) -> str:
 EN_COURS = {"queued", "waiting", "planned", "sent", "running", "retry", "maybe", "verify"}
 
 
+def relire_fiche(produit_id: int):
+    """La fiche du produit est à relire par l'extension (lecture ratée, page changée…)."""
+    p = db.q1("SELECT lien FROM produits WHERE id = ?", (produit_id,))
+    if p and re.search(r"/risk/|bgn_verification", p["lien"] or ""):
+        raise ValueError("Cet article a été ajouté avec le lien de la page « vérification », pas celui de l'article : "
+                         "supprime-le et recolle le vrai lien de l'article.")
+    db.maj("produits", produit_id, statut="lecture", erreur="")
+    db.ex("UPDATE annonces SET statut = 'lecture', erreur = '' WHERE produit_id = ? AND statut IN ('echec', 'lecture')", (produit_id,))
+
+
+def etape_relance(a: dict) -> str:
+    """Pour une annonce en échec, l'étape d'où elle peut repartir : « lecture », « redaction », « photos »,
+    « verification » ou « publication ». « doublon » et « completer » ne se relancent pas : il faut une décision humaine."""
+    p = db.q1("SELECT statut FROM produits WHERE id = ?", (a["produit_id"],))
+    if not p or p["statut"] != "lu":
+        return "lecture"
+    if not a["titre_base"]:
+        return "redaction"
+    if (a["erreur"] or "").startswith("Doublon"):
+        return "doublon"
+    pb = verifier(a)
+    if pb == ["photos manquantes"]:
+        return "photos"
+    if pb:
+        return "completer"
+    return "verification" if attend_verification(a) else "publication"
+
+
+def annonces_en_echec(compte: str = "", produits=None, annonce_id: int = 0) -> list:
+    """Annonces en échec (jamais celles des comptes bannis), avec l'étape d'où chacune repart (« relance »)."""
+    sql, args = f"SELECT * FROM annonces WHERE statut = 'echec' AND {SQL_ANNONCE_VISIBLE}", []
+    if compte:
+        sql, args = sql + " AND compte_id = ?", args + [compte]
+    if annonce_id:
+        sql, args = sql + " AND id = ?", args + [annonce_id]
+    res = [a for a in db.q(sql + " ORDER BY id", args) if not produits or a["produit_id"] in produits]
+    return [dict(a, relance=etape_relance(a)) for a in res]
+
+
+def relancer_echecs(annonces: list) -> dict:
+    """Relance chaque annonce là où elle s'est arrêtée -> {"faits": {étape: nombre}, "erreurs": [messages]}."""
+    par_etape, faits, erreurs = {}, {}, []
+    for a in annonces:
+        par_etape.setdefault(a["relance"], []).append(a)
+
+    for pid in dict.fromkeys(a["produit_id"] for a in par_etape.get("lecture", [])):
+        try:
+            relire_fiche(pid)
+            faits["lecture"] = faits.get("lecture", 0) + sum(1 for a in par_etape["lecture"] if a["produit_id"] == pid)
+        except ValueError as e:
+            erreurs.append(str(e))
+
+    redaction = par_etape.get("redaction", [])
+    if redaction:
+        try:
+            ia.tester()                 # clé refusée ou crédit épuisé : on le dit tout de suite, au lieu de tout remettre en échec
+        except ia.ErreurIA as e:
+            erreurs.append(f"{len(redaction)} annonce(s) à rédiger pas relancée(s) : {e}")
+        else:
+            for a in redaction:
+                db.maj("annonces", a["id"], statut="generation", erreur="")
+            for pid in dict.fromkeys(a["produit_id"] for a in redaction):
+                lancer(generer, pid)
+            faits["redaction"] = len(redaction)
+
+    for a in par_etape.get("photos", []):
+        db.maj("annonces", a["id"], statut="a_photographier", erreur="")
+        if photos_auto_actives():
+            ESSAIS_PHOTOS.pop(a["id"], None)
+            programmer_photos(a["id"])
+    for a in par_etape.get("verification", []):
+        db.maj("annonces", a["id"], statut="prete", erreur=ATTENTE_VERIF)
+    if par_etape.get("publication"):
+        lancer(publier_plusieurs, [a["id"] for a in par_etape["publication"]])
+    for e in ("photos", "verification", "publication"):
+        if par_etape.get(e):
+            faits[e] = len(par_etape[e])
+    return {"faits": faits, "erreurs": erreurs}
+
+
 def suivre_une_fois():
     en_file = db.q("SELECT id, job_id FROM annonces WHERE statut = 'en_file' AND job_id IS NOT NULL")
     if not en_file:
