@@ -155,7 +155,9 @@ Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas 
 - **Je ne l'ai pas** / **Je l'ai** corrige la liste. À part : à vérifier dans ton stock (acheté avant la vente), en route, aucun achat trouvé
   (choisis l'achat Shein dans Comptabilité, ou clique sur « Je l'ai »).
 - Un lot de plusieurs articles attend que tout soit arrivé. Deux ventes du même article : le premier arrivé va à la plus urgente.
-- « Livré » vient de tes commandes Shein (relues vers 9 h, 13 h, 18 h et 22 h, ou avec le lien en bas de page).
+- « Livré » vient de tes commandes Shein (relues toutes les 2 heures de 9 h à 21 h, ou avec le lien en bas de page).
+- **Alerte** : dès que des colis sont arrivés et pas encore envoyés, un bandeau l'indique sur toutes les pages, avec leur nombre dans le
+  menu et dans l'onglet du navigateur. Il passe au rouge si l'un d'eux doit partir dans les 24 heures.
 - Rien n'est changé sur Vinted ni dans Scalency, sauf si tu cliques sur **Obtenir le bordereau** (demande faite par Scalency).
 
 ## Comptabilité (toi seul)
@@ -166,7 +168,7 @@ commandes Shein, article par article grâce au SKU, depuis le 1er septembre 2026
 - **Lire mes achats Shein** : l'extension Chrome (version 3.6 ou plus) lit tes commandes dans TA session Shein. À faire dans le
   Chrome où tu es connecté à Shein. Aucun mot de passe, adresse ou moyen de paiement n'est lu ni gardé.
 - **Mise à jour automatique** : les ventes sont relues toutes les heures. Après une première lecture à la main, les achats Shein
-  sont relus vers 9 h, 13 h, 18 h et 22 h par l'extension 3.8 (un onglet Shein s'ouvre en arrière-plan puis se ferme). Chrome
+  sont relus toutes les 2 heures de 9 h à 21 h par l'extension 3.8 (un onglet Shein s'ouvre en arrière-plan puis se ferme). Chrome
   fermé à cette heure-là : ce sera à sa prochaine ouverture. Si Shein demande une connexion ou une vérification, l'onglet le dit.
 - **La période** : aujourd'hui, cette semaine, ce mois, tout, ou les dates de ton choix. Les totaux, la liste et le fichier Excel
   suivent. Une vente compte à sa date de vente.

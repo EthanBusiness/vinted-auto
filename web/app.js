@@ -172,7 +172,7 @@ function routes() {
   r.push(["accueil", "accueil", L("Tableau de bord", "Dashboard"), 0, ""]);
   r.push(["bestsellers", "bestsellers", L("Best-sellers", "Best-sellers"), 0, ""]);
   if (admin) r.push(["acheter", "acheter", L("À acheter", "To buy"), 0, ""]);
-  if (admin) r.push(["envoi", "envoi", L("Envoi", "Shipping"), 0, ""]);
+  if (admin) r.push(["envoi", "envoi", L("Envoi", "Shipping"), c.envoi || 0, ""]);
   if (admin) r.push(["dispo", "dispo", L("Stock Shein", "Shein stock"), c.dispo || 0, ""]);
   if (admin) r.push(["compta", "compta", L("Comptabilité", "Accounting"), 0, ""]);
   var g = L("Annonces", "Listings");
@@ -212,6 +212,7 @@ function naviguer() {
   if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta" || h.page === "acheter" || h.page === "envoi" || h.page === "dispo")) { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
   rendreModes();
+  rendreAlerteEnvoi();
   (pages[h.page] || pageAccueil)(h);
   window.scrollTo(0, 0);
 }
@@ -223,6 +224,17 @@ function rendreModes() {
   $("#modes").innerHTML = pleinAcces() && h !== "ajouter" ? '<a class="bouton principal petit" href="#ajouter">' + ico("ajouter") + L("Nouvelle annonce", "New listing") + "</a>" : "";
 }
 
+// Colis arrivés pas encore envoyés (Ethan) : bandeau sur toutes les pages sauf Envoi, et nombre dans l'onglet du navigateur
+function rendreAlerteEnvoi() {
+  var a = (ETAT.role === "admin" && ETAT.etat && ETAT.etat.envoi) || { prets: 0 }, h = "", age = Date.now() / 1000 - a.livraisons_lues;
+  if (lireHash().page !== "envoi") {
+    if (a.prets) h += '<div class="alerte ' + (a.urgents ? "rouge" : "orange") + '"><b>' + (a.prets > 1 ? a.prets + L(" colis sont arrivés et pas encore envoyés", " parcels have arrived and aren't shipped yet") : L("1 colis est arrivé et pas encore envoyé", "1 parcel has arrived and isn't shipped yet")) + "</b>" +
+      (a.urgents ? L(", dont ", ", including ") + a.urgents + L(" à envoyer dans les 24 heures", " to ship within 24 hours") : "") + '. <a href="#envoi">' + L("Préparer l'envoi", "Prepare shipping") + "</a></div>";
+    if (a.livraisons_lues && age > 86400) h += '<div class="alerte orange">' + L("Tes livraisons Shein ont été lues ", "Your Shein deliveries were read ") + ilYa(age) + L(" : ouvre le Chrome connecté à Shein pour voir ce qui est arrivé.", ": open the Chrome signed in to Shein to see what has arrived.") + "</div>";
+  }
+  $("#alerteEnvoi").innerHTML = h;
+  document.title = (a.prets ? "(" + a.prets + ") " : "") + "Vinted Auto";
+}
 function rafraichirEtat() {
   return api("GET", "/api/etat").then(function (e) {
     ETAT.role = e.role; ETAT.etat = e;
@@ -241,6 +253,7 @@ function rafraichirEtat() {
       else if (surCePC && extensionAncienne()) b += '<div class="alerte orange">' + L("Mets l'extension à jour (version 3.9) pour suivre tes achats et le stock Shein tout seul : ", "Update the extension (version 3.9) to follow your Shein orders and stock automatically: ") + '<a href="#extension">' + L("comment faire (2 minutes)", "how to (2 minutes)") + "</a>.</div>";
     }
     $("#bandeau").innerHTML = b;
+    rendreAlerteEnvoi();
     return e;
   });
 }
@@ -251,7 +264,7 @@ function relancerLectures() {
 
 // ------------------------------------------------------------ connexion (accès à distance)
 function afficherConnexion() {
-  $("#menu").innerHTML = ""; $("#bandeau").innerHTML = ""; $("#cout").textContent = ""; $("#modes").innerHTML = "";
+  $("#menu").innerHTML = ""; $("#bandeau").innerHTML = ""; $("#alerteEnvoi").innerHTML = ""; document.title = "Vinted Auto"; $("#cout").textContent = ""; $("#modes").innerHTML = "";
   $("#page").innerHTML = '<div class="carte connexion"><h1>' + L("Connexion", "Sign in") + '</h1><p class="aide">' + L("Entre ton mot de passe Vinted Auto.", "Enter your Vinted Auto password.") + '</p>' +
     '<form id="f"><label>' + L("Mot de passe", "Password") + '</label><input type="password" id="mdp" autofocus><p id="e" class="erreur"></p>' +
     '<button class="principal gros" type="submit">' + L("Se connecter", "Sign in") + '</button></form></div>';
@@ -1599,3 +1612,8 @@ majBoutons();
 // l'extension s'annonce juste après le chargement : on attend un instant
 setTimeout(demarrer, 150);
 setInterval(relancerLectures, 30000);
+// L'alerte et les compteurs du menu suivent, même sur une page laissée ouverte
+setInterval(function () {
+  if (!ETAT.role || document.hidden && ETAT.role !== "admin") return;
+  rafraichirEtat().then(function () { var p = lireHash().page; rendreMenu({ article: "articles", extension: "reglages" }[p] || p); }).catch(function () { /* site qui redémarre */ });
+}, 60000);

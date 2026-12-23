@@ -464,13 +464,16 @@ def r_etat(h):
     eur = float(db.reglage("eur_par_usd") or 0.92)
     compteurs = {r["statut"]: r["n"] for r in db.q(f"SELECT statut, COUNT(*) AS n FROM annonces WHERE {atelier.SQL_ANNONCE_VISIBLE} GROUP BY statut")}
     compteurs["a_verifier"] = equipe.nb_a_verifier()
+    a_envoyer = None      # Ethan seul
     if h.role() == "admin":
         compteurs["dispo"] = dispo.nb_alertes()
+        a_envoyer = envoi.alerte()
+        compteurs["envoi"] = a_envoyer["prets"]
     h.json({
         "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
         "volume_manquant": transfert.volume_manquant(),
         "cout_jour_eur": round(db.cout_du_jour_usd() * eur, 6), "cout_mois_eur": round(db.cout_du_mois_usd() * eur, 6),
-        "compteurs": compteurs,
+        "compteurs": compteurs, "envoi": a_envoyer,
         "extension_dossier": str(EXTENSION_DOSSIER), "donnees": str(DONNEES),
         "publier_auto": db.reglage("publier_auto") == "1",
         "photos_auto": atelier.photos_auto_actives(),

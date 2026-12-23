@@ -67,10 +67,10 @@ def h(texte):
     return time.mktime(time.strptime(texte, "%Y-%m-%d %H:%M"))
 
 
-for t, attendu in (("2026-12-23 08:59", "2026-12-22 22:00"), ("2026-12-23 09:00", "2026-12-23 09:00"),
-                   ("2026-12-23 17:30", "2026-12-23 13:00"), ("2026-12-23 23:59", "2026-12-23 22:00"), ("2027-01-01 00:10", "2026-12-31 22:00")):
+for t, attendu in (("2026-12-23 08:59", "2026-12-22 21:00"), ("2026-12-23 09:00", "2026-12-23 09:00"),
+                   ("2026-12-23 16:30", "2026-12-23 15:00"), ("2026-12-23 23:59", "2026-12-23 21:00"), ("2027-01-01 00:10", "2026-12-31 21:00")):
     assert compta.dernier_passage(h(t)) == h(attendu), t
-ok("Heures de relecture des achats Shein : 9 h, 13 h, 18 h et 22 h, y compris la nuit et au Nouvel An")
+ok("Heures de relecture des achats Shein : toutes les 2 heures de 9 h à 21 h, y compris la nuit et au Nouvel An")
 
 port = port_libre()
 p = demarrer(DOSSIER, port, {"VINTED_AUTO_EN_LIGNE": "1", "ADMIN_PASSWORD": "motdepasse-ethan", "EMPLOYEE_PASSWORD": "motdepasse-elle"})

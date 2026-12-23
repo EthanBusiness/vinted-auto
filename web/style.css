@@ -114,8 +114,10 @@ details summary { cursor: pointer; font-weight: 550; }
 .alerte.orange { background: var(--orange-doux); color: color-mix(in srgb, var(--orange) 85%, var(--texte)); border-color: color-mix(in srgb, var(--orange) 25%, transparent); }
 .alerte.bleu { background: var(--bleu-doux); color: color-mix(in srgb, var(--bleu) 85%, var(--texte)); border-color: color-mix(in srgb, var(--bleu) 18%, transparent); }
 .alerte.vert { background: var(--vert-doux); color: var(--vert); border-color: color-mix(in srgb, var(--vert) 22%, transparent); }
+#alerteEnvoi:not(:empty) { padding: 16px 32px 0; max-width: 1220px; margin: 0 auto; width: 100%; }
+#bandeau:not(:empty) + #alerteEnvoi:not(:empty) { padding-top: 0; }
 #bandeau:not(:empty) { padding: 16px 32px 0; max-width: 1220px; margin: 0 auto; width: 100%; }
-#bandeau .alerte { margin: 0 0 8px; }
+#bandeau .alerte, #alerteEnvoi .alerte { margin: 0 0 8px; }
 
 /* ---------- interrupteur (« Utiliser ce compte ») */
 .inter { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 550; color: var(--doux); cursor: pointer; user-select: none; }
