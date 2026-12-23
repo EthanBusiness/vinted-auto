@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 JOURNAL = {"anthropic": [], "scalency_post": [], "supabase": [], "jobs_lus": 0}
 JOBS = {}
 FICHIERS = {}
+DATES = {}          # nom du fichier -> date de création (tests)
 
 CATALOGUES = [
     {"id": 1904, "title": "Femmes", "parent_id": None},
@@ -338,6 +339,11 @@ class H(BaseHTTPRequestHandler):
                     return self.rep(404, {"error": {"code": "introuvable", "message": "Demande inconnue."}})
                 j["status"] = "cancelled"
                 return self.rep(200, {"status": "cancelled", "job": j})
+        if p == "/storage/v1/object/list/vinted-photos":
+            d = json.loads(b)
+            noms = sorted(FICHIERS)[d["offset"]:d["offset"] + d["limit"]]
+            return self.rep(200, [{"name": n.split("/", 1)[1], "created_at": DATES.get(n, "2026-12-23T10:00:00.000Z"),
+                                   "metadata": {"size": len(FICHIERS[n])}} for n in noms])
         if p == "/storage/v1/bucket":
             return self.rep(200, {"name": "vinted-photos"})
         if p.startswith("/storage/v1/object/vinted-photos/"):
@@ -348,6 +354,13 @@ class H(BaseHTTPRequestHandler):
         self.rep(404, {"error": {"code": "introuvable", "message": "?"}})
 
     do_PUT = do_POST
+
+    def do_DELETE(self):
+        if urlparse(self.path).path == "/storage/v1/object/vinted-photos":
+            noms = json.loads(self.corps())["prefixes"]
+            faits = [n for n in noms if FICHIERS.pop("vinted-photos/" + n, None) is not None]
+            return self.rep(200, [{"name": n} for n in faits])
+        self.rep(404, {"error": {"code": "introuvable", "message": "?"}})
 
 
 if __name__ == "__main__":

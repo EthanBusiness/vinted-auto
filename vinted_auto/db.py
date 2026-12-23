@@ -139,6 +139,8 @@ REGLAGES_DEFAUT = {
     "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
     "panier_etat": "{}",         # onglet « À acheter » : où en est le remplissage du panier Shein (JSON)
     "envoi_session": "{}",       # onglet « Envoi » : dernier lot de bordereaux, dans l'ordre d'impression (JSON)
+    "menage_photos": "0",        # 1 = chaque jour, supprimer de Supabase les photos qui ne servent plus (vinted_auto/menage.py)
+    "menage_dernier": "0",       # date du dernier ménage
     "note_employee": "",         # note affichée en haut de « Ma journée » jusqu'à ce qu'Ethan l'efface
     "tache_speciale": "",        # tâche en plus, que l'employée coche quand c'est fait
     "tache_faite_le": "0",       # quand elle l'a cochée (0 = pas encore)
