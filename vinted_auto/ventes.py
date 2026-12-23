@@ -323,29 +323,46 @@ def lien_categorie(lien: str, titre: str, cat_id: str) -> str:
     return f"https://fr.shein.com/categorie-c-{cat_id}.html" if cat_id else ""
 
 
-_LECTURE_CAT = {"prochaine": 0.0}
+# prochaine : pas de nouvelle lecture avant ; bloque : Shein a demandé une vérification ; vu : dernier passage de l'extension 3.5+
+LECTURE_CAT = {"prochaine": 0.0, "bloque": False, "vu": 0.0}
 _verrou_cat = threading.Lock()
+
+
+def lien_shein_fr(lien: str) -> str:
+    """La même fiche sur le Shein français : le numéro d'article et la catégorie sont les mêmes partout, mais les fiches
+    d'un autre pays (us.shein.com…) affichent une vérification anti-robot depuis la France."""
+    return re.sub(r"(?i)^(https?://)[a-z]{2,4}(\.shein\.com\b)", r"\1fr\2", atelier.lien_propre(lien))
+
+
+def _sans_categorie(l: dict) -> bool:
+    return bool(l["ventes"] and not l["cat_id"] and atelier.boutique(l["lien"] or "") == "shein" and atelier.goods_id_de(l["lien"]))
+
+
+def etat_categories(lignes: list) -> dict:
+    """Où en est la lecture des catégories, affiché dans Best-sellers pour savoir pourquoi un bouton ouvre encore la fiche."""
+    now = time.time()
+    return {"lues": sum(1 for l in lignes if l["ventes"] and l["cat_id"]), "reste": sum(1 for l in lignes if _sans_categorie(l)),
+            "extension": now - LECTURE_CAT["vu"] < 180, "bloque": LECTURE_CAT["bloque"] and LECTURE_CAT["prochaine"] > now}
 
 
 def categories_a_lire() -> list:
     """Best-sellers Shein dont on ne connaît pas encore la catégorie : l'extension ouvre leur fiche, 5 toutes les 2 minutes,
-    et seulement quand aucun lien collé n'attend. 3 essais par article, espacés de 6 h."""
+    et seulement quand aucun lien collé n'attend. 10 essais par article, espacés d'une heure."""
     now = time.time()
     with _verrou_cat:
-        if now < _LECTURE_CAT["prochaine"]:
+        if now < LECTURE_CAT["prochaine"]:
             return []
-        _LECTURE_CAT["prochaine"] = now + 120
+        LECTURE_CAT.update(prochaine=now + 120, bloque=False)
         vus = {r["goods_id"]: r for r in db.q("SELECT * FROM categories_shein")}
         res = []
         for l in classement(JOURS_LUS).get("lignes") or []:
             gid = atelier.goods_id_de(l["lien"] or "")
             c = vus.get(gid) or {}
-            if not l["ventes"] or not gid or l["cat_id"] or atelier.boutique(l["lien"]) != "shein" or \
-                    c.get("essais", 0) >= 3 or c.get("quand", 0) > now - 6 * 3600:
+            if not _sans_categorie(l) or c.get("essais", 0) >= 10 or c.get("quand", 0) > now - 3600:
                 continue
             db.ex("INSERT INTO categories_shein(goods_id, quand, essais) VALUES (?, ?, 1) ON CONFLICT(goods_id) DO UPDATE SET "
                   "quand = excluded.quand, essais = essais + 1", (gid, now))
-            res.append({"id": "cat-" + gid, "lien": atelier.lien_propre(l["lien"])})
+            res.append({"id": "cat-" + gid, "lien": lien_shein_fr(l["lien"])})
             if len(res) >= 5:
                 break
         return res
@@ -353,8 +370,10 @@ def categories_a_lire() -> list:
 
 def recevoir_categorie(gid: str, d: dict):
     if d.get("bloque"):
-        _LECTURE_CAT["prochaine"] = time.time() + 6 * 3600      # Shein demande une vérification : on n'insiste pas
+        LECTURE_CAT.update(prochaine=time.time() + 1800, bloque=True)      # Shein demande une vérification : on laisse passer 30 min
         return
+    if d.get("cat_id") and LECTURE_CAT["bloque"]:          # une autre fiche passe : Shein ne bloque pas tout, on continue
+        LECTURE_CAT.update(prochaine=time.time() + 120, bloque=False)
     atelier.retenir_categorie(gid, re.sub(r"\D", "", str(d.get("cat_id") or ""))[:20], str(d.get("categorie") or "")[:200])
 
 
@@ -453,6 +472,8 @@ def r_bestsellers(h):
     res = classement(jours, h.params.get("compte") or "")
     if not res.get("pret") or res["age"] > FRAICHEUR:
         lancer_rafraichir()
+    if res.get("pret"):
+        res["categories"] = etat_categories(res["lignes"])
     res["en_cours"] = ETAT["en_cours"]
     res["progression"] = ETAT["progression"]
     res["erreur"] = ETAT["erreur"]

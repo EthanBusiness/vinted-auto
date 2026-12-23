@@ -97,6 +97,13 @@ function pageBestsellers() {
         }).join("") + "</tbody></table></div></div>";
     }
 
+    var k = r.categories || {};
+    if (k.reste) h += '<div class="alerte ' + (k.extension && !k.bloque ? "bleu" : "orange") + '">' +
+      L("Catégories Shein lues : ", "Shein categories read: ") + "<b>" + k.lues + " / " + (k.lues + k.reste) + "</b>. " +
+      (!k.extension ? L("La lecture attend un Chrome ouvert avec l'extension à jour (MONEYMAKER) : ", "Reading is waiting for an open Chrome with the up-to-date extension (MONEYMAKER): ") + '<a href="#extension">' + L("installer la dernière version", "install the latest version") + "</a>." :
+        k.bloque ? L("Shein demande une vérification, la lecture reprendra toute seule dans 30 minutes au plus.", "Shein is asking for a verification, reading will resume by itself within 30 minutes.") :
+        L("La lecture avance toute seule. En attendant, le bouton des autres articles ouvre leur fiche.", "Reading goes on by itself. Meanwhile, the other items' button opens their item page.")) + "</div>";
+
     h += '<div class="carte"><h2>' + L("Articles les plus vendus", "Best-selling items") + '</h2><p class="aide">' +
       L("Clique sur un article pour voir ses comptes et ouvrir sa catégorie Shein. La marge = prix moyen moins le prix Shein connu par Vinted Auto (vide si l'article n'est pas passé par Vinted Auto).", "Click an item to see its accounts and open its Shein category. Margin = average price minus the Shein price Vinted Auto knows (empty if the item didn't go through Vinted Auto).") + "</p>" +
       (r.lignes.length ? '<div class="liste">' + r.lignes.map(ligne).join("") + "</div>" : '<p class="vide">' + L("Aucune vente sur cette période.", "No sales in this period.") + "</p>") + "</div>";
