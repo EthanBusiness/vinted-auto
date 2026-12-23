@@ -94,6 +94,9 @@ CREATE TABLE IF NOT EXISTS achats (
 CREATE TABLE IF NOT EXISTS compta_manuel (vente TEXT PRIMARY KEY, achat TEXT DEFAULT '', cout REAL, ecartee INTEGER DEFAULT 0, quand REAL);
 -- Onglet « À acheter » : choix d'Ethan pour une vente (etat : '' / deja = ne pas acheter / acheter = il le faut quand même)
 CREATE TABLE IF NOT EXISTS panier_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAULT '', lien TEXT DEFAULT '', variante TEXT DEFAULT '', variante_id TEXT DEFAULT '', quand REAL);
+-- Onglet « Envoi » : réponse d'Ethan pour une vente (etat : ai = l'article est chez lui / pas = il ne l'a pas), et colis déjà faits
+CREATE TABLE IF NOT EXISTS envoi_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAULT '', quand REAL);
+CREATE TABLE IF NOT EXISTS envoi_faits (commande TEXT PRIMARY KEY, quand REAL);
 -- Variantes d'une fiche Shein (goods_id) lues par l'extension pour les articles qui ne viennent pas de Vinted Auto
 CREATE TABLE IF NOT EXISTS panier_fiches (goods_id TEXT PRIMARY KEY, variantes TEXT DEFAULT '[]', quand REAL);
 -- Onglet « Stock Shein » : dernière lecture de la fiche des articles en ligne (dispo.py). premiers = prix de la 1re lecture ;
@@ -135,6 +138,7 @@ REGLAGES_DEFAUT = {
     "compta_lire_depuis": "",    # plus ancien encore, si Ethan a regardé une période d'avant
     "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
     "panier_etat": "{}",         # onglet « À acheter » : où en est le remplissage du panier Shein (JSON)
+    "envoi_session": "{}",       # onglet « Envoi » : dernier lot de bordereaux, dans l'ordre d'impression (JSON)
     "note_employee": "",         # note affichée en haut de « Ma journée » jusqu'à ce qu'Ethan l'efface
     "tache_speciale": "",        # tâche en plus, que l'employée coche quand c'est fait
     "tache_faite_le": "0",       # quand elle l'a cochée (0 = pas encore)

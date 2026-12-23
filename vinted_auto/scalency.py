@@ -33,7 +33,8 @@ def _attendre_ecriture():
             time.sleep(max(1, 61 - (now - _ecritures[0])))
 
 
-def appel(methode, chemin, corps=None, params=None, essais=4):
+def appel(methode, chemin, corps=None, params=None, essais=4, brut=False):
+    """brut : renvoie les octets reçus (bordereau PDF) au lieu du JSON."""
     cle = config.get("SCALENCY_API_KEY")
     if not cle:
         raise ErreurScalency("La clé Scalency n'est pas encore remplie (page Réglages).", "cle_absente")
@@ -52,6 +53,8 @@ def appel(methode, chemin, corps=None, params=None, essais=4):
         })
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
+                if brut:
+                    return r.read()
                 texte = r.read().decode("utf-8") or "{}"
                 return json.loads(texte)
         except urllib.error.HTTPError as e:
@@ -190,3 +193,16 @@ def changer_prix(vinted_id, prix, compte_id=""):
     if compte_id:
         corps["account_id"] = compte_id
     return appel("PATCH", f"/items/{urllib.parse.quote(str(vinted_id))}", corps)
+
+
+def bordereau(commande_id) -> bytes:
+    """Le PDF (100 × 150 mm) du bordereau déjà reçu. Il n'est PAS noté imprimé dans Scalency : cela pourrait y déclencher « J'ai expédié »."""
+    return appel("GET", f"/orders/{urllib.parse.quote(str(commande_id))}/label", params={"format": "thermal"}, brut=True)
+
+
+def demander_bordereau(commande_id):
+    return appel("POST", f"/orders/{urllib.parse.quote(str(commande_id))}/label")
+
+
+def annonce(vinted_id):
+    return appel("GET", f"/items/{urllib.parse.quote(str(vinted_id))}")

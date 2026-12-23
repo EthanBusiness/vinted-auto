@@ -142,6 +142,22 @@ Vinted tout seul** : tu décides.
 - **Pas vérifiés** : les articles Temu et les annonces sans lien Shein connu (leur nombre est affiché).
 - Variante inconnue : seul un article entièrement épuisé est signalé, rien n'est deviné.
 
+## Envoi (toi seul)
+
+Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas encore envoyés, donc ceux que tu as chez toi.
+
+1. **Préparer les bordereaux** : un seul PDF d'étiquettes 10 × 15 cm (imprimante thermique), le plus urgent d'abord et les mêmes
+   articles à la suite. En bas de chaque bordereau : le numéro de transaction, rien d'autre.
+2. **Commencer la session d'envoi** : un colis à l'écran, dans le même ordre que les bordereaux, avec la photo Vinted, la photo Shein,
+   le SKU, la variante et le numéro de transaction. **Entrée** = colis fait, suivant. **←** = revenir. **Mettre de côté** = pas trouvé.
+   Tu peux quitter et reprendre plus tard. Une vente annulée après l'impression est signalée.
+
+- **Je ne l'ai pas** / **Je l'ai** corrige la liste. À part : à vérifier dans ton stock (acheté avant la vente), en route, aucun achat trouvé
+  (choisis l'achat Shein dans Comptabilité, ou clique sur « Je l'ai »).
+- Un lot de plusieurs articles attend que tout soit arrivé. Deux ventes du même article : le premier arrivé va à la plus urgente.
+- « Livré » vient de tes commandes Shein (relues vers 9 h, 13 h, 18 h et 22 h, ou avec le lien en bas de page).
+- Rien n'est changé sur Vinted ni dans Scalency, sauf si tu cliques sur **Obtenir le bordereau** (demande faite par Scalency).
+
 ## Comptabilité (toi seul)
 
 Onglet **Comptabilité**, invisible et interdit pour l'employée. Il rapproche tes ventes Vinted (lues dans Scalency) de tes

@@ -9,7 +9,7 @@ import os
 import threading
 from pathlib import Path
 
-VERSION = "4.25.0"
+VERSION = "4.26.0"
 DEPOT_GITHUB = "EthanBusiness/vinted-auto"
 
 CODE = Path(__file__).resolve().parent.parent
