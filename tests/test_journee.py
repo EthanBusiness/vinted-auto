@@ -124,15 +124,18 @@ def main():
 
         for n, niche in ((998, ""), (999, "g123")):
             _, r = emp.json("POST", "/api/preparer", {"liens": f"https://fr.shein.com/robe-p-{n}.html"})
-            code, r = emp.json("POST", "/api/lancer", {"liens": [{"id": r["liens"][0]["id"]}], "nb_comptes": 1, "niche": niche})
+            code, r = emp.json("POST", "/api/lancer", {"liens": [{"id": r["liens"][0]["id"]}], "comptes": ["c1"], "niche": niche})
             assert code == 200, r
         _, r = emp.json("POST", "/api/shein/brouillon", {"titre": "Sac", "lien": "https://fr.shein.com/sac-p-777.html",
                                                          "images": ["https://img.example/s.jpg"], "prix": 5})
-        code, v = emp.json("POST", f"/api/brouillons/{r['id']}/valider", {"comptes": []})
+        assert emp.json("POST", f"/api/brouillons/{r['id']}/valider", {"comptes": []})[0] == 400
+        code, v = emp.json("POST", f"/api/brouillons/{r['id']}/valider", {"comptes": ["c1"]})
         assert code == 200, v
         _, l = ethan.json("GET", "/api/annonces")
         assert len([x for x in l["annonces"] if x["produit_id"] == r["id"]]) == 1, l
-        ok("Aucun compte coché : l'article part sur un seul compte")
+        ok("Aucun compte coché : refusé, le logiciel ne choisit jamais le compte")
+        jour = emp.json("GET", "/api/comptes")[1]["comptes"][0]["jour"]
+        assert (jour["nouveaux"], jour["fait_nouveaux"], jour["fait_proches"]) == (1, 2, 1), jour
         _, j = emp.json("GET", "/api/journee")
         assert (j["fait"]["nouveaux"], j["objectifs"]["comptes"][0]["fait_nouveaux"], j["fait"]["proches"]) == (1, 2, 1) and not j["terminee"], j["fait"]
         ok("Annonces comptées par compte et par genre (2 nouvelles pour un objectif de 1, et 1 proche d'un best-seller)")
@@ -209,7 +212,7 @@ assert a["statut"] == "prete" and a["verif"] == "" and not publiees, (a["statut"
 
 
 def objectif_par_compte():
-    """Deux nombres par compte ; un compte en chauffage est limité ; chaque article va où il manque ce genre d'article."""
+    """Deux nombres par compte ; un compte en chauffage est limité ; on sait où il manque quel genre d'article."""
     code = """
 import os, tempfile, time
 os.environ["VINTED_AUTO_DONNEES"] = tempfile.mkdtemp()
@@ -238,18 +241,16 @@ for c in ("a", "a", "a", "a"):
 ajouter("a", "g1")
 f = equipe.fait_aujourdhui(equipe.debut_jour())
 assert (f["nouveaux"], f["proches"]) == (2, 1), "4 nouveaux sur « a » ne compensent pas « b » qui est vide : %s" % f
-L = "https://fr.shein.com/x-p-12345.html"
-assert atelier.choisir_comptes(1, L, {"b": 99}) == ["b"]
-assert atelier.choisir_comptes(1, L, {"c": 99}, {"a"}, True) == ["c"]
-ajouter("b")
-assert atelier.choisir_comptes(3, L, {"a": 5, "b": 9})[2] == "c", "« c » ne veut pas de nouveaux articles : en dernier"
+assert equipe.besoins(False) == {"a": 1, "b": 0, "c": 2} and equipe.besoins(True) == {"a": 1, "b": 2, "c": 0}
+db.ex("UPDATE produits SET ajoute_par = 'admin'")
+assert equipe.fait_aujourdhui(equipe.debut_jour())["nouveaux"] == 2, "les ajouts d'Ethan avancent aussi l'objectif du compte"
 db.ex("UPDATE produits SET cree = 0")
 assert equipe.fait_aujourdhui(equipe.debut_jour())["nouveaux"] == 0
 """
     r = subprocess.run([sys.executable, "-c", code], cwd=str(RACINE), capture_output=True, text=True,
                        env=dict(os.environ, PYTHONUTF8="1"))
     assert r.returncode == 0, r.stderr
-    ok("Objectifs par compte : nouveaux et proches séparés, chauffage plafonné, article envoyé où il en manque")
+    ok("Objectifs par compte : nouveaux et proches séparés, chauffage plafonné, ajouts d'Ethan comptés")
 
 
 if __name__ == "__main__":

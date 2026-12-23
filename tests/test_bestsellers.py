@@ -181,9 +181,9 @@ assert ventes.classement(30)["lignes"][0]["recherche"].endswith("-c-1727.html")
 ok("même catégorie Shein : lue par l'extension (sans insister si Shein bloque) ou sur la fiche d'un article ajouté")
 i = ventes.idees_niche(0)
 db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES ('vt-6', 'compte_six', 1, 1, 'ok')")
-assert ventes.comptes_conseilles("g24616628") == {"vt-6"} and ventes.comptes_conseilles("inconnu") == set()
-assert "vt-2" in [c["id"] for c in ventes.classement(30)["lignes"][1]["libres"]] and "vt-2" not in ventes.comptes_conseilles("g777777")
-assert atelier.choisir_comptes(1, "https://fr.shein.com/x-p-1.html", {"vt-6": 50}, {"vt-6"}) == ["vt-6"]
+conseilles = {l["cle"]: [c["id"] for c in l["comptes"]] for l in ventes.idees_niche(0)["lignes"]}
+assert conseilles["g24616628"] == ["vt-6"], conseilles
+assert "vt-2" in [c["id"] for c in ventes.classement(30)["lignes"][1]["libres"]] and "vt-2" not in conseilles["g777777"]
 db.ex("INSERT INTO produits(lien, statut, niche_de, cree, maj) VALUES ('l', 'lu', ?, ?, ?)", (i["lignes"][0]["cle"], now, now))
 i2 = ventes.idees_niche(0)
 assert i2["lignes"][-1]["cle"] == i["lignes"][0]["cle"] and i2["lignes"][-1]["trouves"] == 1, i2

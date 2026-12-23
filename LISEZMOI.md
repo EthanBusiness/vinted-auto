@@ -53,7 +53,7 @@ et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Me
 ## Ajouter plein de liens et laisser tourner
 
 1. **Nouvelle annonce** : colle un lien et appuie sur **Entrée**. La fiche est lue (par l'extension de ce Chrome, sinon par MONEYMAKER en 30 s environ), puis ses variantes s'affichent avec leur photo et leur prix : clique sur celle que tu vends (et change de couleur si besoin). Pendant la lecture, colle déjà le lien suivant. La liste reste si tu fermes la page.
-2. Chaque article part sur **un seul compte**, le moins chargé (jamais un compte qui a déjà cet article, ni un compte bloqué, en pause ou éteint). Pour en choisir un autre ou en prendre plusieurs, ouvre l'option et coche-les.
+2. Choisis **toi-même le ou les comptes** : rien n'est coché d'avance. Sous chaque compte, une barre montre où en est son objectif du jour (vide = tout reste à faire, verte = terminé). Les comptes les moins avancés sont en premier. Un compte bloqué, en pause ou éteint ne peut pas être coché.
 3. Le logiciel ne choisit jamais une variante au hasard : « Lancer » est bloqué tant qu'une variante manque (encadré orange).
 4. Clique sur **Lancer**, puis ferme le site si tu veux : texte, prix et photos API (si « Photos automatiques » est coché dans Réglages) se font sur le serveur, et les annonces arrivent dans « Ma journée » pour être vérifiées. Si le serveur redémarre, les photos reprennent toutes seules.
 
@@ -67,7 +67,7 @@ quand tout est rempli, sa journée est terminée :
 1. **Trouver de nouveaux articles** : un nombre par jour pour chaque compte.
 2. **Trouver des articles proches des best-sellers** : un autre nombre par jour pour chaque compte. Pas le même article (tu te ferais concurrence),
    mais un autre de la même catégorie. « Voir la même catégorie » ouvre la catégorie Shein exacte de l'article vendu.
-   Chaque article ajouté va tout seul sur un compte à qui il manque ce genre d'article. Un compte en chauffage ne dépasse
+   Dans « Nouvelle annonce », la barre de chaque compte montre où il en est (tes ajouts comptent aussi). Un compte en chauffage ne dépasse
    jamais sa limite (les articles proches des best-sellers passent d'abord).
 3. **Vérifier les annonces** (par défaut, autant que le total à ajouter).
    Tant que **Vérification avant publication** est cochée dans Réglages, une annonce non vérifiée ne part pas sur Vinted.

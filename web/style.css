@@ -191,7 +191,7 @@ details summary { cursor: pointer; font-weight: 550; }
 .types button small { color: var(--doux); font-weight: 500; font-size: 12px; }
 .types button.actif { border-color: var(--accent); background: var(--accent-doux); color: var(--accent-texte); box-shadow: 0 0 0 3px var(--accent-doux); }
 @media (max-width: 700px) { .types { grid-template-columns: repeat(2, 1fr); } }
-.comptes-choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.comptes-choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .compte-case { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 12px; background: var(--carte2); cursor: pointer; margin: 0; font-weight: 600; }
 .compte-case input { width: 18px; height: 18px; flex: none; }
 .compte-case .av { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; flex: none; overflow: hidden; }
@@ -335,6 +335,9 @@ details summary { cursor: pointer; font-weight: 550; }
 .jr-form { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--carte2); border: 1px solid var(--bord); }
 .jr-barre { height: 8px; border-radius: 99px; background: var(--fond2); overflow: hidden; margin-top: 7px; }
 .jr-barre span { display: block; height: 100%; background: var(--accent); }
+.jr-barre.pleine span { background: var(--vert); }
+.compte-case .etire { min-width: 0; }
+.compte-case .jr-barre { display: block; margin: 6px 0 4px; background: var(--bord); }
 .jr-j { padding: 6px 2px; border-bottom: 1px solid var(--bord); font-size: 14px; }
 .jr-zoom { position: fixed; inset: 0; background: rgba(0, 0, 0, .8); display: grid; place-items: center; z-index: 50; cursor: zoom-out; }
 .jr-zoom img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }

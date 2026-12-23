@@ -124,7 +124,7 @@ def lien_propre(lien: str) -> str:
 
 
 def charge_comptes() -> dict:
-    """Nombre d'annonces faites ces 7 derniers jours (ou encore en cours) par compte : pour répartir sur les moins chargés."""
+    """Nombre d'annonces faites ces 7 derniers jours (ou encore en cours) par compte : les moins chargés sont proposés en premier."""
     depuis = time.time() - 7 * 86400
     return {r["compte_id"]: r["n"] for r in db.q(
         "SELECT compte_id, COUNT(*) AS n FROM annonces WHERE cree >= ? OR statut NOT IN ('publiee', 'annulee') "
@@ -143,42 +143,19 @@ def comptes_deja_pris(lien: str) -> set:
     return {r["compte_id"] for r in lignes}
 
 
-def choisir_comptes(nb: int, lien: str, charge: dict, conseilles=(), proche: bool = False) -> list:
-    """Les nb comptes les moins chargés qui peuvent publier et n'ont pas encore ce produit. charge est mis à jour,
-    pour que les liens suivants du même ajout aillent sur d'autres comptes (répartition équilibrée).
-    proche : article proche d'un best-seller (chaque compte a un objectif à part pour ces articles).
-    D'abord les comptes à qui il manque ce genre d'article aujourd'hui, puis les comptes conseillés (ceux qui ne vendent
-    pas ce best-seller), et en dernier ceux où Ethan ne veut pas ce genre d'article."""
-    from . import equipe
-    besoins = equipe.besoins(proche)
-    pris = comptes_deja_pris(lien)
-    libres = [c for c in db.q("SELECT * FROM comptes ORDER BY login") if compte_publiable(c) and c["id"] not in pris]
-    libres.sort(key=lambda c: (besoins.get(c["id"], 2) != 0, c["id"] not in conseilles, besoins.get(c["id"], 2),
-                               charge.get(c["id"], 0), random.random()))
-    choisis = [c["id"] for c in libres[:nb]]
-    for c in choisis:
-        charge[c] = charge.get(c, 0) + 1
-    return choisis
+# Décision d'Ethan (2026-12-23) : le logiciel ne choisit jamais le compte à la place de la personne
+AUCUN_COMPTE = "Choisis au moins un compte Vinted."
 
 
-def importer(texte, comptes: list, tailles=None, type_produit: str = "", nb_comptes: int = 0, variante_auto: bool = False,
-             ignores: list = None):
+def importer(texte, comptes: list, tailles=None, type_produit: str = "", variante_auto: bool = False):
     """texte = « lien [taille] » par ligne ; tailles = liste optionnelle (une par lien, choisie dans le site).
-    nb_comptes > 0 : le logiciel choisit lui-même nb comptes par lien, les moins chargés (au lieu de comptes cochés).
-    variante_auto : produit à plusieurs variantes sans variante précisée -> choisie toute seule (ajout en masse).
-    ignores : liste remplie avec les liens sautés car déjà sur tous les comptes qui peuvent publier."""
+    variante_auto : produit à plusieurs variantes sans variante précisée -> choisie toute seule (ajout en masse)."""
     lignes = analyser_lignes(texte)
     if not lignes:
         raise ValueError("Aucun lien trouvé. Colle un lien Shein ou Temu par ligne.")
-    nb_comptes = max(0, int(nb_comptes or 0))
-    if nb_comptes:
-        disponibles = [c for c in db.q("SELECT * FROM comptes") if compte_publiable(c)]
-        if not disponibles:
-            raise ValueError("Aucun compte ne peut publier en ce moment (tous bloqués, en pause ou éteints dans Scalency).")
-    else:
-        if not comptes:
-            raise ValueError("Coche au moins un compte Vinted.")
-        comptes = comptes_publiables(comptes)
+    if not comptes:
+        raise ValueError(AUCUN_COMPTE)
+    comptes = comptes_publiables(comptes)
     if not all(boutique(l) for l, _ in lignes):
         raise ValueError("Seuls les liens Shein et Temu sont acceptés (un par ligne).")
     for l, _ in lignes:
@@ -187,29 +164,19 @@ def importer(texte, comptes: list, tailles=None, type_produit: str = "", nb_comp
                              "ouvre l'article sur Shein et copie son lien (il contient « -p- » suivi de chiffres).")
     tailles = list(tailles or [])
     ids = []
-    sautes = []
     now = time.time()
-    charge = charge_comptes() if nb_comptes else {}
     for i, (lien, taille) in enumerate(lignes):
         if i < len(tailles) and str(tailles[i] or "").strip():
             taille = str(tailles[i]).strip()[:20]
-        ses_comptes = choisir_comptes(nb_comptes, lien_propre(lien), charge) if nb_comptes else comptes
-        if not ses_comptes:
-            sautes.append(lien)       # déjà sur tous les comptes qui peuvent publier
-            continue
         manuel = type_produit in TYPES
         pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, type_produit, type_manuel, ajoute_par, "
                     "variante_auto, cree, maj) VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?, ?, ?)",
                     (lien_propre(lien), goods_id_de(lien_propre(lien)), taille, type_produit if manuel else "", 1 if manuel else 0,
                      db.qui_actuel()[0], 1 if variante_auto else 0, now, now))
-        for n, c in enumerate(ses_comptes):
+        for n, c in enumerate(comptes):
             db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, 'lecture', ?, ?, ?)",
                   (pid, c, n, now, now))
-        ids.append({"id": pid, "lien": lien, "comptes": len(ses_comptes)})
-    if not ids:
-        raise ValueError("Ces produits sont déjà sur tous les comptes qui peuvent publier : rien de nouveau à créer.")
-    if ignores is not None:
-        ignores.extend(sautes)
+        ids.append({"id": pid, "lien": lien, "comptes": len(comptes)})
     return ids
 
 
@@ -533,15 +500,10 @@ def creer_brouillon(donnees: dict) -> int:
 
 
 def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante: str = "", type_produit: str = "",
-                      niche: str = "", conseilles=()):
-    """Aucun compte coché : le logiciel en choisit un seul, le moins chargé."""
-    if comptes:
-        comptes = comptes_publiables(comptes)
-    else:
-        comptes = choisir_comptes(1, _brouillon(produit_id)["lien"], charge_comptes(), conseilles, bool(niche))
-        if not comptes:
-            raise ValueError("Aucun compte libre : cet article est déjà partout, ou aucun compte ne peut publier en ce moment.")
-    activer_brouillon(produit_id, comptes, variante or taille, type_produit, niche)
+                      niche: str = ""):
+    if not comptes:
+        raise ValueError(AUCUN_COMPTE)
+    activer_brouillon(produit_id, comptes_publiables(comptes), variante or taille, type_produit, niche)
 
 
 def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_produit: str = "", niche: str = ""):
@@ -637,19 +599,14 @@ def supprimer_lien(pid: int):
     db.ex("DELETE FROM produits WHERE id = ? AND brouillon = 1", (pid,))
 
 
-def lancer_liens(items: list, comptes: list, nb_comptes: int = 0, type_produit: str = "", niche: str = "",
-                 conseilles=()) -> dict:
+def lancer_liens(items: list, comptes: list, type_produit: str = "", niche: str = "") -> dict:
     """« Lancer » : chaque lien préparé devient un produit avec ses annonces, sur la variante choisie.
-    niche : clé du best-seller dont ces articles sont proches ; conseilles : comptes à servir en premier."""
-    nb_comptes = max(0, int(nb_comptes or 0))
+    niche : clé du best-seller dont ces articles sont proches."""
     if not items:
         raise ValueError("Ajoute au moins un lien.")
-    if not nb_comptes:
-        if not comptes:
-            raise ValueError("Coche au moins un compte Vinted.")
-        comptes = comptes_publiables(comptes)
-    elif not [c for c in db.q("SELECT * FROM comptes") if compte_publiable(c)]:
-        raise ValueError("Aucun compte ne peut publier en ce moment (tous bloqués, en pause ou éteints dans Scalency).")
+    if not comptes:
+        raise ValueError(AUCUN_COMPTE)
+    comptes = comptes_publiables(comptes)
     a_faire, manque = [], []
     for it in items:
         p = _brouillon(int(it.get("id") or 0))
@@ -661,20 +618,12 @@ def lancer_liens(items: list, comptes: list, nb_comptes: int = 0, type_produit: 
     if manque:
         raise ValueError("Choisis la variante de : " + " ; ".join(t[:60] for t in manque[:5]) +
                          (f" (et {len(manque) - 5} autre(s))" if len(manque) > 5 else "") + ".")
-    charge = charge_comptes() if nb_comptes else {}
-    lances, ignores, en_lecture, annonces = [], [], 0, 0
+    lances, en_lecture = [], 0
     for p, variante in a_faire:
-        ses_comptes = choisir_comptes(nb_comptes, p["lien"], charge, conseilles, bool(niche)) if nb_comptes else comptes
-        if not ses_comptes:
-            ignores.append(p["id"])
-            continue
         en_lecture += p["statut"] != "lu"
-        activer_brouillon(p["id"], ses_comptes, variante, type_produit, niche)
-        lances.append({"id": p["id"], "lien": p["lien"], "comptes": len(ses_comptes)})
-        annonces += len(ses_comptes)
-    if not lances:
-        raise ValueError("Ces produits sont déjà sur tous les comptes qui peuvent publier : rien de nouveau à créer.")
-    return {"produits": lances, "ignores": ignores, "en_lecture": en_lecture, "annonces": annonces}
+        activer_brouillon(p["id"], comptes, variante, type_produit, niche)
+        lances.append({"id": p["id"], "lien": p["lien"], "comptes": len(comptes)})
+    return {"produits": lances, "en_lecture": en_lecture, "annonces": len(lances) * len(comptes)}
 
 
 def nettoyer_brouillons():

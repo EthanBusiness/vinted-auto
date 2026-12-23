@@ -107,11 +107,9 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
 
     // ---- Nouvelle annonce
     await page.goto(URL_SITE + "#ajouter");
-    await page.waitForSelector("#compteAuto");
-    if (await page.isVisible(".cc") || await page.locator(".cc:checked").count()) throw new Error("les comptes doivent être repliés et non cochés");
-    if (!/un seul compte/.test(await page.textContent("#compteAuto"))) throw new Error("un seul compte par défaut non affiché");
-    await page.click("#comptes summary");
     await page.waitForSelector(".cc");
+    if (!(await page.isVisible('.cc[value="vt-1"]')) || await page.locator(".cc:checked").count()) throw new Error("les comptes doivent être visibles et non cochés");
+    if (!(await page.$(".compte-case .jr-barre"))) throw new Error("barre d'avancement du compte absente");
     if (await page.$('.cc[value="vt-9"]')) throw new Error("le compte banni est proposé");
     await page.fill("#lien", `http://fr.shein.com:${FAUX}/SHEIN-LUNE-Robe-p-24616628.html?src=x`);
     await page.press("#lien", "Enter");
@@ -132,9 +130,10 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await page.reload();
     await page.waitForSelector('.lien-prep [data-variante="M"].actif');
     ok("Pas de « Lancer » sans variante choisie ; la liste et le choix restent après un rechargement de la page");
-    await page.waitForSelector("#compteAuto");
-    await page.click("#comptes summary");
     await page.waitForSelector(".cc");
+    await page.click("#go");
+    await page.waitForSelector("#res .erreur");
+    if (!/au moins un compte/.test(await page.textContent("#res"))) throw new Error("Lancer sans compte coché n'est pas bloqué");
     await page.click('[data-type="vetement"]');
     await page.click('.cc[value="vt-1"]');
     await page.click('.cc[value="vt-2"]');

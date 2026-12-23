@@ -45,42 +45,20 @@ def main():
     assert atelier.choix_variante_auto({"variantes": [v("A", stock=0), v("B")]}) == "B"
     ok("Variante choisie toute seule : taille M si possible, sinon la 1re en stock")
 
-    # --- comptes choisis tout seuls, répartis sur les moins chargés
+    # --- comptes choisis par la personne, jamais par le logiciel
     for i, statut in enumerate(["ok", "ok", "ok", "ok", "bloque", "pause"]):
         db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES (?, ?, 1, 1, ?)", (f"c{i}", f"compte{i}", statut))
-    # c0 a déjà beaucoup d'annonces en cours
-    for _ in range(5):
-        db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (0, 'c0', 'prete', ?, ?)", (time.time(), time.time()))
     liens = "\n".join(f"https://fr.shein.com/robe-p-{n}.html" for n in (101, 102, 103))
-    ids = atelier.importer(liens, [], nb_comptes=2, variante_auto=True)
-    assert len(ids) == 3 and all(p["comptes"] == 2 for p in ids), ids
-    par_compte = {}
-    for a in db.q("SELECT compte_id FROM annonces WHERE produit_id IN (?, ?, ?)", tuple(p["id"] for p in ids)):
-        par_compte[a["compte_id"]] = par_compte.get(a["compte_id"], 0) + 1
-    assert set(par_compte) <= {"c0", "c1", "c2", "c3"}, par_compte     # jamais un compte bloqué ou en pause
-    assert par_compte.get("c0", 0) == 0, par_compte                     # le plus chargé passe en dernier
-    assert sorted(par_compte.values()) == [2, 2, 2], par_compte          # 6 annonces réparties sur c1, c2, c3
-    ok(f"3 liens × 2 comptes : répartis sur les moins chargés {par_compte}, comptes bloqués / en pause exclus")
-
-    ignores = []
-    ids2 = atelier.importer("https://fr.shein.com/robe-p-101.html M\nhttps://fr.shein.com/robe-p-104.html", [],
-                            nb_comptes=4, ignores=ignores)
-    deja = {a["compte_id"] for a in db.q("SELECT compte_id FROM annonces WHERE produit_id = ?", (ids[0]["id"],))}
-    nouveaux = {a["compte_id"] for a in db.q("SELECT compte_id FROM annonces WHERE produit_id = ?", (ids2[0]["id"],))}
-    assert not (deja & nouveaux) and len(nouveaux) == 2, (deja, nouveaux)
+    ids = atelier.importer(liens, ["c1", "c2", "c4"], variante_auto=True)
+    assert len(ids) == 3 and all(p["comptes"] == 2 for p in ids), ids      # le compte bloqué est écarté
+    ids2 = atelier.importer("\n".join(f"https://fr.shein.com/robe-p-{n}.html M" for n in (104, 105, 106, 107)), ["c3"])
     assert db.q1("SELECT taille_demandee FROM produits WHERE id = ?", (ids2[0]["id"],))["taille_demandee"] == "M"
-    ok("Un produit déjà présent ne revient jamais sur le même compte (il ne restait que 2 comptes libres)")
-
-    atelier.importer("https://fr.shein.com/robe-p-105.html", [], nb_comptes=4, ignores=ignores)
-    atelier.importer("https://fr.shein.com/robe-p-105.html\nhttps://fr.shein.com/robe-p-107.html", [], nb_comptes=1,
-                     ignores=ignores)
-    assert ignores == ["https://fr.shein.com/robe-p-105.html"], ignores
     try:
-        atelier.importer("https://fr.shein.com/robe-p-105.html", [], nb_comptes=1)
+        atelier.importer("https://fr.shein.com/robe-p-108.html", [])
         raise AssertionError("aurait dû refuser")
     except ValueError as e:
-        assert "déjà sur tous les comptes" in str(e)
-    ok("Lien déjà sur tous les comptes : ignoré, avec un message clair")
+        assert "Choisis au moins un compte" in str(e)
+    ok("Les articles vont sur les comptes cochés (bloqué écarté) ; sans compte coché : refusé")
 
     # --- fiche reçue : la variante ne bloque plus
     pid = ids[0]["id"]
@@ -148,12 +126,12 @@ def main():
     ok("Lien collé + Entrée : fiche lue, variantes proposées, rien de rédigé tant qu'on n'a pas lancé")
 
     try:
-        atelier.lancer_liens([{"id": bid}], [], nb_comptes=2)
+        atelier.lancer_liens([{"id": bid}], ["c1", "c2"])
         raise AssertionError("aurait dû demander la variante")
     except ValueError as err:
         assert "Choisis la variante" in str(err) and "Robe" in str(err), err
     assert not db.q("SELECT id FROM annonces WHERE produit_id = ?", (bid,))
-    r = atelier.lancer_liens([{"id": bid, "variante": "M"}], [], nb_comptes=2)
+    r = atelier.lancer_liens([{"id": bid, "variante": "M"}], ["c1", "c2"])
     p = db.q1("SELECT * FROM produits WHERE id = ?", (bid,))
     assert r["annonces"] == 2 and p["brouillon"] == 0 and p["taille_demandee"] == "M", (r, dict(p))
     assert json.loads(p["donnees"])["variante_choisie"] == "M" and atelier.prix_achat_produit(p) == 12.4
