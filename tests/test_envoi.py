@@ -68,7 +68,7 @@ def pdf(l, h):
 
 
 faux_services.COMMANDES[:] = [
-    vente(1, 9, "SHEIN-sh1", limite=8, vinted="501"), vente(2, 5, "SHEIN-sh1", limite=2),        # même statue, une seule livrée : la 2 presse plus
+    vente(1, 9, "SHEIN-sh1", limite=8, vinted="501"), vente(2, 5, "SHEIN-sh1", limite=2),        # même statue, une seule livrée : la 1 est plus ancienne
     vente(3, 6, "SHEIN-sh3", limite=4), vente(4, 6, "SHEIN-sh4", limite=3),                      # deux articles livrés
     vente(5, 4, "SHEIN-sh3", limite=9),                                                          # même article que la 3, livré aussi
     vente(6, 6, limite=1, articles=[("SHEIN-sh5", "Haut"), ("SHEIN-sh6", "Bas")]),               # lot : un livré, un en route
@@ -99,10 +99,10 @@ def noms(liste):
 
 
 r = envoi.colis()
-assert noms(r["prets"]) == ["2", "4", "3", "5", "13", "12"] or noms(r["prets"]) == ["2", "4", "3", "5", "12", "13"], noms(r["prets"])
+assert noms(r["prets"]) in (["4", "3", "5", "12", "13", "1"], ["4", "3", "5", "13", "12", "1"]), noms(r["prets"])
 ok("livré et pas envoyé = à envoyer ; le plus urgent d'abord, le même article à la suite ; envoyé et annulé absents")
-assert "1" in noms(r["en_route"]) and "6" in noms(r["en_route"])
-ok("une statue livrée pour deux ventes : elle va à la vente la plus urgente ; un lot attend que tout soit arrivé")
+assert "2" in noms(r["en_route"]) and "6" in noms(r["en_route"])
+ok("une statue livrée pour deux ventes : elle va à la vente la plus ancienne ; un lot attend que tout soit arrivé")
 assert noms(r["douteux"]) == ["7"] and sorted(noms(r["inconnus"])) == ["8", "9"]
 ok("achat plus vieux que la vente, sans SKU, Temu : à part, jamais supposés chez toi")
 assert {l["id"] for l in panier.besoins()["acheter"]} >= {"ag-8#0"} and not any(l["id"] == "ag-1#0" for l in panier.besoins()["acheter"])
@@ -134,6 +134,34 @@ try:
     assert "8" in noms(r["prets"]) and "5" not in noms(r["prets"]) and "5" in noms(r["inconnus"])
     assert poster("choix", commande="ag-5", etat="")[0] == 200 and "5" in noms(lire()["prets"])
     ok("« Je l'ai », « Je ne l'ai pas » et retour en arrière")
+
+    # la statue livrée est partie dans le colis 2, fait sans le logiciel
+    assert poster("choix", commande="ag-1", etat="pas")[0] == 200 and "1" in noms(lire()["inconnus"])
+    assert poster("choix", commande="ag-2", etat="ai")[0] == 200
+    r = lire()
+    assert "2" in noms(r["prets"]) and "1" in noms(r["en_route"]), r
+    assert poster("choix", commande="ag-2", etat="")[0] == 200
+    r = lire()
+    assert "1" in noms(r["prets"]) and "2" in noms(r["en_route"])
+    ok("« Je l'ai » sur une vente : la statue livrée est pour elle ; « Je ne l'ai pas » s'efface quand l'article de la vente est en route")
+    assert poster("fait", commande="ag-2", etat="fait")[0] == 200 and poster("fait", commande="inconnue", etat="fait")[0] == 400
+    assert poster("fait", commande="ag-1", etat="cote")[0] == 400
+    r = lire()
+    assert noms(r["faits"]) == ["2"] and "1" in noms(r["en_route"]) and "2" not in noms(r["prets"] + r["en_route"])
+    ok("« Déjà emballé » : le colis quitte la liste et sa statue n'est pas proposée pour l'autre vente")
+    deux = next(x for x in faux_services.COMMANDES if x["id"] == "ag-2")
+
+    def statut(**k):
+        deux.update(k)
+        ethan.json("POST", "/api/compta/actualiser", {})
+        time.sleep(1.5)
+        return lire()
+    r = statut(state="shipped", normalized_status="shipped")
+    assert not r["faits"] and "1" in noms(r["en_route"]) and "1" not in noms(r["prets"]), r
+    assert poster("fait", commande="ag-2", etat="")[0] == 200 and "1" in noms(lire()["en_route"])
+    ok("une fois ce colis parti, noté ou non, l'autre vente attend toujours sa statue")
+    r = statut(state="to_order", normalized_status="label_sent")
+    assert "1" in noms(r["prets"]) and "2" in noms(r["en_route"])
 
     achat = next(a["id"] for a in compta.unites_achetees() if a["goods_id"] == "7007")
     assert ethan.json("POST", "/api/compta/vente", {"vente": "ag-9#0", "achat": achat})[0] == 200

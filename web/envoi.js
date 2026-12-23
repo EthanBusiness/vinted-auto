@@ -47,6 +47,7 @@ function pageEnvoi() {
     }).join("") + "</td>";
   }
   function bouton(c, etat, nom) { return '<button class="petit" data-choix="' + etat + '" data-c="' + esc(c.commande) + '">' + nom + "</button>"; }
+  function emballe(c) { return '<button class="petit" data-emballe="' + esc(c.commande) + '" title="' + L("Colis fait sans passer par la session : il quitte la liste", "Parcel packed outside the session: it leaves the list") + '">' + L("Déjà emballé", "Already packed") + "</button> "; }
   function transaction(c) { return '<td data-l="' + L("Transaction", "Transaction") + '" class="en-no">' + esc(c.transaction || "–") + "</td>"; }
   function tdLimite(c) { return '<td data-l="' + L("À envoyer avant", "Ship before") + '">' + limite(c) + "</td>"; }
   function table(tetes, lignes) {
@@ -84,15 +85,15 @@ function pageEnvoi() {
     h += r.prets.length ? table(["", L("Article (Vinted, Shein)", "Item (Vinted, Shein)"), L("Transaction", "Transaction"), L("À envoyer avant", "Ship before"), L("Transporteur", "Carrier"), ""], r.prets.map(function (c) {
       return "<tr><td>" + (c.bordereau ? '<input type="checkbox" data-coche="' + esc(c.commande) + '" aria-label="' + L("Imprimer ce bordereau", "Print this label") + '"' + (ENVOI.sans[c.commande] ? "" : " checked") + ">" : "") + "</td>" + article(c) + transaction(c) + tdLimite(c) +
         '<td data-l="' + L("Transporteur", "Carrier") + '">' + esc(c.transporteur || "–") + "</td>" +
-        '<td class="n">' + (c.bordereau ? "" : '<button class="petit" data-demander="' + esc(c.commande) + '">' + L("Obtenir le bordereau", "Get the label") + "</button> ") + bouton(c, "pas", L("Je ne l'ai pas", "I don't have it")) + "</td></tr>";
+        '<td class="n">' + (c.bordereau ? "" : '<button class="petit" data-demander="' + esc(c.commande) + '">' + L("Obtenir le bordereau", "Get the label") + "</button> ") + emballe(c) + bouton(c, "pas", L("Je ne l'ai pas", "I don't have it")) + "</td></tr>";
     })) : '<p class="vide">' + L("Aucun colis à envoyer : rien de livré par Shein n'attend.", "Nothing to ship: no delivered Shein item is waiting.") + "</p>";
     h += "</div>";
 
-    var jai = function (c) { return bouton(c, "ai", L("Je l'ai", "I have it")); };
+    var jai = function (c) { return emballe(c) + bouton(c, "ai", L("Je l'ai", "I have it")); };
     h += replie("douteux", r.douteux, L("À vérifier dans ton stock", "Check your stock"), L("Un achat Shein livré correspond, mais il date d'avant la vente : il est peut-être déjà parti chez un autre acheteur.", "A delivered Shein purchase matches, but it's older than the sale: it may already have gone to another buyer."), jai);
     h += replie("en_route", r.en_route, L("En route : acheté, pas encore livré", "On the way: bought, not delivered yet"), L("Ils passeront tout seuls dans la liste du haut quand Shein les aura livrés.", "They'll move to the list above by themselves once Shein has delivered them."), jai);
     h += replie("inconnus", r.inconnus, L("Aucun achat Shein trouvé", "No Shein purchase found"), L("Pas encore achetés, ou achetés ailleurs. Tu as l'article chez toi : clique sur « Je l'ai ». Tu peux aussi choisir son achat Shein dans Comptabilité, il passera en haut une fois livré.", "Not bought yet, or bought elsewhere. You have the item at home: click “I have it”. You can also pick its Shein purchase in Accounting, it will move up once delivered."),
-      function (c) { return c.articles.some(function (a) { return a.choix === "pas"; }) ? bouton(c, "", L("Annuler « je ne l'ai pas »", "Undo “I don't have it”")) : jai(c); });
+      function (c) { return c.articles.some(function (a) { return a.choix === "pas"; }) ? emballe(c) + bouton(c, "", L("Annuler « je ne l'ai pas »", "Undo “I don't have it”")) : jai(c); });
     h += replie("faits", r.faits, L("Colis faits, pas encore partis", "Parcels packed, not gone yet"), L("Ils disparaissent quand Scalency voit le colis chez le transporteur.", "They disappear once Scalency sees the parcel with the carrier."), function (c) { return '<button class="petit" data-refaire="' + esc(c.commande) + '">' + L("Remettre à envoyer", "Put back") + "</button>"; });
     h += '<p class="aide">' + L("Ventes lues ", "Sales read ") + ilYa(r.age) + (r.achats.finie_le ? L(", commandes Shein lues ", ", Shein orders read ") + ilYa(Date.now() / 1000 - r.achats.finie_le) : "") +
       '. <a href="#" id="enShein">' + L("Relire mes commandes Shein maintenant", "Read my Shein orders now") + "</a></p>";
@@ -134,6 +135,7 @@ function pageEnvoi() {
     $$("#en [data-coche]").forEach(function (c) { c.onchange = function () { if (c.checked) delete ENVOI.sans[c.dataset.coche]; else ENVOI.sans[c.dataset.coche] = 1; rendre(); }; });
     $$("#en [data-choix]").forEach(function (b) { b.onclick = function () { b.disabled = true; envoyer("/api/envoi/choix", { commande: b.dataset.c, etat: b.dataset.choix }); }; });
     $$("#en [data-demander]").forEach(function (b) { b.onclick = function () { b.disabled = true; envoyer("/api/envoi/demander", { commande: b.dataset.demander }, true); }; });
+    $$("#en [data-emballe]").forEach(function (b) { b.onclick = function () { b.disabled = true; envoyer("/api/envoi/fait", { commande: b.dataset.emballe, etat: "fait" }); }; });
     $$("#en [data-refaire]").forEach(function (b) { b.onclick = function () { b.disabled = true; envoyer("/api/envoi/fait", { commande: b.dataset.refaire, etat: "" }); }; });
   }
 
