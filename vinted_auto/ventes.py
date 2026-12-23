@@ -406,14 +406,6 @@ def idees_niche(debut_jour: float, limite: int = 6) -> dict:
          "comptes": sorted(_sans_ce_best_seller(l), key=lambda c: (besoins.get(c["id"], 2), charge.get(c["id"], 0)))[:3]} for l in vendus[:limite]]}
 
 
-def comptes_conseilles(cle: str) -> set:
-    """Comptes qui ne vendent pas ce best-seller : un article proche y va en priorité."""
-    if not cle:
-        return set()
-    ligne = next((l for l in classement(JOURS_LUS).get("lignes") or [] if l["cle"] == cle), None)
-    return {c["id"] for c in _sans_ce_best_seller(ligne)} if ligne else set()
-
-
 # ---------------------------------------------------------------- option : remettre le même article sur d'autres comptes
 
 def remettre(cle: str, comptes: list) -> dict:

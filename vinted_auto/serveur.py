@@ -293,12 +293,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             d = json.loads((self._corps or b"{}").decode("utf-8") or "{}")
             if nom == "r_importer":
-                nb = d.get("nb_comptes") or len(d.get("comptes") or [])
-                detail = f"{len(atelier.analyser_lignes(d.get('liens') or ''))} lien(s), {nb} compte(s)" + \
-                    (" chacun (choisis tout seuls)" if d.get("nb_comptes") else "")
+                detail = f"{len(atelier.analyser_lignes(d.get('liens') or ''))} lien(s), {len(d.get('comptes') or [])} compte(s)"
             elif nom == "r_lancer":
-                nb = d.get("nb_comptes") or len(d.get("comptes") or [])
-                detail = f"{len(d.get('liens') or [])} lien(s), {nb} compte(s)" + (" chacun" if d.get("nb_comptes") else "")
+                detail = f"{len(d.get('liens') or [])} lien(s), {len(d.get('comptes') or [])} compte(s)"
             elif nom == "r_variante":
                 detail = str(d.get("variante") or d.get("nom") or "")
             elif nom in ("r_supprimer_plusieurs", "r_publier"):
@@ -821,16 +818,11 @@ def r_suivi(h):
 def r_importer(h):
     d = h.corps_json()
     try:
-        nb = int(d.get("nb_comptes") or 0)
-    except (TypeError, ValueError):
-        raise Refus("Mets un nombre de comptes.")
-    ignores = []
-    try:
         produits = atelier.importer(d.get("liens") or "", d.get("comptes") or [], d.get("tailles"), str(d.get("type") or ""),
-                                    nb_comptes=nb, variante_auto=bool(d.get("variante_auto")), ignores=ignores)
+                                    variante_auto=bool(d.get("variante_auto")))
     except ValueError as e:
         raise Refus(str(e))
-    h.json({"produits": produits, "ignores": ignores})
+    h.json({"produits": produits})
 
 
 def r_preparer(h):
@@ -864,9 +856,7 @@ def r_preparer_supprimer(h, pid):
 def r_lancer(h):
     d = h.corps_json()
     try:
-        niche = str(d.get("niche") or "")
-        r = atelier.lancer_liens(d.get("liens") or [], d.get("comptes") or [], int(d.get("nb_comptes") or 0),
-                                 str(d.get("type") or ""), niche=niche, conseilles=ventes.comptes_conseilles(niche))
+        r = atelier.lancer_liens(d.get("liens") or [], d.get("comptes") or [], str(d.get("type") or ""), str(d.get("niche") or ""))
     except (TypeError, ValueError) as e:
         raise Refus(str(e))
     h.json(r)
@@ -925,8 +915,7 @@ def r_brouillon_valider(h, pid):
     d = h.corps_json()
     try:
         atelier.valider_brouillon(int(pid), d.get("comptes") or [], d.get("taille") or "", str(d.get("variante") or ""),
-                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""),
-                                  conseilles=ventes.comptes_conseilles(str(d.get("niche") or "")))
+                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""))
     except ValueError as e:
         raise Refus(str(e))
     h.json({"ok": True})
@@ -971,7 +960,9 @@ def liste_comptes():
 
 
 def r_comptes(h):
-    h.json({"comptes": liste_comptes()})
+    # jour : objectif du jour du compte et ce qui est déjà ajouté (barre d'avancement dans « Nouvelle annonce »)
+    jour = {c["id"]: c for c in equipe.objectifs_comptes(equipe.debut_jour())}
+    h.json({"comptes": [dict(c, jour=jour.get(c["id"])) for c in liste_comptes()]})
 
 
 def r_comptes_sync(h):

@@ -22,6 +22,7 @@ from . import atelier, chauffage, db, ventes
 json_annonce = None
 
 EQUIPE = ("equipe", "employee")    # rôles de l'employée dans le journal
+TOUS = ("admin",) + EQUIPE
 
 # Raisons proposées quand les photos sont à refaire : [code, libellé FR, libellé EN, consigne ajoutée aux prompts]
 RAISONS_PHOTOS = [
@@ -104,7 +105,7 @@ def fait_aujourdhui(debut: float, qui=EQUIPE) -> dict:
     marques = ",".join("?" * len(qui))
     par_quoi = {r["quoi"]: r["n"] for r in db.q(
         f"SELECT quoi, COUNT(*) AS n FROM journal WHERE quand >= ? AND qui IN ({marques}) GROUP BY quoi", (debut, *qui))}
-    comptes = objectifs_comptes(debut, qui)
+    comptes = objectifs_comptes(debut)
     # Une annonce compte une fois, même si elle revient avec de nouvelles photos
     controles = db.q1("SELECT COUNT(DISTINCT annonce_id) AS n FROM journal WHERE quand >= ? AND quoi IN "
                       f"('verif_ok', 'verif_photos', 'verif_signalee', 'verif_main') AND qui IN ({marques})", (debut, *qui))["n"]
@@ -144,8 +145,9 @@ def voulu(c: dict, defaut: int) -> tuple:
     return (0, min(defaut, chauffage.par_jour(c))) if chauffage.actif(c) else (defaut, 0)
 
 
-def objectifs_comptes(debut: float, qui=EQUIPE) -> list:
-    """Pour chaque compte qui peut publier : ce qu'Ethan veut (voulu_*), l'objectif du jour et ce que l'employée a déjà ajouté.
+def objectifs_comptes(debut: float) -> list:
+    """Pour chaque compte qui peut publier : ce qu'Ethan veut (voulu_*), l'objectif du jour et ce qui est déjà ajouté, par
+    l'employée ou par Ethan (l'objectif est celui du compte).
     Compte en chauffage : jamais plus que ce qu'il a le droit de publier par jour (le surplus ne ferait qu'attendre),
     en gardant d'abord les articles proches des best-sellers."""
     comptes = [c for c in db.q("SELECT * FROM comptes ORDER BY login") if atelier.compte_publiable(c)]
@@ -153,7 +155,7 @@ def objectifs_comptes(debut: float, qui=EQUIPE) -> list:
     faits = {r["compte_id"]: r for r in db.q(
         "SELECT a.compte_id, SUM(p.niche_de = '') AS nouveaux, SUM(p.niche_de != '') AS proches FROM annonces a "
         "JOIN produits p ON p.id = a.produit_id WHERE a.cree >= ? AND p.cree >= ? AND p.brouillon = 0 "
-        f"AND p.ajoute_par IN ({','.join('?' * len(qui))}) GROUP BY a.compte_id", (debut, debut, *qui))}
+        f"AND p.ajoute_par IN ({','.join('?' * len(TOUS))}) GROUP BY a.compte_id", (debut, debut, *TOUS))}
     res = []
     for c in comptes:
         maxi = chauffage.par_jour(c) if chauffage.actif(c) else None
