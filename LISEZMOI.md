@@ -77,18 +77,18 @@ En bas, elle peut t'écrire **un mot** : il s'affiche sur ton tableau de bord ju
 Toi seul as l'onglet **👥 Équipe** : tu y fixes les deux nombres de chaque compte, une note (affichée jusqu'à ce que tu l'effaces) et une
 tâche spéciale qu'elle coche quand c'est fait. Dessous : où elle en est, le détail heure par heure et ce qu'elle t'a signalé.
 
-## Vérification : chaque annonce contrôlée avant Vinted
+## Vérification : chaque annonce vérifiée par l'employée avant Vinted
 
-1. Dès que les photos d'une annonce sont faites, **Claude Haiku la contrôle une seule fois** (≈ 0,001 € par annonce,
-   compté dans le coût IA) : même article que sur Shein (variante vendue), taille réaliste, photo sans défaut, texte sans
-   rien de faux. **Rien n'est refait tout seul** : les photos coûtent, c'est l'employée qui décide.
-2. Onglet **🔎 Vérification** : une annonce à la fois, l'annonce Vinted (3 photos, titre, prix, taille, variante,
-   description) à gauche, la fiche Shein (photos, variante, mesures, caractéristiques) à droite, l'avis de l'IA en haut.
-   - ✅ **Valider** (touche Entrée) → l'annonce peut partir ;
-   - 🔁 **Refaire par l'IA** (R) → un clic sur la raison (ou « le défaut trouvé par l'IA ») : nouvelles photos API ;
-   - ✋ **Refaire moi-même** (M) → images à télécharger, prompts à copier dans Gemini ou ChatGPT, zones où déposer les
-     photos ; l'annonce repasse au contrôle puis revient à vérifier ;
-   - ✍️ **Appliquer le texte corrigé** proposé par l'IA, ⚑ **Signaler à Ethan** (S), ⏭ **Passer** (→).
+Onglet **🔎 Vérification** (« Checking » en anglais) : dès que les photos d'une annonce sont faites, elle arrive ici
+(pas de contrôle par l'IA avant : retiré le 2026-12-23, ça coûtait et ça ralentissait). Une annonce à la fois :
+l'annonce Vinted (3 photos, titre, prix, taille, variante, description) à gauche, avec dessous **les fonds choisis
+pour le compte** (logement avec la mannequin, décor des objets, mannequin des bijoux ; celui de l'annonce est encadré)
+pour voir si les photos ont bien été prises dedans ; la fiche Shein (photos, variante, mesures, caractéristiques) à droite.
+- ✅ **Valider** (« Approve », touche Entrée) → l'annonce peut partir ;
+- 🔁 **Refaire par l'IA** (« Redo with AI », R) → un clic sur la raison : nouvelles photos API ;
+- ✋ **Refaire moi-même** (M) → images à télécharger, prompts à copier dans Gemini ou ChatGPT, zones où déposer les
+  photos ; l'annonce revient ensuite à vérifier ;
+- ⚑ **Signaler à Ethan** (« Flag to Ethan », S), ⏭ **Passer** (→).
 
 Toi, tu as l'onglet **👥 Équipe** (voir « Ma journée »). Sur la fiche d'une annonce pas encore vérifiée, un bouton « C'est bon » te permet de la valider toi-même.
 

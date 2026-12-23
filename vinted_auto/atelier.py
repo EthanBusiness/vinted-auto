@@ -1712,7 +1712,7 @@ def enregistrer_photo(annonce_id: int, vue: str, contenu: bytes, ext: str):
     if a["statut"] == "programmee":          # photo changée pendant l'attente (chauffage) : elle quitte la file et se revérifie
         db.maj("annonces", annonce_id, statut="a_photographier")
     # nouvelle photo = à revérifier (contrôle IA puis employée)
-    db.maj("annonces", annonce_id, **{f"photo_{vue}": nom, "photos_en_ligne": [], "verif": "", "controle_etat": ""})
+    db.maj("annonces", annonce_id, **{f"photo_{vue}": nom, "photos_en_ligne": [], "verif": ""})
     if vue == "face":
         photo_zoom(nom)                                  # photo 2 : zoom de la photo 1, sans API
     a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
@@ -1726,9 +1726,6 @@ def valider_photos(annonce_id: int):
         raise ValueError("Il faut les 2 photos.")
     if a["statut"] in ("a_photographier", "echec", "prete"):
         db.maj("annonces", annonce_id, statut="prete", erreur="")
-    from . import controle
-    if controle.actif() and a.get("verif") != "ok":
-        controle.programmer(annonce_id)        # l'IA vérifie d'abord, puis l'annonce arrive chez l'employée
     # Vérification active : l'annonce attend le « C'est bon » de l'employée (qui la publie alors, si publication auto)
     if db.reglage("publier_auto") == "1" and not attend_verification(a):
         lancer(publier_plusieurs, [annonce_id], False)
@@ -2629,8 +2626,6 @@ def reprendre_au_demarrage():
         log_erreur("nouveaux prompts", e)
     lancer(relancer_photos_en_attente)          # photos API coupées par le redémarrage : elles reprennent
     lancer(nettoyer_brouillons)
-    from . import controle
-    lancer(controle.reprendre)                  # contrôles IA coupés par le redémarrage : ils reprennent
     # Coupée en plein envoi depuis l'attente (chauffage) : elle y retourne, et on demandera d'abord à Scalency s'il l'a reçue
     db.ex("UPDATE annonces SET statut = 'programmee', forcer = 0 WHERE statut = 'envoi' AND programmee_le > 0")
     db.ex("UPDATE annonces SET statut = 'echec', erreur = 'Envoi interrompu (site fermé) : relance la publication.' WHERE statut = 'envoi'")

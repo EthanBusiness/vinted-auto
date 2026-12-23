@@ -1,5 +1,5 @@
 /* Vinted Auto : onglet « Vérification ». Une annonce à la fois : à gauche l'annonce Vinted telle qu'elle sera publiée,
-   à droite la fiche Shein. En haut, l'avis de l'IA (contrôle fait une seule fois, avant). Gros boutons + clavier :
+   à droite la fiche Shein, avec sous l'annonce les fonds choisis pour le compte. Gros boutons + clavier :
    Entrée = valider, R = refaire par l'IA, M = refaire moi-même, S = signaler à Ethan, → = passer. */
 "use strict";
 
@@ -25,7 +25,6 @@ function chargerFile(sansCarte) {
     var f = r.fait || {};
     $("#vfSous").textContent = r.total + L(" annonce(s) à vérifier", " listing(s) to check") + " · " + (f.verifiees || 0) + L(" validée(s) par toi aujourd'hui", " approved by you today");
     var haut = "";
-    if (r.controle_en_cours) haut += '<div class="alerte jr-regles">' + r.controle_en_cours + L(" annonce(s) en cours de contrôle par l'IA : elles arrivent ici dans un instant.", " listing(s) being reviewed by the AI: they will come here shortly.") + "</div>";
     if (r.a_la_main.length) {
       haut += '<div class="alerte orange">' + L("Photos à faire toi-même : ", "Photos to make yourself: ") + r.a_la_main.map(function (a) {
         return '<a href="#verification/' + a.id + '">' + esc(a.titre || ("#" + a.id)) + "</a>";
@@ -63,24 +62,19 @@ function pastilleVariante(a) {
     (a.variante_auto ? '<span class="vf-auto">' + L("choisie toute seule : vérifie que c'est bien celle des photos", "chosen automatically: check it matches the photos") + "</span>" : "") + "</div>";
 }
 
-function avisIA(a) {
-  var c = a.controle || {};
-  if (!c.avis && c.ok == null) return '<div class="vf-avis gris">' + L("Pas de contrôle IA pour cette annonce (clé Claude absente) : vérifie bien.", "No AI review for this listing (no Claude key): check carefully.") + "</div>";
-  var bon = c.ok === true;
-  var h = '<div class="vf-avis ' + (bon ? "vert" : "orange") + '"><b>' + L("Avis de l'IA : ", "AI review: ") + "</b>" + esc(c.avis || "") ;
-  if (c.photos) h += '<div><b>' + L("Photos : ", "Photos: ") + "</b>" + esc(c.photos) + "</div>";
-  if (c.texte) h += '<div><b>' + L("Texte : ", "Text: ") + "</b>" + esc(c.texte) + (c.texte_applique ? " <i>(" + L("correction appliquée", "fix applied") + ")</i>" : "") + "</div>";
-  if (c.texte_propose || c.titre_propose) {
-    h += '<details style="margin-top:6px"><summary>' + L("Voir le texte corrigé proposé", "See the proposed corrected text") + "</summary>" +
-      (c.titre_propose ? "<p><b>" + esc(c.titre_propose) + "</b></p>" : "") + '<p style="white-space:pre-wrap">' + esc(c.texte_propose || "") + "</p></details>" +
-      '<button class="petit" data-vf="texte">' + L("Appliquer le texte corrigé", "Apply the corrected text") + "</button>";
-  }
-  return h + "</div>";
+// Les fonds choisis pour le compte : pour voir si les photos ont bien été prises dedans
+function fondsCompte(a) {
+  var f = a.fonds || [];
+  if (!f.length) return '<p class="aide vf-fonds-vide">' + L("Ce compte n'a pas de fond choisi.", "This account has no background chosen.") + "</p>";
+  return '<div class="vf-fonds"><b>' + L("Fond du compte", "Account background") + '</b><div class="vf-fonds-liste">' + f.map(function (x) {
+    return '<figure class="' + (x.utilise ? "utilise" : "") + '"><img src="' + img(x.fichier) + '" data-zoom="' + img(x.fichier) + '"><figcaption>' +
+      esc(L(x.fr, x.en)) + (x.utilise ? " · <b>" + L("celui de cette annonce", "used for this listing") + "</b>" : "") + "</figcaption></figure>";
+  }).join("") + "</div></div>";
 }
 
 function rendreCarte() {
   var a = VF.carte, r = VF.file;
-  var photos = (a.photos || []).map(function (n, i) { return '<img src="' + img(n) + '" data-zoom="' + img(n) + '"">'; }).join("");
+  var photos = (a.photos || []).map(function (n, i) { return '<img src="' + img(n) + '" data-zoom="' + img(n) + '">'; }).join("");
   var shein = (a.images_article || []).slice(0, 6).map(function (u, i) { return '<img src="' + esc(u) + '" data-zoom="' + esc(u) + '" referrerpolicy="no-referrer">'; }).join("");
   var infosV = [];
   if (a.prix) infosV.push("<b>" + euros(a.prix) + "</b>");
@@ -93,10 +87,9 @@ function rendreCarte() {
   if (s.couleur) infosS.push("" + esc(s.couleur));
   var pos = VF.ids.indexOf(a.id);
   var h = '<div class="vf-progres">' + L("Annonce ", "Listing ") + (pos + 1) + " / " + VF.ids.length + ' · <span class="aide">' + esc(a.compte) + "</span> " + badgeType(a.type) + "</div>" +
-    avisIA(a) +
     '<div class="vf-cote-a-cote">' +
     '<div class="carte vf-col"><h2>' + L("Annonce Vinted", "Vinted listing") + ' <span class="aide">' + L("(ce qui sera publié)", "(what will be published)") + "</span></h2>" +
-    '<div class="vf-photos">' + photos + "</div>" +
+    '<div class="vf-photos">' + photos + "</div>" + fondsCompte(a) +
     '<h3 class="vf-titre">' + esc(a.titre) + "</h3>" + pastilleVariante(a) +
     '<p class="m">' + infosV.join(" · ") + "</p>" +
     (a.mesures ? '<p class="aide">' + esc(a.mesures) + "</p>" : "") +
@@ -126,13 +119,11 @@ function panneauRaisons(a, r) {
   if (!VF.panneau) return "";
   var photos = VF.panneau === "photos";
   var raisons = photos ? r.raisons_photos : r.raisons_signal;
-  var c = a.controle || {};
-  var chips = (photos && c.photos ? ['<button class="principal" data-raison="ia"><kbd>0</kbd> ' + L("Le défaut trouvé par l'IA", "The defect found by the AI") + "</button>"] : [])
-    .concat(raisons.map(function (x, i) { return '<button data-raison="' + esc(x[0]) + '"><kbd>' + (i + 1) + "</kbd> " + esc(L(x[1], x[2])) + "</button>"; }));
+  var chips = (raisons.map(function (x, i) { return '<button data-raison="' + esc(x[0]) + '"><kbd>' + (i + 1) + "</kbd> " + esc(L(x[1], x[2])) + "</button>"; }));
   return '<div class="jr-form vf-raisons" style="flex-basis:100%"><b>' + (photos ? L("Qu'est-ce qui ne va pas sur les photos ? (un clic)", "What's wrong with the photos? (one click)") : L("Qu'est-ce qui ne va pas ? (un clic)", "What's wrong? (one click)")) + "</b>" +
     '<div class="ligne" style="flex-wrap:wrap;margin:8px 0">' + chips.join("") + "</div>" +
     '<input id="vfNote" maxlength="300" placeholder="' + esc(L("Précision facultative, à écrire AVANT de cliquer (ex : le sac est 2 fois trop grand)", "Optional detail, type it BEFORE clicking (e.g. the bag is twice too big)")) + '">' +
-    (photos ? '<p class="aide">' + L("Les nouvelles photos coûtent à nouveau (API). Si l'IA a déjà raté plusieurs fois, choisis plutôt « Refaire moi-même ».", "New photos cost again (API). If the AI already failed several times, choose “Redo myself” instead.") + "</p>" : "") + "</div>";
+    (photos ? '<p class="aide">' + L("Les nouvelles photos coûtent à nouveau (API). Si les photos ont déjà été refaites plusieurs fois, choisis plutôt « Refaire moi-même ».", "New photos cost again (API). If they were already redone several times, choose “Redo myself” instead.") + "</p>" : "") + "</div>";
 }
 
 function suivante() {
@@ -145,10 +136,9 @@ function suivante() {
 function action(quoi) {
   var a = VF.carte; if (!a) return;
   if (quoi === "ok") return decider({ decision: "ok" }, function (x) { toast(x.message, 3000); suivante(); });
-  if (quoi === "texte") return decider({ decision: "texte" }, function (x) { toast(x.message, 5000); afficher(a.id); });
   if (quoi === "passer") { VF.passees[a.id] = 1; return suivante(); }
   if (quoi === "moi") {
-    return decider({ decision: "moi", raison: (a.controle || {}).photos ? "ia" : "" }, function (x) { toast(x.message, 5000); ouvrirMoiMeme(a.id); });
+    return decider({ decision: "moi", raison: "" }, function (x) { toast(x.message, 5000); ouvrirMoiMeme(a.id); });
   }
   VF.panneau = VF.panneau === quoi ? "" : quoi;
   rendreCarte();
@@ -175,9 +165,9 @@ function ouvrirMoiMeme(id) {
       var fini = a.photo_face && a.photo_dos;
       $("#vf").innerHTML = '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Refaire moi-même : ", "Redo myself: ") + esc(a.titre) + ' <span class="aide">· ' + esc(a.compte) + "</span></h2>" +
         '<button class="fantome" id="vfRetour">⏭ ' + L("Annonce suivante", "Next listing") + "</button></div>" +
-        '<p class="aide">' + L("① Télécharge les images, ② mets-les dans Gemini ou ChatGPT avec le 1er prompt, ③ vérifie la photo obtenue et dépose-la ; pareil pour la 2e. L'annonce repasse alors au contrôle de l'IA, puis revient ici pour être validée.", "① Download the images, ② put them in Gemini or ChatGPT with the 1st prompt, ③ check the photo you get and drop it here; same for the 2nd. The listing then goes back to the AI review, then comes back here to be approved.") + "</p>" +
+        '<p class="aide">' + L("① Télécharge les images, ② mets-les dans Gemini ou ChatGPT avec le 1er prompt, ③ vérifie la photo obtenue et dépose-la ; pareil pour la 2e. L'annonce revient alors ici pour être validée.", "① Download the images, ② put them in Gemini or ChatGPT with the 1st prompt, ③ check the photo you get and drop it here; same for the 2nd. The listing then comes back here to be approved.") + "</p>" +
         ((a.verif_note || "") ? '<div class="alerte orange">' + esc(a.verif_note) + "</div>" : "") +
-        (fini ? '<div class="alerte jr-regles">' + L("Les 2 photos sont déposées : l'IA contrôle l'annonce, elle revient dans la liste dans un instant.", "Both photos are in: the AI is reviewing the listing, it will come back to the list shortly.") + "</div>" : "") +
+        (fini ? '<div class="alerte jr-regles">' + L("Les 2 photos sont déposées : l'annonce est revenue dans la liste à vérifier.", "Both photos are in: the listing is back in the list to check.") + "</div>" : "") +
         "</div>" + blocPhotos(a, { manuel: true });
       brancherPhotos(a, charger, $("#vf"));
       $("#vfRetour").onclick = function () { VF.panneau = ""; location.hash = "#verification"; chargerFile(); };
@@ -200,7 +190,7 @@ document.addEventListener("keydown", function (e) {
   var tape = e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
   if (VF.panneau && (e.key === "Escape")) { VF.panneau = ""; rendreCarte(); return; }
   if (VF.panneau && !tape && /^[0-9]$/.test(e.key)) {
-    var b = $$("[data-raison]")[VF.panneau === "photos" && (VF.carte.controle || {}).photos ? +e.key : +e.key - 1];
+    var b = $$("[data-raison]")[+e.key - 1];
     if (b) { e.preventDefault(); b.click(); }
     return;
   }

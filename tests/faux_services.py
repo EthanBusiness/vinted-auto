@@ -97,15 +97,6 @@ def reponse_claude(corps):
     elif fmt and "PHOTOS_VARIANTE" in texte_user:
         nb = sum(1 for b in corps["messages"][0]["content"] if b.get("type") == "text" and b.get("text", "").startswith("Photo "))
         texte = json.dumps({"photos_variante": list(range(nb))[:1]})
-    elif fmt and "CONTROLE_ANNONCE" in texte_user:
-        # Contrôle de l'annonce : « cuir » dans le texte = texte faux ; « Lampe » = photos à l'échelle fausse
-        cuir, lampe = "cuir" in texte_user, "Lampe" in texte_user
-        texte = json.dumps({
-            "photos_conformes": not lampe, "texte_conforme": not cuir,
-            "probleme_photos": "la lampe paraît 2 fois trop grande par rapport à la table de chevet" if lampe else "",
-            "probleme_texte": "la fiche dit polyuréthane, pas cuir" if cuir else "",
-            "avis": "Attention : défaut trouvé." if (cuir or lampe) else "Tout est conforme.",
-            "titre_corrige": "", "texte_corrige": "Joli sac en similicuir." if cuir else ""}, ensure_ascii=False)
     elif fmt and "TYPE_PRODUIT" in texte_user:
         lampe = "Lampe" in texte_user
         texte = json.dumps({"famille": "maison_deco" if lampe else "vetement", "univers": 1918 if lampe else 1904})
