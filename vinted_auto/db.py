@@ -168,7 +168,7 @@ COLONNES_AJOUTEES = {
                  "consigne_photos": "TEXT DEFAULT ''",    # correction demandée à la vérification, ajoutée aux prompts
                  # 1 = photos API demandées et pas encore finies : relancées toutes seules si le serveur redémarre
                  "photos_attente": "INTEGER DEFAULT 0",
-                 # Contrôle IA avant l'employée (controle.py) : '' / attente / en_cours / fait, et son résultat (JSON)
+                 # Ancien contrôle IA avant l'employée (retiré le 2026-12-23, colonnes gardées pour les vieilles bases)
                  "controle_etat": "TEXT DEFAULT ''", "controle": "TEXT DEFAULT '{}'",
                  # Mode chauffage (chauffage.py) : mise en attente à…, publiée même si doublon, envoi peut-être déjà reçu
                  "programmee_le": "REAL DEFAULT 0", "forcer": "INTEGER DEFAULT 0", "envoi_incertain": "INTEGER DEFAULT 0",
@@ -229,6 +229,8 @@ def init():
         if "comptes.chauffage_vu" in nouvelles:
             # Comptes déjà là avant le chauffage automatique : ils ne basculent pas, seuls les prochains sont « nouveaux »
             cx().execute("UPDATE comptes SET chauffage_vu = 1")
+        # Contrôle IA retiré (décision d'Ethan du 2026-12-23) : plus aucune annonce ne l'attend
+        cx().execute("UPDATE annonces SET controle_etat = '' WHERE controle_etat IN ('attente', 'en_cours')")
         # Onglet « Niches » retiré (décision d'Ethan du 2026-12-20) : on efface ses données
         for t in ("niche_articles", "niche_jour", "niche_cats"):
             cx().execute(f"DROP TABLE IF EXISTS {t}")

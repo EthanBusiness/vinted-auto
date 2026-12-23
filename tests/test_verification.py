@@ -1,5 +1,6 @@
-"""Onglet « Vérification » : contrôle IA (une seule fois, rien n'est refait tout seul), puis décisions de l'employée.
-Faux Claude (aucune requête vers le vrai service).
+"""Onglet « Vérification » : les annonces arrivent directement chez l'employée (plus de contrôle IA, retiré le
+2026-12-23), avec les fonds du compte côté Vinted, et ses décisions (Valider, Refaire par l'IA, Refaire moi-même).
+Faux Claude : on vérifie qu'aucun appel n'est fait.
 
 Lancement : python tests/test_verification.py   (avec le Python où « anthropic » est installé)
 """
@@ -30,7 +31,7 @@ os.environ.update({
 
 from PIL import Image  # noqa: E402
 
-from vinted_auto import atelier, config, controle, db, equipe, paquet, serveur  # noqa: E402,F401
+from vinted_auto import atelier, db, equipe, serveur as _serveur  # noqa: E402,F401
 from vinted_auto.config import IMAGES  # noqa: E402
 
 etape = 0
@@ -48,26 +49,27 @@ def png(couleur):
     return o.getvalue()
 
 
-# Les photos Shein sont « téléchargées » sans réseau ; les tâches de fond tournent tout de suite (test déterministe)
-paquet._image_shein = lambda u: png((200, 180, 160))
-atelier.lancer = lambda fn, *a: fn(*a)
+atelier.lancer = lambda fn, *a: fn(*a)      # tâches de fond tout de suite (test déterministe)
 PHOTOS_API = []
 atelier.programmer_photos = lambda i: PHOTOS_API.append(i)
 
 IMAGES.mkdir(parents=True, exist_ok=True)
 db.init()
-db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES ('c1', 'lea', 1, 1, 'ok')")
+(IMAGES / "scene-c1.png").write_bytes(png((230, 220, 200)))
+(IMAGES / "objet-c1.png").write_bytes(png((210, 200, 190)))
+db.ex("INSERT INTO comptes(id, login, relie, actif, statut, scene_fichier, objet_fichier) "
+      "VALUES ('c1', 'lea', 1, 1, 'ok', 'scene-c1.png', 'objet-c1.png')")
+db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES ('c2', 'sans_fond', 1, 1, 'ok')")
 
 
-def annonce(titre, texte):
+def annonce(titre, compte="c1", type_produit="objet"):
     fiche = {"titre": titre, "lien": "https://fr.shein.com/x-p-1.html", "images": ["https://img.example/1.jpg"],
-             "description": "Matière : polyuréthane", "variantes": [{"nom": "Noir", "prix": 4.2}], "variante_choisie": "Noir"}
-    pid = db.ex("INSERT INTO produits(lien, statut, donnees, type_produit, cree, maj) VALUES (?, 'lu', ?, 'objet', 0, 0)",
-                (fiche["lien"], json.dumps(fiche)))
-    corps = texte + "\n#sac #mode"
+             "variantes": [{"nom": "Noir", "prix": 4.2}], "variante_choisie": "Noir"}
+    pid = db.ex("INSERT INTO produits(lien, statut, donnees, type_produit, type_manuel, cree, maj) VALUES (?, 'lu', ?, ?, 1, 0, 0)",
+                (fiche["lien"], json.dumps(fiche), type_produit))
     aid = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, titre, titre_base, corps, description, prix, catalog_id, "
-                "size_id, taille_requise, prompt_face, prompt_dos, cree, maj) VALUES (?, 'c1', 'a_photographier', ?, ?, ?, ?, 14.9, 1, 1, 0, "
-                "'PF', 'PD', 0, 0)", (pid, titre, titre, corps, corps + "\n\nTaille : unique"))
+                "size_id, taille_requise, prompt_face, prompt_dos, cree, maj) VALUES (?, ?, 'a_photographier', ?, ?, 'Joli.', "
+                "'Joli.', 14.9, 1, 1, 0, 'PF', 'PD', 0, 0)", (pid, compte, titre, titre))
     for vue in ("face", "dos"):
         atelier.enregistrer_photo(aid, vue, png((180, 160, 140)), "png")
     return aid
@@ -79,58 +81,51 @@ def lire(aid):
 
 def main():
     db._local.qui = ("equipe", 0)
-    a1 = annonce("Sac bandoulière", "Joli sac en cuir.")
-    x = lire(a1)
-    c = json.loads(x["controle"])
-    assert x["controle_etat"] == "fait" and c["ok"] is False and "polyuréthane" in c["texte"], (x["controle_etat"], c)
-    assert c["texte_propose"] == "Joli sac en similicuir." and x["photo_face"] and not PHOTOS_API, c
-    assert "cuir." in x["description"], "le texte ne doit pas être changé tout seul"
-    assert a1 in equipe.file_verification()["ids"]
-    ok("Contrôle IA une seule fois : défaut de texte signalé, rien n'est changé ni refait tout seul")
+    a1 = annonce("Sac bandoulière")
+    assert lire(a1)["statut"] == "prete" and a1 in equipe.file_verification()["ids"]
+    assert not [x for x in faux_services.JOURNAL["anthropic"]] and not db.q1("SELECT COUNT(*) AS n FROM couts")["n"]
+    ok("Photos faites → l'annonce arrive tout de suite à vérifier, sans aucun appel à l'IA (0 €)")
 
-    cout = db.q1("SELECT SUM(usd) AS s, COUNT(*) AS n FROM couts WHERE quoi LIKE 'contrôle%'")
-    assert cout["n"] == 1 and cout["s"] > 0, cout
-    ok(f"Coût du contrôle compté dans le coût IA du jour ({cout['s'] * 0.92:.4f} €)")
-
-    equipe.decider(a1, "texte")
-    x = lire(a1)
-    assert "Joli sac en similicuir." in x["description"] and "Taille : unique" in x["description"] and "#sac" in x["description"], x["description"]
-    ok("« Appliquer le texte corrigé » : seul le texte rédigé change (taille et hashtags gardés)")
-
-    a2 = annonce("Lampe champignon", "Jolie lampe.")
-    c = json.loads(lire(a2)["controle"])
-    assert c["photos"] and lire(a2)["photo_face"] and not PHOTOS_API, c
-    equipe.decider(a2, "photos", "ia")
-    x = lire(a2)
-    assert x["consigne_photos"].startswith("la lampe paraît") and "IA" in x["verif_note"] and x["statut"] == "a_photographier", dict(x)
-    ok("Défaut photo signalé ; « Refaire par l'IA » avec « le défaut trouvé par l'IA » le met dans les prompts")
-
-    a3 = annonce("Lampe bureau", "Lampe de bureau.")
-    equipe.decider(a3, "moi", "ia")
-    x = lire(a3)
-    assert x["photos_main"] == 1 and x["statut"] == "a_photographier" and not x["photo_face"], dict(x)
-    assert any(r["id"] == a3 for r in equipe.file_verification()["a_la_main"])
-    for vue in ("face", "dos"):
-        atelier.enregistrer_photo(a3, vue, png((90, 90, 90)), "png")
-    x = lire(a3)
-    assert x["statut"] == "prete" and x["controle_etat"] == "fait" and not PHOTOS_API and a3 in equipe.file_verification()["ids"]
-    ok("« Refaire moi-même » : elle dépose ses photos, l'IA les contrôle, l'annonce revient à vérifier")
-
-    db.maj("annonces", a3, controle_etat="attente")
-    assert a3 not in equipe.file_verification()["ids"]
-    db.maj("annonces", a3, controle_etat="fait")
-    ok("Pendant le contrôle de l'IA, l'annonce n'est pas encore montrée à l'employée")
+    # Une annonce restée « en attente de contrôle » avant la mise à jour n'est pas coincée
+    a0 = annonce("Ancienne annonce")
+    db.maj("annonces", a0, controle_etat="attente")
+    assert a0 in equipe.file_verification()["ids"]
+    db.init()
+    assert lire(a0)["controle_etat"] == ""
+    ok("Les annonces qui attendaient l'ancien contrôle IA sont à vérifier normalement (et libérées au démarrage)")
 
     carte = equipe.carte_verif(lire(a1))
-    assert carte["variante"] == "Noir" and len(carte["photos"]) >= 2 and carte["shein"]["description"], carte
-    ok("La carte montre la variante vendue, les photos dans l'ordre de Vinted et la fiche Shein")
+    noms = [f["fichier"] for f in carte["fonds"]]
+    assert noms == ["objet-c1.png", "scene-c1.png"] and carte["fonds"][0]["utilise"] and not carte["fonds"][1]["utilise"], carte["fonds"]
+    assert "controle" not in carte
+    ok("Côté Vinted : les fonds du compte, celui de cette annonce (objets) en premier et marqué")
 
-    config.enregistrer_env({"ANTHROPIC_API_KEY": ""})
-    os.environ.pop("ANTHROPIC_API_KEY", None)
-    a4 = annonce("Pull", "Pull doux.")
-    x = lire(a4)
-    assert x["controle_etat"] == "" and a4 in equipe.file_verification()["ids"], dict(x)
-    ok("Sans clé Claude : pas de contrôle, l'annonce arrive directement à vérifier")
+    a2 = annonce("Robe", type_produit="vetement")
+    assert [f["fichier"] for f in equipe.carte_verif(lire(a2))["fonds"]][0] == "scene-c1.png"
+    a3 = annonce("Pull", compte="c2")
+    assert equipe.carte_verif(lire(a3))["fonds"] == []
+    ok("Vêtement → le logement avec la mannequin en premier ; compte sans fond → rien (c'est voulu)")
+
+    equipe.decider(a2, "photos", "taille")
+    assert lire(a2)["statut"] == "a_photographier" and "échelle" in lire(a2)["verif_note"]
+    equipe.decider(a3, "moi")
+    x = lire(a3)
+    assert x["photos_main"] == 1 and x["statut"] == "a_photographier"
+    for vue in ("face", "dos"):
+        atelier.enregistrer_photo(a3, vue, png((90, 90, 90)), "png")
+    assert lire(a3)["statut"] == "prete" and a3 in equipe.file_verification()["ids"]
+    ok("« Refaire par l'IA » et « Refaire moi-même » marchent ; ses photos déposées, l'annonce revient à vérifier")
+
+    for d, r in (("texte", ""), ("photos", "ia")):
+        try:
+            equipe.decider(a1, d, r)
+            raise AssertionError(f"{d}/{r} aurait dû être refusé")
+        except ValueError:
+            pass
+    equipe.decider(a1, "ok")
+    assert lire(a1)["verif"] == "ok" and a1 not in equipe.file_verification()["ids"]
+    assert not faux_services.JOURNAL["anthropic"]
+    ok("Plus de « texte corrigé par l'IA » ; « Valider » marche ; toujours aucun appel à l'IA")
     print("\nTout est bon ✔")
 
 
