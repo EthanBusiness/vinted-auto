@@ -21,6 +21,7 @@ function pageEnvoi() {
         toast(L("De nouveaux bordereaux ont été préparés : la session a changé.", "New labels were prepared: the session has changed."), 7000);
       }
       donnees = r;
+      if (r.pret && ETAT.etat && ETAT.etat.envoi && ETAT.etat.envoi.prets !== r.prets.length) rafraichirEtat().then(function () { if (lireHash().page === "envoi") rendreMenu("envoi"); }).catch(function () { /* au prochain passage */ });
       if (r.lot.en_cours) attendre(1200);
       else if (r.en_cours || r.achats.en_cours) attendre(4000);
       if (occupe) return;

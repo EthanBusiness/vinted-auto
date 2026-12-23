@@ -110,6 +110,21 @@ def colis() -> dict | None:
     return res
 
 
+_alerte = {"quand": 0.0, "valeur": None}
+
+
+def alerte() -> dict:
+    """Pour le bandeau et le menu, sur toutes les pages : colis arrivés pas encore envoyés, dont ceux à envoyer dans les 24 heures.
+    Recalculé au plus une fois par minute (le site le demande souvent), ou tout de suite après un choix d'Ethan."""
+    if _alerte["valeur"] is None or time.time() - _alerte["quand"] > 60:
+        quand = time.time()
+        prets = (colis() or {}).get("prets", [])
+        demain = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(quand + 86400))
+        _alerte.update(quand=quand, valeur={"prets": len(prets), "urgents": sum(1 for c in prets if c["limite"] and c["limite"] < demain)})
+    lecture = json.loads(db.reglage("compta_lecture") or "{}")
+    return dict(_alerte["valeur"], livraisons_lues=lecture.get("finie_le") or 0)
+
+
 def en_ordre(prets: list) -> list:
     """L'ordre des bordereaux : le plus urgent d'abord, et les colis du même article à la suite (un seul passage au stock)."""
     def article(c):
@@ -285,6 +300,7 @@ def r_choix(h):
                   (v, d["etat"], time.time()))
         else:
             db.ex("DELETE FROM envoi_choix WHERE vente = ?", (v,))
+    _alerte["valeur"] = None
     h.json({"ok": True})
 
 
@@ -341,6 +357,7 @@ def r_fait(h):
             db.ex("INSERT OR REPLACE INTO envoi_faits(commande, quand) VALUES (?, ?)", (commande, time.time()))
         else:
             db.ex("DELETE FROM envoi_faits WHERE commande = ?", (commande,))
+        _alerte["valeur"] = None
         if dans:
             s["etats"][commande] = etat
             _enregistrer(s)

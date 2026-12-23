@@ -119,11 +119,18 @@ try:
         assert emp.json(m, chemin, {} if m == "POST" else None)[0] == 403, chemin
     ok("l'employée n'a accès à aucune adresse de l'onglet (adresses des acheteurs)")
 
+    etat = lambda c: c.json("GET", "/api/etat")[1]  # noqa: E731
+    e = etat(ethan)
+    assert e["envoi"]["prets"] == 6 and e["compteurs"]["envoi"] == 6 and e["envoi"]["urgents"] == 0, e["envoi"]
+    e = etat(emp)
+    assert e["envoi"] is None and "envoi" not in e["compteurs"]
+    ok("alerte « colis arrivés » pour Ethan seulement")
     poster = lambda chemin, **c: ethan.json("POST", "/api/envoi/" + chemin, c)  # noqa: E731
     lire = lambda: ethan.json("GET", "/api/envoi")[1]  # noqa: E731
     assert poster("choix", commande="ag-8", etat="ai")[0] == 200 and poster("choix", commande="ag-5", etat="pas")[0] == 200
     assert poster("choix", commande="inconnue", etat="ai")[0] == 400
     r = lire()
+    assert etat(ethan)["envoi"]["prets"] == len(r["prets"])
     assert "8" in noms(r["prets"]) and "5" not in noms(r["prets"]) and "5" in noms(r["inconnus"])
     assert poster("choix", commande="ag-5", etat="")[0] == 200 and "5" in noms(lire()["prets"])
     ok("« Je l'ai », « Je ne l'ai pas » et retour en arrière")

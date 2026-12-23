@@ -142,12 +142,14 @@ def lancer_rafraichir():
 
 # ---------------------------------------------------------------- achats (Shein, envoyés par l'extension)
 
-HEURES_ACHATS = (9, 13, 18, 22)      # relecture automatique : peu de passages, Shein affiche une vérification si on vient trop souvent
+# Relecture automatique toutes les 2 heures en journée (Ethan veut savoir vite ce qui est livré). Pas plus : Shein affiche une
+# vérification si on vient trop souvent.
+HEURES_ACHATS = (9, 11, 13, 15, 17, 19, 21)
 ACHATS_AUTO = {"prochain": 0.0}      # pas de nouvelle demande avant (une lecture vient d'être confiée à un Chrome)
 
 
 def dernier_passage(t: float) -> float:
-    """La dernière heure de relecture prévue avant t (celle de 22 h la veille si on est le matin)."""
+    """La dernière heure de relecture prévue avant t (celle de 21 h la veille si on est le matin)."""
     a, m, j = time.localtime(t)[:3]
     return max(x for x in (time.mktime((a, m, j - veille, h, 0, 0, 0, 0, -1)) for veille in (0, 1) for h in HEURES_ACHATS) if x <= t)
 
