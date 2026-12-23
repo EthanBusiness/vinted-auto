@@ -96,6 +96,14 @@ assert c["manquants"] == 4 and c["ventes_manquants"] == 61 and c["recolte"] - c[
 assert [l["date"] for l in liste] == sorted((l["date"] for l in liste), reverse=True)
 ok("liste des articles vendus, dans l'ordre : les totaux du haut sont la somme des colonnes, 4 articles à remplir")
 
+jour0 = lambda j: float(timegm(time.strptime(j, "%Y-%m-%d")))  # noqa: E731
+p = compta.bilan(jour0("2026-09-10"), jour0("2026-09-13"))
+assert [l["id"] for l in p["lignes"]] == ["ag-3#0", "ag-2#0"] and p["recap"]["recolte"] == 50 and p["recap"]["benefice"] == 31.5, p["recap"]
+assert p["restants"] == [] and len(p["libres"]) == 1          # la jupe, achetée le 15, reste proposée dans « Corriger »
+assert compta.bilan(jour0("2026-09-12") + 36000, jour0("2026-09-13"))["recap"]["vendus"] == 1 and compta.bilan(jour0("2026-09-12"), jour0("2026-09-12") + 36000)["recap"]["vendus"] == 0
+assert compta.bilan(jour0("2026-12-01"), jour0("2026-12-02"))["recap"]["vendus"] == 0
+ok("période choisie : liste et totaux suivent, mêmes achats en face des mêmes ventes, fin de période non comprise")
+
 for mauvaise in (commande("GSO0000009", "2026-09-15", [(*ROBE, None, 18)]), commande("GSO0000009", "2026-09-15", [(*ROBE, 5, 18)], devise="USD"),
                  commande("../x", "2026-09-15", [])):
     try:
@@ -158,8 +166,17 @@ try:
         if not b["perime"] and not b["en_cours"]:
             break
         time.sleep(0.25)
-    assert not b["perime"] and b["totaux"]["encaissee"]["n"] == 4, b["totaux"]
-    ok("date de départ reculée : les ventes plus anciennes sont relues toutes seules")
+    assert not b["perime"] and b["depuis"] == "2026-09-01" and b["totaux"]["encaissee"]["n"] == 3, b["totaux"]
+    aout = f"de={jour0('2026-08-01')}&a={jour0('2026-09-01')}"
+    b = ethan.json("GET", "/api/compta?" + aout)[1]
+    assert [l["id"] for l in b["lignes"]] == ["ag-1#0"] and b["recap"]["benefice"] == 21 and b["achats_a_relire"], b["recap"]
+    ext.json("POST", "/api/compta/achats", {"debut": True})
+    ext.json("POST", "/api/compta/achats", {"fini": True})
+    assert not ethan.json("GET", "/api/compta?" + aout)[1]["achats_a_relire"]
+    code, csv, tetes = ethan.req("GET", "/api/compta/tableur.csv?nom=2026-08-01-au-2026-08-31&" + aout)
+    assert code == 200 and "2026-08-01-au-2026-08-31.csv" in tetes["Content-Disposition"] and ";21,00;" in csv.decode("utf-8-sig")
+    assert ethan.json("GET", "/api/compta?de=abc")[0] == 400 and ethan.json("GET", "/api/compta?de=nan")[0] == 400
+    ok("période d'avant septembre : ventes relues plus loin, achats à relire signalés, « Tout » part toujours du 1er septembre")
 finally:
     p.terminate()
 print("\nTout est bon.")

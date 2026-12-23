@@ -1,22 +1,69 @@
 /* Vinted Auto : onglet « Comptabilité » (Ethan seul) : ventes Scalency rapprochées des commandes Shein. */
 "use strict";
 
-var COMPTA = { ouvert: "", deplies: {}, aRemplir: false };
+var COMPTA = { ouvert: "", deplies: {}, aRemplir: false, periode: "tout", du: "", au: "" };
 
 function comptaExtensionOk() { var v = versionExtension(); return v[0] > 3 || (v[0] === 3 && (v[1] || 0) >= 6); }
 
+// Une date « AAAA-MM-JJ » à l'heure de l'ordinateur d'Ethan, et les bornes de la période regardée
+function comptaDate(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+function comptaPeriode() {
+  var j = new Date(); j.setHours(0, 0, 0, 0);
+  var du = j, au = j;
+  if (COMPTA.periode === "tout") return null;
+  if (COMPTA.periode === "semaine") du = new Date(j.getFullYear(), j.getMonth(), j.getDate() - (j.getDay() + 6) % 7);      // la semaine commence le lundi
+  if (COMPTA.periode === "mois") du = new Date(j.getFullYear(), j.getMonth(), 1);
+  if (COMPTA.periode === "dates") {      // dans un sens ou dans l'autre
+    var bornes = [COMPTA.du, COMPTA.au].sort();
+    du = new Date(bornes[0] + "T00:00:00"); au = new Date(bornes[1] + "T00:00:00");
+  }
+  var fin = new Date(au.getFullYear(), au.getMonth(), au.getDate() + 1);
+  return { du: comptaDate(du), au: comptaDate(au), de: du.getTime() / 1000, a: fin.getTime() / 1000 };
+}
+
 function pageCompta() {
-  var minuteur = null, donnees = null, enRendu = false;
+  var minuteur = null, donnees = null, enRendu = false, numero = 0, frappe = null;
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Comptabilité", "Accounting") + '</h1><p class="sous-titre">' +
     L("Tout ce que tu as vendu, le prix que tu l'as payé et ce que tu as gagné. Toi seul vois cette page.", "Everything you sold, what you paid for it, what you earned. Only you can see this page.") + '</p></div>' +
-    '<label class="ligne" style="margin:0">' + L("Depuis le", "Since") + ' <input type="date" id="coDepuis" style="width:auto"></label>' +
     '<button id="coAchats" class="principal">' + L("Lire mes achats Shein", "Read my Shein orders") + '</button></div>' +
+    '<div class="ligne" style="margin-bottom:14px"><div class="segment gros" id="coPeriode"></div><span class="ligne" id="coDates" style="display:none">' + L("du", "from") + ' <input type="date" id="coDu" style="width:auto"> ' + L("au", "to") + ' <input type="date" id="coAu" style="width:auto"></span></div>' +
     '<div id="co"><p class="vide">…</p></div>';
-  $("#coDepuis").onchange = function () {
-    if (!this.value) return;
-    api("POST", "/api/compta/depuis", { depuis: this.value }).then(function () { charger(); }).catch(function (e) { toast(e.message, 6000); });
+  periodes();
+  $("#coDu").onchange = $("#coAu").onchange = function () {
+    var du = $("#coDu").value, au = $("#coAu").value;
+    if (!du || !au || du < "2020" || au < "2020") return;      // date en cours de frappe
+    COMPTA.du = du; COMPTA.au = au;
+    clearTimeout(frappe); frappe = setTimeout(changerPeriode, 400);
   };
   $("#coAchats").onclick = lireAchatsShein;
+
+  function periodes() {
+    $("#coPeriode").innerHTML = [["jour", L("Aujourd'hui", "Today")], ["semaine", L("Cette semaine", "This week")], ["mois", L("Ce mois", "This month")], ["tout", L("Tout", "All")], ["dates", L("Choisir les dates", "Pick dates")]]
+      .map(function (p) { return '<button data-periode="' + p[0] + '" class="' + (COMPTA.periode === p[0] ? "actif" : "") + '">' + p[1] + "</button>"; }).join("");
+    $("#coDates").style.display = COMPTA.periode === "dates" ? "" : "none";
+    $("#coDu").value = COMPTA.du; $("#coAu").value = COMPTA.au;
+    $$("[data-periode]").forEach(function (b) { b.onclick = function () {
+      if (b.dataset.periode === "dates" && COMPTA.periode !== "dates") {      // on part de ce qui est affiché
+        var p = comptaPeriode(), auj = comptaDate(new Date());
+        COMPTA.du = p ? p.du : (donnees && donnees.depuis) || auj; COMPTA.au = p ? p.au : auj;
+      }
+      COMPTA.periode = b.dataset.periode;
+      periodes(); changerPeriode();
+    }; });
+  }
+  function changerPeriode() {
+    COMPTA.ouvert = "";
+    var p = comptaPeriode();
+    // une période d'avant le départ des comptes : il faut d'abord lire plus loin en arrière
+    if (p && donnees && donnees.depuis && p.du < donnees.depuis) api("POST", "/api/compta/depuis", { depuis: p.du }).then(function () { charger(); }).catch(function (e) { toast(e.message, 6000); });
+    else charger();
+  }
+  function nomPeriode() { var p = comptaPeriode(); return p ? "nom=" + (p.du === p.au ? p.du : p.du + "-au-" + p.au) : ""; }
+  function adresse(chemin, plus) {
+    var p = comptaPeriode(), q = plus ? [plus] : [];
+    if (p) q.push("de=" + p.de, "a=" + p.a);
+    return chemin + (q.length ? "?" + q.join("&") : "");
+  }
 
   function lireAchatsShein() {
     if (!extensionPresente()) { toast(L("Installe d'abord l'extension dans ce Chrome.", "First install the extension in this Chrome.")); location.hash = "#extension"; return; }
@@ -35,8 +82,9 @@ function pageCompta() {
   }
   function attendre(ms) { clearTimeout(minuteur); minuteur = setTimeout(function () { if ($("#co")) charger(); }, ms || 4000); }
   function charger(relire) {
-    api("GET", "/api/compta" + (relire ? "?relire=1" : "")).then(function (r) {
-      if (!$("#co")) return;
+    var demande = ++numero;
+    api("GET", adresse("/api/compta", relire ? "relire=1" : "")).then(function (r) {
+      if (!$("#co") || demande !== numero) return;      // une autre période a été choisie entre-temps
       donnees = r;
       if (r.en_cours || lectureActive(r)) attendre();
       if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest(".co-detail"))) rendre();   // pas pendant une saisie
@@ -52,13 +100,13 @@ function pageCompta() {
       $("#co").innerHTML = r.erreur ? alerteErreur(r) : '<div class="carte"><p>' + L("Lecture de tes ventes dans Scalency…", "Reading your sales from Scalency…") + "</p></div>";
       brancherErreur(); return;
     }
-    if (document.activeElement !== $("#coDepuis")) $("#coDepuis").value = r.depuis;
     var l = r.achats.lecture, h = alerteErreur(r);
     if (r.perime) h += '<div class="alerte bleu">' + L("Lecture des ventes plus anciennes en cours : les chiffres vont changer.", "Reading older sales: the figures will change.") + "</div>";
     if (lectureActive(r)) h += '<div class="alerte bleu">' + L("Lecture de tes commandes Shein… ", "Reading your Shein orders… ") + (l.total ? l.faites + " / " + l.total : "") + "</div>";
     else if (l.erreur) h += '<div class="alerte rouge">' + esc(l.erreur) + "</div>";
     else if (l.en_cours) h += '<div class="alerte orange">' + L("La lecture de Shein s'est arrêtée avant la fin : relance-la, elle reprendra où elle en était.", "Reading Shein stopped before the end: start it again, it will pick up where it left off.") + "</div>";
     else if (!l.finie_le) h += '<div class="alerte orange">' + L("Tes achats Shein n'ont pas encore été lus : clique sur « Lire mes achats Shein » dans le Chrome où tu es connecté à Shein.", "Your Shein orders haven't been read yet: click “Read my Shein orders” in the Chrome where you're signed in to Shein.") + "</div>";
+    else if (r.achats_a_relire) h += '<div class="alerte orange">' + L("Tes achats Shein de cette période n'ont pas encore été lus : clique sur « Lire mes achats Shein ».", "Your Shein orders from this period haven't been read yet: click “Read my Shein orders”.") + "</div>";
     if (l.problemes && l.problemes.length) h += '<div class="alerte orange">' + l.problemes.map(esc).join("<br>") + "</div>";
 
     function kpi(v, nom, aide, coul) { return '<div class="kpi" style="--k:' + coul + '"><div class="v">' + v + '</div><div class="l">' + nom + '</div><div class="aide" style="order:3">' + aide + "</div></div>"; }
@@ -75,9 +123,9 @@ function pageCompta() {
       "<b>" + c.manquants + " sold item(s) not found in your Shein orders</b> (" + euros(c.ventes_manquants) + " of sales): Temu, another SKU, or not bought yet. Type their purchase price in the list and the profit updates.") + "</div>";
     h += '<div class="carte"><div class="ligne" style="margin-bottom:10px"><h2 style="margin:0">' + L("Articles vendus", "Items sold") + "</h2>" +
       (manquants.length ? '<div class="segment"><button data-remplir="" class="' + (COMPTA.aRemplir ? "" : "actif") + '">' + L("Tous", "All") + " (" + vendus.length + ')</button><button data-remplir="1" class="' + (COMPTA.aRemplir ? "actif" : "") + '">' + L("À remplir", "To fill in") + " (" + manquants.length + ")</button></div>" : "") +
-      '<span class="etire"></span><a class="bouton petit" href="/api/compta/tableur.csv" download>' + L("Télécharger pour Excel", "Download for Excel") + "</a></div>" +
+      '<span class="etire"></span><a class="bouton petit" href="' + esc(adresse("/api/compta/tableur.csv", nomPeriode())) + '" download>' + L("Télécharger pour Excel", "Download for Excel") + "</a></div>" +
       (vendus.length ? table([L("Prix de vente", "Sale price"), L("Prix d'achat", "Purchase price"), L("Bénéfice", "Profit")], (COMPTA.aRemplir ? manquants : vendus).map(ligneVendue)) :
-        '<p class="vide">' + L("Aucune vente depuis cette date.", "No sales since this date.") + "</p>") + "</div>";
+        '<p class="vide">' + L("Aucune vente sur cette période.", "No sales in this period.") + "</p>") + "</div>";
 
     // Ce qui n'est pas dans la liste reste visible, replié : rien ne disparaît en silence
     h += replie("restants", r.restants, "cout", L("Achetés sur Shein mais pas vendus, pas comptés", "Bought on Shein but not sold, not counted"), L("Prix d'achat", "Purchase price"), ligneAchat) +
@@ -134,7 +182,7 @@ function pageCompta() {
     if (!v || COMPTA.ouvert !== v.id) return "";
     return '<tr class="co-ligne-detail"><td colspan="' + colonnes + '"><div class="co-detail">' +
         '<label>' + L("L'achat Shein qui correspond", "The matching Shein purchase") + '</label><div class="ligne"><select id="coAchat" class="etire"><option value="">' + L("Choisir dans tes achats sans vente…", "Pick from your purchases without a sale…") + "</option>" +
-        donnees.restants.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(new Date(a.date * 1000).toLocaleDateString(loc()) + " · " + euros(a.cout) + " · " + a.titre.slice(0, 70) + (a.variante ? " · " + a.variante : "")) + "</option>"; }).join("") + '</select><button id="coLier">' + L("Relier", "Link") + "</button></div>" +
+        donnees.libres.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(new Date(a.date * 1000).toLocaleDateString(loc()) + " · " + euros(a.cout) + " · " + a.titre.slice(0, 70) + (a.variante ? " · " + a.variante : "")) + "</option>"; }).join("") + '</select><button id="coLier">' + L("Relier", "Link") + "</button></div>" +
         (v.prix_scalency ? '<p class="aide">' + L("Scalency indique un prix d'achat de ", "Scalency says the purchase price is ") + euros(v.prix_scalency) + "</p>" : "") +
         '<label style="margin-top:10px">' + L("Ou le prix payé (€)", "Or the price paid (€)") + '</label><div class="ligne"><input id="coPrix" inputmode="decimal" style="width:120px" placeholder="7,50"><button id="coSaisir">' + L("Enregistrer", "Save") + "</button></div>" +
         '<div class="ligne" style="margin-top:12px">' + (v.source === "saisi" || v.source === "choisi" || v.ecartee ? '<button id="coAuto">' + L("Revenir au calcul automatique", "Back to automatic") + "</button>" : "") +
