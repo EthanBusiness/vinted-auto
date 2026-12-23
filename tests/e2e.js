@@ -229,6 +229,29 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     ok("Mode sombre ; anglais : toute l'interface en anglais, mais le titre Vinted reste en français");
     await page.click("#langue");
 
+    // ---- Échec de rédaction (clé Claude refusée) : relancer depuis la fiche, puis tous d'un coup
+    const enEchec = `c.execute("UPDATE annonces SET statut='echec', titre_base='', titre='', erreur='Rédaction : Claude refuse la clé Anthropic : vérifie-la dans Réglages.' WHERE id=${a1.id}")`;
+    sql(enEchec);
+    await post("api/reglages", { cles: { ANTHROPIC_API_KEY: "sk-ant-refusee" } });
+    await page.goto(URL_SITE + "#article/" + a1.id);
+    await page.reload();
+    await page.click("#relancer");
+    await jusqua(async () => /refuse la clé/.test(await page.textContent("#toast")), "clé refusée annoncée");
+    if ((await apiGet("/api/annonces/" + a1.id)).statut !== "echec") throw new Error("relancée avec une clé refusée");
+    await post("api/reglages", { cles: { ANTHROPIC_API_KEY: "sk-ant-test" } });
+    await jusqua(async () => { await page.click("#relancer", { timeout: 2000 }); return true; }, "bouton Relancer de la fiche");
+    await jusqua(async () => { const d = await apiGet("/api/annonces/" + a1.id); return d.statut === "prete" && d.titre_base; }, "relancée depuis la fiche");
+    ok("Fiche en échec : « Relancer » prévient si la clé Claude est refusée, sinon l'annonce est rédigée");
+    sql(enEchec);
+    await page.goto(URL_SITE + "#articles?statut=echec");
+    await page.reload();
+    await page.waitForSelector(".produit .b-echec");
+    await page.screenshot({ path: path.join(SORTIE, "10-relancer.png") });
+    await page.click("#relancer");
+    await jusqua(async () => { const d = await apiGet("/api/annonces/" + a1.id); return d.statut === "prete" && d.titre_base; }, "relancée depuis la liste");
+    ok("Articles : « Relancer les échecs » relance tout d'un coup");
+    sql(`c.execute("UPDATE annonces SET statut='en_file' WHERE id=${a1.id}")`);
+
     // ---- Suppression d'un produit
     const avant = (await apiGet("/api/annonces")).annonces.length;
     const rs = await fetch(URL_SITE + "api/produits/" + a1.produit_id + "/supprimer", { method: "POST", headers: { "X-Vinted-Auto": "1" } });

@@ -750,6 +750,46 @@ def r_publier(h):
     h.json({"ok": True, "message": msg})
 
 
+def r_relancer_apercu(h):
+    """Ce que « Relancer les échecs » va faire : nombre d'annonces par étape."""
+    produits = {int(i) for i in (h.params.get("produits") or "").split(",") if i.isdigit()}
+    n = {}
+    for a in atelier.annonces_en_echec(h.params.get("compte") or "", produits):
+        n[a["relance"]] = n.get(a["relance"], 0) + 1
+    h.json({"etapes": n})
+
+
+LIBELLES_RELANCE = {"lecture": "fiche(s) à relire", "redaction": "en rédaction", "photos": "aux photos",
+                    "verification": "à vérifier", "publication": "vers Vinted"}
+
+
+def _relancer(h, annonces):
+    r = atelier.relancer_echecs(annonces)
+    if not r["faits"]:
+        raise Refus(" ".join(r["erreurs"]) or "Rien à relancer : ces annonces sont à corriger à la main (ouvre-les pour voir pourquoi).")
+    msg = "Relancé ✔ " + ", ".join(f"{n} {LIBELLES_RELANCE[e]}" for e, n in r["faits"].items()) + "."
+    h.json({"ok": True, "message": " ".join([msg] + r["erreurs"]), "faits": r["faits"]})
+
+
+def r_relancer(h):
+    d = h.corps_json()
+    _relancer(h, atelier.annonces_en_echec(str(d.get("compte") or ""), {int(i) for i in d.get("produits") or []}))
+
+
+def r_relancer_annonce(h, id_):
+    a = _annonce(id_)
+    if a["statut"] != "echec":
+        raise Refus("Cette annonce n'est plus en échec.")
+    liste = atelier.annonces_en_echec(annonce_id=a["id"])
+    if not liste:
+        raise Refus("Le compte de cette annonce n'est plus disponible.")
+    if liste[0]["relance"] == "doublon":
+        raise Refus("Doublon : si ce n'en est pas un, utilise « Publier quand même » dans la fiche.")
+    if liste[0]["relance"] == "completer":
+        raise Refus("À compléter avant de relancer : " + ", ".join(atelier.verifier(a)) + ".")
+    _relancer(h, liste)
+
+
 def r_annuler(h, id_):
     a = _annonce(id_)
     if a["statut"] == "envoi":
@@ -894,12 +934,7 @@ def r_fiche(h, pid):
 
 
 def r_relire(h, pid):
-    p = db.q1("SELECT lien FROM produits WHERE id = ?", (int(pid),))
-    if p and re.search(r"/risk/|bgn_verification", p["lien"] or ""):
-        raise Refus("Cet article a été ajouté avec le lien de la page « vérification », pas celui de l'article : "
-                         "supprime-le et recolle le vrai lien de l'article.")
-    db.maj("produits", int(pid), statut="lecture", erreur="")
-    db.ex("UPDATE annonces SET statut = 'lecture', erreur = '' WHERE produit_id = ? AND statut IN ('echec', 'lecture')", (int(pid),))
+    atelier.relire_fiche(int(pid))
     h.json({"ok": True})
 
 
@@ -1407,6 +1442,9 @@ ROUTES = [
     ("POST", rf"/api/annonces/{N}/images/ouvrir", r_images_ouvrir, TOUS),
     ("POST", rf"/api/annonces/{N}/refaire", r_refaire, TOUS),
     ("POST", rf"/api/annonces/{N}/regenerer", r_regenerer, ADMIN),
+    ("POST", rf"/api/annonces/{N}/relancer", r_relancer_annonce, ADMIN),
+    ("GET", r"/api/relancer", r_relancer_apercu, ADMIN),
+    ("POST", r"/api/relancer", r_relancer, ADMIN),
     ("POST", rf"/api/annonces/{N}/variante", r_variante, TOUS),
     ("POST", rf"/api/annonces/{N}/essai", r_essai, ADMIN),
     ("POST", rf"/api/annonces/{N}/annuler", r_annuler, ADMIN),
@@ -1467,6 +1505,7 @@ ACTIONS_NOTEES = {
     "r_importer": "liens_ajoutes", "r_brouillon_valider": "liens_ajoutes", "r_lancer": "liens_ajoutes", "r_publier": "publication_lancee",
     "r_photo": "photo_main", "r_photos_auto": "photos_auto", "r_valider_photos": "photos_validees",
     "r_variante": "variante_choisie", "r_annonce_modifier": "annonce_modifiee", "r_refaire": "photos_refaites",
+    "r_relancer": "relance", "r_relancer_annonce": "relance",
     "r_regenerer": "texte_refait", "r_annuler": "retiree_file", "r_retirer_vinted": "supprimee_vinted",
     "r_supprimer": "supprimee", "r_supprimer_plusieurs": "supprimees", "r_annonce_compte": "compte_change",
     "r_relire": "fiche_relue", "r_produit_supprimer": "produit_supprime", "r_produit_prix_achat": "prix_achat",
