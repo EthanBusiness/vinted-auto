@@ -29,6 +29,7 @@ _verrou = threading.Lock()
 # État d'un article dans une commande Shein (relevé sur de vraies commandes le 2026-12-22)
 REMBOURSE = 7                # « Remboursé » (ou commande annulée)
 RETOUR = (126, 127, 172)     # « Retour en cours »
+LIVRE = (18, 54)             # colis signé (18 dans le détail d'une commande, 54 dans la liste) ; 16 = expédié, 23 = en préparation
 
 
 def _nombre(v):
@@ -94,7 +95,10 @@ def unites_vendues(o: dict) -> list:
             "envoyee": o.get("state") == "shipped" or o.get("normalized_status") in ("shipped", "delivered", "ready_for_pickup", "completed"),
             # colis pas encore préparé : l'article est peut-être à acheter (onglet « À acheter »)
             "a_preparer": o.get("state") in ("to_order", "ready", "late", "active") and o.get("normalized_status") != "packed",
-            "statut": o.get("status_fr") or o.get("status") or "", "transaction": o.get("vinted_transaction_id") or "",
+            "statut": o.get("status_fr") or o.get("status") or "", "transaction": str(o.get("vinted_transaction_id") or ""),
+            # pour l'onglet « Envoi »
+            "commande": str(o.get("id") or ""), "limite": o.get("deadline") or "", "bordereau": bool(o.get("has_label")),
+            "transporteur": o.get("carrier") or "", "acheteur": o.get("buyer_login") or "",
             "prix_scalency": _nombre(i.get("purchase_price") or (i.get("product") or {}).get("purchase_price")),
         })
     return res

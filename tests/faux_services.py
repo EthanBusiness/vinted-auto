@@ -205,6 +205,9 @@ def vinted_get(h, p, q):
     return h.rep(404, {"message": "introuvable"})
 
 
+BORDEREAUX = {}      # commande -> PDF
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -273,6 +276,12 @@ class H(BaseHTTPRequestHandler):
                 page = tri[o:o + 2]          # petites pages : on vérifie que toutes sont lues
                 plus = o + 2 < len(COMMANDES)
                 return self.rep(200, {"data": page, "has_more": plus, "next_cursor": str(o + 2) if plus else None, "total": len(COMMANDES)})
+            if re.fullmatch(r"/orders/[^/]+/label", p):
+                JOURNAL.setdefault("bordereaux", []).append((p.split("/")[2], q))
+                b = BORDEREAUX.get(p.split("/")[2])
+                return self.rep(200, brut=b, type_c="application/pdf") if b else self.rep(404, {"error": {"code": "introuvable", "message": "Bordereau pas encore reçu."}})
+            if re.fullmatch(r"/items/\d+", p):
+                return self.rep(200, {"id": p[7:], "photo_url": f"https://images1.vinted.net/grande/{p[7:]}.jpeg"})
             if p == "/jobs":
                 if q.get("ids"):
                     JOURNAL["jobs_lus"] += 1
@@ -320,6 +329,9 @@ class H(BaseHTTPRequestHandler):
                 JOBS[jid] = {"id": jid, "account_id": corps["account_id"], "type": "publish", "status": "queued", "status_label": "En file",
                              "reason": "En file : part après la publication en cours sur ce compte.", "title": corps["title"], "refs": {"sku": corps.get("sku")}}
                 return self.rep(202, {"status": "queued", "job": JOBS[jid]})
+            if re.fullmatch(r"/orders/[^/]+/label", p):
+                JOURNAL.setdefault("bordereaux_demandes", []).append(p.split("/")[2])
+                return self.rep(200, {"status": "queued", "message": "Demande envoyée."})
             if re.fullmatch(r"/jobs/\d+/cancel", p):
                 j = JOBS.get(int(p.split("/")[2]))
                 if not j:

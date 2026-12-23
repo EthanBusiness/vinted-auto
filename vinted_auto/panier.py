@@ -87,8 +87,9 @@ def _meme_variante(achat: dict, nom: str) -> bool:
     return bool(nom) and atelier._norm(nom) in [atelier._norm(achat["variante"])] + [atelier._norm(x) for x in achat["variante"].split(" / ")]
 
 
-def besoins() -> dict | None:
-    """{"acheter", "stock", "retires"} : les ventes à préparer, classées. None si les ventes ne sont pas encore lues."""
+def ventes_a_preparer() -> list | None:
+    """Les ventes dont le colis n'est pas préparé, chacune avec sa fiche Shein, sa variante et son achat (ou None). Sert aussi à
+    l'onglet « Envoi ». None si les ventes ne sont pas encore lues."""
     c = db.q1("SELECT valeur FROM cache WHERE cle = 'compta_ventes'")
     if not c:
         return None
@@ -127,12 +128,23 @@ def besoins() -> dict | None:
                 if autre:
                     l["achat"], autre["achat"] = autre["achat"], l["achat"]
                     l["regle"], autre["regle"] = bool(l["achat"]), True
+    return lignes
 
+
+def avant_vente(l: dict) -> bool:
+    """Achat plus vieux que la vente : article en stock, ou déjà parti chez un autre acheteur."""
+    return bool(l["achat"]) and l["achat"]["date"] < compta._ts(l["date"]) - 86400
+
+
+def besoins() -> dict | None:
+    """{"acheter", "stock", "retires"} : les ventes à préparer, classées. None si les ventes ne sont pas encore lues."""
+    lignes = ventes_a_preparer()
+    if lignes is None:
+        return None
     res = {"acheter": [], "stock": [], "retires": []}
     for l in sorted(lignes, key=lambda l: l["date"]):
+        avant = avant_vente(l)      # on ne tranche pas en silence
         achat, regle = l.pop("achat"), l.pop("regle")
-        # Achat plus vieux que la vente : article en stock, ou déjà parti chez un autre acheteur. On ne tranche pas en silence.
-        avant = bool(achat) and achat["date"] < compta._ts(l["date"]) - 86400
         if l["choix"] == "deja":
             res["retires"].append(l)
         elif not regle or (avant and l["choix"] == "acheter"):
