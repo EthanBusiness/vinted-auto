@@ -92,6 +92,8 @@ def unites_vendues(o: dict) -> list:
             "sku": i.get("sku") or "", "lien": i.get("supplier_link") or "", "vinted_id": str(i.get("vinted_id") or ""),
             "prix": p, "devise": o.get("currency") or "EUR", "famille": famille(o),
             "envoyee": o.get("state") == "shipped" or o.get("normalized_status") in ("shipped", "delivered", "ready_for_pickup", "completed"),
+            # colis pas encore préparé : l'article est peut-être à acheter (onglet « À acheter »)
+            "a_preparer": o.get("state") in ("to_order", "ready", "late", "active") and o.get("normalized_status") != "packed",
             "statut": o.get("status_fr") or o.get("status") or "", "transaction": o.get("vinted_transaction_id") or "",
             "prix_scalency": _nombre(i.get("purchase_price") or (i.get("product") or {}).get("purchase_price")),
         })

@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe
+from . import atelier, chatgpt, chauffage, compta, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -1438,6 +1438,7 @@ ROUTES = [
 ROUTES += ventes.ROUTES   # tes ventes Scalency regroupées par article (onglet « Best-sellers »)
 equipe.json_annonce = json_annonce
 ROUTES += compta.ROUTES   # onglet « Comptabilité » : Ethan seul
+ROUTES += panier.ROUTES   # onglet « À acheter » : Ethan seul
 ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'employée (vérifier, remettre, sourcer)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)

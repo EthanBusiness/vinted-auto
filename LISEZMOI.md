@@ -104,6 +104,22 @@ ou avec **🔄 Actualiser**), regroupées par article, sur les 7 ou 30 derniers 
 
 Le même compte qu'une vente n'est pas proposé : la remise en vente sur le même compte, c'est le Restocker de Scalency.
 
+## À acheter (toi seul)
+
+Onglet **À acheter** : les articles vendus dont le colis n'est pas prêt et que tu n'as pas encore commandés sur Shein.
+**Mettre au panier Shein** fait tout le reste, dans le Chrome où tu es connecté à Shein (extension 3.7 ou plus) :
+
+1. tes commandes Shein et tes ventes sont relues, pour ne rien racheter en double ni acheter une vente annulée ;
+2. chaque fiche s'ouvre, la bonne variante est choisie, l'article est ajouté (compte 10 à 20 secondes par article) ;
+3. ton panier s'affiche : vérifie et paie. L'extension ne passe jamais commande et ne paie jamais.
+
+- **Variante** : celle de l'annonce Vinted Auto. Si elle n'est pas connue, elle est lue sur Shein ; s'il y en a plusieurs, tu la
+  choisis dans la liste puis tu relances. Elle n'est jamais devinée.
+- **Relancer** ne met que ce qui manque : ce qui est déjà au panier n'est pas remis.
+- **À acheter toi-même** : Temu, ou article sans lien Shein (colle le lien pour le faire monter dans la liste).
+- **Peut-être déjà en stock** : un achat Shein plus vieux que la vente correspond. Clique « Il faut l'acheter » si tu ne l'as plus.
+- Après avoir payé : **J'ai payé : relire mes commandes Shein**, et les articles sortent de la liste.
+
 ## Comptabilité (toi seul)
 
 Onglet **Comptabilité**, invisible et interdit pour l'employée. Il rapproche tes ventes Vinted (lues dans Scalency) de tes
@@ -158,6 +174,7 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de bout en bout (Chromium + extension + faux services) : `node tests/e2e.js` (variable `PY` = Python avec `anthropic`).
 - Test de l'onglet Best-sellers (faux Scalency) : `python tests/test_bestsellers.py`.
 - Test de la comptabilité (faux Scalency) : `python tests/test_compta.py`.
+- Test de l'onglet À acheter : `python tests/test_panier.py` (règles) et `node tests/test_panier.js` (extension et faux Shein).
 - Test du mode chauffage (limite par jour, redémarrage, pas de doublon) : `python tests/test_chauffage.py`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.

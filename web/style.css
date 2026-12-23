@@ -435,3 +435,8 @@ kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px
   .co-table input[data-prix] { width: 100%; text-align: left; }
   .co-table td[data-l]::before { content: attr(data-l); display: block; color: var(--doux); font-size: 12px; }
 }
+
+/* ---------- à acheter */
+.ac-table input[type="checkbox"] { width: 18px; height: 18px; }
+.ac-table select { max-width: 260px; }
+@media (max-width: 760px) { .ac-table td:nth-child(2) { grid-column: 1 / -1; } .ac-table select { max-width: 100%; } }

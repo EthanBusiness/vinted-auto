@@ -90,6 +90,10 @@ CREATE TABLE IF NOT EXISTS achats (
 );
 -- Choix d'Ethan pour une vente : l'achat qui lui correspond, ou le prix payé tapé à la main, ou vente écartée
 CREATE TABLE IF NOT EXISTS compta_manuel (vente TEXT PRIMARY KEY, achat TEXT DEFAULT '', cout REAL, ecartee INTEGER DEFAULT 0, quand REAL);
+-- Onglet « À acheter » : choix d'Ethan pour une vente (etat : '' / deja = ne pas acheter / acheter = il le faut quand même)
+CREATE TABLE IF NOT EXISTS panier_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAULT '', lien TEXT DEFAULT '', variante TEXT DEFAULT '', variante_id TEXT DEFAULT '', quand REAL);
+-- Variantes d'une fiche Shein (goods_id) lues par l'extension pour les articles qui ne viennent pas de Vinted Auto
+CREATE TABLE IF NOT EXISTS panier_fiches (goods_id TEXT PRIMARY KEY, variantes TEXT DEFAULT '[]', quand REAL);
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """
@@ -121,6 +125,7 @@ REGLAGES_DEFAUT = {
     "compta_depuis": "2026-09-01",   # onglet Comptabilité : date de départ des comptes (« Tout »)
     "compta_lire_depuis": "",    # plus ancien encore, si Ethan a regardé une période d'avant
     "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
+    "panier_etat": "{}",         # onglet « À acheter » : où en est le remplissage du panier Shein (JSON)
     "note_employee": "",         # note affichée en haut de « Ma journée » jusqu'à ce qu'Ethan l'efface
     "tache_speciale": "",        # tâche en plus, que l'employée coche quand c'est fait
     "tache_faite_le": "0",       # quand elle l'a cochée (0 = pas encore)
