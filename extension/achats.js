@@ -74,8 +74,9 @@ async function lireCommandesShein(quoi) {
 
 var achatsEnCours = false;
 
+// Renvoie true si tout a été lu, sinon le message d'erreur (déjà envoyé au site).
 async function lireAchats() {
-  if (achatsEnCours) return;
+  if (achatsEnCours) return "Une lecture de tes commandes Shein est déjà en cours.";
   achatsEnCours = true;
   var tab = null;
   var lire = async function (quoi) {
@@ -124,9 +125,11 @@ async function lireAchats() {
       await pause(1500 + Math.random() * 1500);
     }
     await envoyer("/api/compta/achats", { fini: true });
+    return true;
   } catch (e) {
     garderOnglet = /vérification|Connecte-toi/.test(String(e.message));
     try { await envoyer("/api/compta/achats", { erreur: String(e.message || e) }); } catch (e2) { /* site fermé */ }
+    return String(e.message || e);
   } finally {
     achatsEnCours = false;
     try { if (tab && !garderOnglet) await chrome.tabs.remove(tab.id); } catch (e3) { /* déjà fermé */ }

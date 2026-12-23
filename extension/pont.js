@@ -12,6 +12,9 @@
     if (ev.data.type === "achats") {
       chrome.runtime.sendMessage({ type: "achats", site: location.origin });
     }
+    if (ev.data.type === "panier") {
+      chrome.runtime.sendMessage({ type: "panier", site: location.origin });
+    }
     if (ev.data.type === "lire") {
       chrome.runtime.sendMessage({ type: "lire", produits: ev.data.produits || [], site: location.origin });
     }
