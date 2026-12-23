@@ -186,6 +186,7 @@ COLONNES_AJOUTEES["comptes"].update({
     "objectif_nouveaux": "INTEGER", "objectif_proches": "INTEGER",
     "chauffage": "INTEGER DEFAULT 0", "chauffage_debut": "REAL DEFAULT 0",
     "chauffage_par_jour": "INTEGER DEFAULT 5", "chauffage_jours": "INTEGER DEFAULT 7",
+    "chauffage_vu": "INTEGER DEFAULT 0",   # 0 = compte nouveau, pas encore passé par le chauffage automatique
     "fond_style": "TEXT DEFAULT ''",   # style tiré pour le logement du compte (deux comptes n'ont jamais le même)
 })
 
@@ -218,6 +219,9 @@ def init():
             # Envois d'avant le mode chauffage : ils comptent aussi dans la limite du jour
             cx().execute("INSERT INTO envois(annonce_id, compte_id, job_id, quand, publie_le) SELECT id, compte_id, job_id, "
                          "envoyee_le, publiee_le FROM annonces WHERE statut IN ('en_file', 'publiee')")
+        if "comptes.chauffage_vu" in nouvelles:
+            # Comptes déjà là avant le chauffage automatique : ils ne basculent pas, seuls les prochains sont « nouveaux »
+            cx().execute("UPDATE comptes SET chauffage_vu = 1")
         # Onglet « Niches » retiré (décision d'Ethan du 2026-12-20) : on efface ses données
         for t in ("niche_articles", "niche_jour", "niche_cats"):
             cx().execute(f"DROP TABLE IF EXISTS {t}")

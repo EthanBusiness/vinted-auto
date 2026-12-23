@@ -2244,12 +2244,14 @@ def synchroniser_comptes() -> int:
     """Relit les comptes dans Scalency, met à jour leur état réel et libère les annonces coincées sur un compte bloqué."""
     liste = scalency.comptes()
     now = time.time()
+    premiere = not db.q1("SELECT id FROM comptes LIMIT 1")
     for c in liste:
         statut, detail = etat_compte(c)
         db.ex("INSERT INTO comptes(id, login, relie, statut, statut_detail, statut_maj) VALUES (?, ?, ?, ?, ?, ?) "
               "ON CONFLICT(id) DO UPDATE SET login = excluded.login, relie = excluded.relie, statut = excluded.statut, "
               "statut_detail = excluded.statut_detail, statut_maj = excluded.statut_maj",
               (c["id"], c.get("login") or c["id"], 1 if c.get("linked") else 0, statut, detail, now))
+    chauffage.chauffer_nouveaux(premiere)       # tout nouveau compte commence en chauffage
     vus = {c["id"] for c in liste}
     for c in db.q("SELECT id FROM comptes"):
         if c["id"] not in vus:      # supprimé de Scalency

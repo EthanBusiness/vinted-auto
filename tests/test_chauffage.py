@@ -246,6 +246,55 @@ def main():
     assert statuts([ids[1]]) == {"prete": 1}, statuts(ids)
     ok("Signalée pendant l'attente : elle ne part pas")
 
+    # Chauffage automatique des nouveaux comptes
+    def scalency_a(*comptes):
+        scalency.comptes = lambda: [{"id": i, "login": i, "linked": relie, "agent": {"active": True, "paused_actions": []}}
+                                    for i, relie in comptes]
+        atelier.synchroniser_comptes()
+    chauffe = lambda i: chauffage.actif(chauffage._compte(i))
+    with db._verrou_ecriture:                                       # base d'avant la 4.20.1 : la colonne n'existe pas
+        db.cx().execute("ALTER TABLE comptes DROP COLUMN chauffage_vu")
+        db.cx().execute("UPDATE comptes SET chauffage = 0")
+        db.cx().commit()
+    db.init()
+    anciens = [("neuf", True), ("ancien", True), ("trop", True), ("libre", True)]
+    scalency_a(*anciens)
+    assert not any(chauffe(i) for i, _ in anciens)
+    ok("Mise à jour : les comptes déjà là ne passent pas en chauffage")
+
+    scalency_a(*anciens, ("frais", True), ("pas_relie", False))
+    c = chauffage._compte("frais")
+    assert chauffe("frais") and c["chauffage_par_jour"] == 5 and c["chauffage_jours"] == 7 and not chauffe("pas_relie")
+    assert not any(chauffe(i) for i, _ in anciens)
+    ids = annonces("frais", 8)
+    atelier.publier_plusieurs(ids)
+    assert statuts(ids) == {"en_file": 5, "programmee": 3}, statuts(ids)
+    aller_a(3, 9)
+    scalency_a(*anciens, ("frais", True), ("pas_relie", True))
+    assert chauffe("pas_relie") and chauffage._compte("frais")["chauffage_debut"] == c["chauffage_debut"]
+    ok("Nouveau compte : 5 par jour tout seul, dès qu'il est relié")
+
+    chauffage.regler(["pas_relie"], False)
+    scalency_a(*anciens, ("frais", True), ("pas_relie", True))
+    assert not chauffe("pas_relie")
+    vinted_publie("frais")
+    aller_a(1, 9)
+    passage()
+    aller_a(4, 9)
+    vinted_publie("frais")
+    passage()
+    ids = annonces("frais", 8)
+    atelier.publier_plusieurs(ids)
+    assert statuts(ids) == {"en_file": 8} and not chauffe("frais"), statuts(ids)
+    scalency_a(*anciens, ("frais", True), ("pas_relie", True))
+    assert not chauffe("frais")
+    ok("Après 7 jours il publie normalement ; arrêté à la main, il ne se rallume pas")
+
+    db.ex("DELETE FROM comptes")
+    scalency_a(*anciens)
+    assert not any(chauffe(i) for i, _ in anciens)
+    ok("Logiciel neuf : la première lecture des comptes ne met personne en chauffage")
+
     envoyes = [(p["account_id"], p["sku"]) for p in POSTS if not p.get("dry_run")]
     actifs = [j for j in JOBS.values() if j["status"] != "cancelled"]
     cles = [(j["account_id"], j["refs"]["sku"]) for j in actifs]
