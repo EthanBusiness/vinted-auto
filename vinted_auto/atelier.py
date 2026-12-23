@@ -143,16 +143,18 @@ def comptes_deja_pris(lien: str) -> set:
     return {r["compte_id"] for r in lignes}
 
 
-def choisir_comptes(nb: int, lien: str, charge: dict, conseilles=()) -> list:
+def choisir_comptes(nb: int, lien: str, charge: dict, conseilles=(), proche: bool = False) -> list:
     """Les nb comptes les moins chargés qui peuvent publier et n'ont pas encore ce produit. charge est mis à jour,
     pour que les liens suivants du même ajout aillent sur d'autres comptes (répartition équilibrée).
-    D'abord les comptes dont l'objectif du jour n'est pas rempli, puis les comptes conseillés (article proche d'un
-    best-seller : ceux qui ne vendent pas ce best-seller)."""
+    proche : article proche d'un best-seller (chaque compte a un objectif à part pour ces articles).
+    D'abord les comptes à qui il manque ce genre d'article aujourd'hui, puis les comptes conseillés (ceux qui ne vendent
+    pas ce best-seller), et en dernier ceux où Ethan ne veut pas ce genre d'article."""
     from . import equipe
-    a_remplir = equipe.comptes_a_remplir()
+    besoins = equipe.besoins(proche)
     pris = comptes_deja_pris(lien)
     libres = [c for c in db.q("SELECT * FROM comptes ORDER BY login") if compte_publiable(c) and c["id"] not in pris]
-    libres.sort(key=lambda c: (c["id"] not in a_remplir, c["id"] not in conseilles, charge.get(c["id"], 0), random.random()))
+    libres.sort(key=lambda c: (besoins.get(c["id"], 2) != 0, c["id"] not in conseilles, besoins.get(c["id"], 2),
+                               charge.get(c["id"], 0), random.random()))
     choisis = [c["id"] for c in libres[:nb]]
     for c in choisis:
         charge[c] = charge.get(c, 0) + 1
@@ -536,7 +538,7 @@ def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante
     if comptes:
         comptes = comptes_publiables(comptes)
     else:
-        comptes = choisir_comptes(1, _brouillon(produit_id)["lien"], charge_comptes(), conseilles)
+        comptes = choisir_comptes(1, _brouillon(produit_id)["lien"], charge_comptes(), conseilles, bool(niche))
         if not comptes:
             raise ValueError("Aucun compte libre : cet article est déjà partout, ou aucun compte ne peut publier en ce moment.")
     activer_brouillon(produit_id, comptes, variante or taille, type_produit, niche)
@@ -662,7 +664,7 @@ def lancer_liens(items: list, comptes: list, nb_comptes: int = 0, type_produit: 
     charge = charge_comptes() if nb_comptes else {}
     lances, ignores, en_lecture, annonces = [], [], 0, 0
     for p, variante in a_faire:
-        ses_comptes = choisir_comptes(nb_comptes, p["lien"], charge, conseilles) if nb_comptes else comptes
+        ses_comptes = choisir_comptes(nb_comptes, p["lien"], charge, conseilles, bool(niche)) if nb_comptes else comptes
         if not ses_comptes:
             ignores.append(p["id"])
             continue

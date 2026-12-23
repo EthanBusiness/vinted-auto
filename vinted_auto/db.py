@@ -120,9 +120,9 @@ REGLAGES_DEFAUT = {
     "zoom_photo": "2",           # photo 2 = zoom du centre de la photo 1 (2 = ¼ de la photo ; 1 = pas de zoom)
     "verification": "1",         # 1 = une annonce ne part sur Vinted qu'après vérification (onglet « Ma journée »)
     # Objectifs du jour de l'employée, fixés par Ethan (onglet « Équipe »)
-    "objectif_par_compte": "",   # annonces à ajouter par compte et par jour (vide = déduit de l'ancien total ci-dessous)
+    "objectif_par_compte": "",   # annonces par jour d'un compte dont Ethan n'a pas fixé les objectifs (vide = déduit des anciens totaux)
     "objectif_sourcing": "20",   # ancien objectif (total de nouveaux articles), remplacé par objectif_par_compte
-    "objectif_niche": "5",       # dont annonces proches d'un best-seller (total par jour)
+    "objectif_niche": "5",       # ancien objectif (total proche des best-sellers), remplacé par comptes.objectif_proches
     "objectif_verif": "",        # annonces à vérifier par jour (vide = le total à ajouter)
     "compta_depuis": "2026-09-01",   # onglet Comptabilité : date de départ des comptes (« Tout »)
     "compta_lire_depuis": "",    # plus ancien encore, si Ethan a regardé une période d'avant
@@ -182,6 +182,8 @@ COLONNES_AJOUTEES["comptes"].update({
     "objet_fichier": "TEXT DEFAULT ''", "objet_description": "TEXT DEFAULT ''", "prompt_objet": "TEXT DEFAULT ''",
     "bijou_fichier": "TEXT DEFAULT ''", "bijou_description": "TEXT DEFAULT ''", "prompt_bijou": "TEXT DEFAULT ''",
     # Mode chauffage (compte neuf) : x annonces par jour pendant n jours (0 = jusqu'à l'arrêt à la main)
+    # Objectifs par jour fixés par Ethan dans « Équipe » (NULL = pas encore fixés : voir equipe.voulu)
+    "objectif_nouveaux": "INTEGER", "objectif_proches": "INTEGER",
     "chauffage": "INTEGER DEFAULT 0", "chauffage_debut": "REAL DEFAULT 0",
     "chauffage_par_jour": "INTEGER DEFAULT 5", "chauffage_jours": "INTEGER DEFAULT 7",
     "fond_style": "TEXT DEFAULT ''",   # style tiré pour le logement du compte (deux comptes n'ont jamais le même)

@@ -1,8 +1,9 @@
 """Onglet « Ma journée » : les objectifs du jour de l'employée, fixés par Ethan dans son onglet « Équipe ».
 
 Ses missions, dans l'ordre :
-  1. Ajouter des annonces : tant par compte et par jour (moins sur un compte en chauffage, limité par sa propre règle).
-  2. Dont des articles de la même catégorie que les best-sellers (pas le même article : Ethan se ferait concurrence).
+  1. Trouver de nouveaux articles : tant par compte et par jour.
+  2. Trouver des articles de la même catégorie que les best-sellers (pas le même article : Ethan se ferait concurrence) :
+     tant par compte et par jour aussi. Un compte en chauffage reste limité par sa propre règle.
   3. Vérifier les annonces dont les photos sont faites : photos Shein et photos créées côte à côte.
      « C'est bon » -> l'annonce peut partir (elle part toute seule si la publication auto est activée) ;
      « Refaire les photos » -> nouvelles photos avec la correction demandée ; « Signaler » -> Ethan regarde.
@@ -103,8 +104,7 @@ def fait_aujourdhui(debut: float, qui=EQUIPE) -> dict:
     marques = ",".join("?" * len(qui))
     par_quoi = {r["quoi"]: r["n"] for r in db.q(
         f"SELECT quoi, COUNT(*) AS n FROM journal WHERE quand >= ? AND qui IN ({marques}) GROUP BY quoi", (debut, *qui))}
-    niche = db.q1("SELECT COUNT(*) AS n FROM annonces a JOIN produits p ON p.id = a.produit_id WHERE a.cree >= ? AND p.cree >= ? "
-                  f"AND p.brouillon = 0 AND p.niche_de != '' AND p.ajoute_par IN ({marques})", (debut, debut, *qui))["n"]
+    comptes = objectifs_comptes(debut, qui)
     # Une annonce compte une fois, même si elle revient avec de nouvelles photos
     controles = db.q1("SELECT COUNT(DISTINCT annonce_id) AS n FROM journal WHERE quand >= ? AND quoi IN "
                       f"('verif_ok', 'verif_photos', 'verif_signalee', 'verif_main') AND qui IN ({marques})", (debut, *qui))["n"]
@@ -113,8 +113,9 @@ def fait_aujourdhui(debut: float, qui=EQUIPE) -> dict:
         "refaites": par_quoi.get("verif_photos", 0),
         "signalees": par_quoi.get("verif_signalee", 0),
         "a_la_main": par_quoi.get("verif_main", 0),
-        "annonces": sum(min(c["fait"], c["objectif"]) for c in objectifs_comptes(debut, qui)),
-        "niche": niche,
+        # Ce qui dépasse sur un compte ne compense pas ce qui manque sur un autre
+        "nouveaux": sum(min(c["fait_nouveaux"], c["nouveaux"]) for c in comptes),
+        "proches": sum(min(c["fait_proches"], c["proches"]) for c in comptes),
         "controles": controles,
         "actions": sum(par_quoi.values()),
     }
@@ -127,43 +128,59 @@ def _nombre(cle: str, defaut: int) -> int:
         return defaut
 
 
-def objectif_par_compte(nb_comptes: int) -> int:
+def par_defaut(nb_comptes: int) -> int:
+    """Annonces par jour d'un compte dont Ethan n'a pas encore fixé les objectifs."""
     if db.reglage("objectif_par_compte"):
         return _nombre("objectif_par_compte", 0)
-    # Pas encore fixé : l'ancien objectif (un total) réparti sur les comptes
+    # Les anciens objectifs (des totaux) répartis sur les comptes
     return math.ceil((_nombre("objectif_sourcing", 20) + _nombre("objectif_niche", 5)) / nb_comptes) if nb_comptes else 0
 
 
+def voulu(c: dict, defaut: int) -> tuple:
+    """(nouveaux articles, articles proches des best-sellers) voulus par jour sur ce compte.
+    Tant qu'Ethan n'a rien fixé : un compte neuf (en chauffage) reçoit des articles proches, les autres des nouveaux."""
+    if c["objectif_nouveaux"] is not None and c["objectif_proches"] is not None:
+        return c["objectif_nouveaux"], c["objectif_proches"]
+    return (0, min(defaut, chauffage.par_jour(c))) if chauffage.actif(c) else (defaut, 0)
+
+
 def objectifs_comptes(debut: float, qui=EQUIPE) -> list:
-    """Pour chaque compte qui peut publier : annonces à ajouter aujourd'hui, et déjà ajoutées par l'employée.
-    Compte en chauffage : jamais plus que ce qu'il a le droit de publier par jour (le surplus ne ferait qu'attendre)."""
+    """Pour chaque compte qui peut publier : ce qu'Ethan veut (voulu_*), l'objectif du jour et ce que l'employée a déjà ajouté.
+    Compte en chauffage : jamais plus que ce qu'il a le droit de publier par jour (le surplus ne ferait qu'attendre),
+    en gardant d'abord les articles proches des best-sellers."""
     comptes = [c for c in db.q("SELECT * FROM comptes ORDER BY login") if atelier.compte_publiable(c)]
-    n = objectif_par_compte(len(comptes))
-    faits = {r["compte_id"]: r["n"] for r in db.q(
-        "SELECT a.compte_id, COUNT(*) AS n FROM annonces a JOIN produits p ON p.id = a.produit_id WHERE a.cree >= ? AND p.cree >= ? "
-        f"AND p.brouillon = 0 AND p.ajoute_par IN ({','.join('?' * len(qui))}) GROUP BY a.compte_id", (debut, debut, *qui))}
+    defaut = par_defaut(len(comptes))
+    faits = {r["compte_id"]: r for r in db.q(
+        "SELECT a.compte_id, SUM(p.niche_de = '') AS nouveaux, SUM(p.niche_de != '') AS proches FROM annonces a "
+        "JOIN produits p ON p.id = a.produit_id WHERE a.cree >= ? AND p.cree >= ? AND p.brouillon = 0 "
+        f"AND p.ajoute_par IN ({','.join('?' * len(qui))}) GROUP BY a.compte_id", (debut, debut, *qui))}
     res = []
     for c in comptes:
         maxi = chauffage.par_jour(c) if chauffage.actif(c) else None
-        res.append({"id": c["id"], "login": c["login"], "max": maxi, "objectif": n if maxi is None else min(n, maxi),
-                    "fait": faits.get(c["id"], 0)})
+        v_nouveaux, v_proches = voulu(c, defaut)
+        proches = v_proches if maxi is None else min(v_proches, maxi)
+        nouveaux = v_nouveaux if maxi is None else min(v_nouveaux, maxi - proches)
+        f = faits.get(c["id"]) or {}
+        res.append({"id": c["id"], "login": c["login"], "max": maxi, "voulu_nouveaux": v_nouveaux, "voulu_proches": v_proches,
+                    "nouveaux": nouveaux, "proches": proches,
+                    "fait_nouveaux": f.get("nouveaux") or 0, "fait_proches": f.get("proches") or 0})
     return res
 
 
-def comptes_a_remplir() -> set:
-    """Comptes dont l'objectif du jour n'est pas atteint : les nouveaux articles y vont en premier."""
-    return {c["id"] for c in objectifs_comptes(debut_jour()) if c["fait"] < c["objectif"]}
+def besoins(proche: bool) -> dict:
+    """{compte: 0 = il lui manque ce genre d'article aujourd'hui, 1 = son objectif est rempli, 2 = Ethan n'en veut pas dessus}."""
+    genre = "proches" if proche else "nouveaux"
+    return {c["id"]: 2 if not c[genre] else 0 if c["fait_" + genre] < c[genre] else 1 for c in objectifs_comptes(debut_jour())}
 
 
 def objectifs() -> dict:
     """Ce qu'Ethan a fixé. Une tâche spéciale cochée hier ou avant est terminée : elle n'est plus montrée."""
     comptes = objectifs_comptes(debut_jour())
-    total, niche = sum(c["objectif"] for c in comptes), _nombre("objectif_niche", 5)
+    nouveaux, proches = sum(c["nouveaux"] for c in comptes), sum(c["proches"] for c in comptes)
     tache, faite = db.reglage("tache_speciale"), float(db.reglage("tache_faite_le") or 0)
     if faite and faite < debut_jour():
         tache, faite = "", 0
-    return {"par_compte": objectif_par_compte(len(comptes)), "comptes": comptes, "annonces": total,
-            "niche_fixe": niche, "niche": min(niche, total), "verif": _nombre("objectif_verif", total),
+    return {"comptes": comptes, "nouveaux": nouveaux, "proches": proches, "verif": _nombre("objectif_verif", nouveaux + proches),
             "verif_auto": not db.reglage("objectif_verif"), "note": db.reglage("note_employee"),
             "tache": tache, "tache_faite_le": faite}
 
@@ -179,7 +196,7 @@ def journal_employee(debut: float, limite: int = 60) -> list:
 
 def terminee(obj: dict, fait: dict) -> bool:
     """La journée est finie quand chaque objectif fixé est rempli (un objectif à 0 ne compte pas)."""
-    a_faire = [(obj["annonces"], fait["annonces"]), (obj["niche"], fait["niche"])]
+    a_faire = [(obj["nouveaux"], fait["nouveaux"]), (obj["proches"], fait["proches"])]
     if atelier.verification_active():
         a_faire.append((obj["verif"], fait["controles"]))
     if obj["tache"]:
@@ -344,23 +361,30 @@ def r_decider(h, id_):
 
 def r_objectifs(h):
     """Ethan fixe les objectifs, la note et la tâche spéciale (l'employée ne peut que les lire)."""
-    d = h.corps_json()
-    valeurs = {}
-    for cle, champ in (("objectif_par_compte", "par_compte"), ("objectif_niche", "niche"), ("objectif_verif", "verif")):
-        brut = str(d.get(champ) if d.get(champ) is not None else "").strip()
-        if champ == "verif" and not brut:
-            valeurs[cle] = ""          # vide = le total à ajouter
-            continue
+    def nombre(brut) -> int:
         try:
-            valeurs[cle] = str(max(0, min(500, int(brut))))
+            return max(0, min(500, int(str(brut).strip() or 0)))
         except ValueError:
             raise ValueError("Mets un nombre d'annonces.")
+
+    d = h.corps_json()
+    actuels = {c["id"]: c for c in objectifs_comptes(debut_jour())}
+    par_compte = []
+    for c in d.get("comptes") or []:
+        a, n, p = actuels.get(str(c.get("id"))), nombre(c.get("nouveaux")), nombre(c.get("proches"))
+        # Un compte qu'Ethan n'a pas touché garde sa valeur par défaut (elle change toute seule à la fin du chauffage)
+        if a and (n, p) != (a["voulu_nouveaux"], a["voulu_proches"]):
+            par_compte.append((n, p, a["id"]))
+    verif = str(d.get("verif") if d.get("verif") is not None else "").strip()
+    valeurs = {"objectif_verif": str(nombre(verif)) if verif else ""}       # vide = le total à ajouter
     valeurs["note_employee"] = str(d.get("note") or "").strip()[:2000]
     tache = str(d.get("tache") or "").strip()[:500]
     if tache != objectifs()["tache"]:
         valeurs.update(tache_speciale=tache, tache_faite_le="0")     # nouvelle tâche : à refaire
     for cle, v in valeurs.items():
         db.set_reglage(cle, v)
+    for ligne in par_compte:
+        db.ex("UPDATE comptes SET objectif_nouveaux = ?, objectif_proches = ? WHERE id = ?", ligne)
     h.json({"ok": True, "objectifs": objectifs()})
 
 

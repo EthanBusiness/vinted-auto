@@ -307,6 +307,9 @@ details summary { cursor: pointer; font-weight: 550; }
 .jr-compte b { color: var(--texte); font-size: 20px; }
 .jr-corps { margin: 12px 0 0 44px; }
 .jr-comptes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.ob-comptes { margin-bottom: 6px; }
+.ob-comptes td { vertical-align: middle; font-variant-numeric: tabular-nums; }
+.ob-comptes input, input.ob-verif { width: 96px; }
 .jr-note { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .jr-mot { display: flex; gap: 14px; align-items: flex-start; border-left: 3px solid var(--accent); }
 .jr-tache { display: flex; gap: 14px; align-items: flex-start; cursor: pointer; font-weight: 400; font-size: 14px; }

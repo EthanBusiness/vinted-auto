@@ -62,16 +62,17 @@ et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Me
 Quand ton employée se connecte, elle arrive sur **☀️ Ma journée**, avec les objectifs que **tu** as fixés. Chaque mission a sa barre ;
 quand tout est rempli, sa journée est terminée :
 
-1. **Ajouter des annonces** : un nombre par compte et par jour, le total est calculé. Un compte en chauffage ne dépasse jamais
-   sa limite. Les articles vont d'abord sur les comptes dont l'objectif n'est pas rempli.
-2. **Dont des articles proches des best-sellers** (5 au total par défaut) : pas le même article (tu te ferais concurrence),
+1. **Trouver de nouveaux articles** : un nombre par jour pour chaque compte.
+2. **Trouver des articles proches des best-sellers** : un autre nombre par jour pour chaque compte. Pas le même article (tu te ferais concurrence),
    mais un autre de la même catégorie. « Voir la même catégorie » ouvre la catégorie Shein exacte de l'article vendu.
+   Chaque article ajouté va tout seul sur un compte à qui il manque ce genre d'article. Un compte en chauffage ne dépasse
+   jamais sa limite (les articles proches des best-sellers passent d'abord).
 3. **Vérifier les annonces** (par défaut, autant que le total à ajouter).
    Tant que **Vérification avant publication** est cochée dans Réglages, une annonce non vérifiée ne part pas sur Vinted.
 
 En bas, elle peut t'écrire **un mot** : il s'affiche sur ton tableau de bord jusqu'à ce que tu cliques « Vu ».
 
-Toi seul as l'onglet **👥 Équipe** : tu y fixes les trois nombres, une note (affichée jusqu'à ce que tu l'effaces) et une
+Toi seul as l'onglet **👥 Équipe** : tu y fixes les deux nombres de chaque compte, une note (affichée jusqu'à ce que tu l'effaces) et une
 tâche spéciale qu'elle coche quand c'est fait. Dessous : où elle en est, le détail heure par heure et ce qu'elle t'a signalé.
 
 ## Vérification : chaque annonce contrôlée avant Vinted
