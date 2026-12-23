@@ -139,5 +139,6 @@ function pageAcheter() {
     $$("[data-variante]").forEach(function (s) { s.onchange = function () { if (s.value) choix({ ventes: [s.dataset.variante], variante: s.value }, L("Variante enregistrée ✔", "Variant saved ✔")); }; });
     $$("[data-lien]").forEach(function (i) { i.onkeydown = function (e) { if (e.key === "Enter" && i.value.trim()) choix({ ventes: [i.dataset.lien], lien: i.value.trim() }, L("Lien enregistré ✔", "Link saved ✔")); }; });
   }
+  ETAT.minuteur = setInterval(function () { charger(); }, 300000);      // page laissée ouverte
   charger();
 }

@@ -158,5 +158,6 @@ function pageBestsellers() {
     }
     return h + "</div>";
   }
+  ETAT.minuteur = setInterval(function () { if (!BEST.ouvert) charger(); }, 300000);      // page laissée ouverte (pas pendant un choix de comptes)
   charger();
 }

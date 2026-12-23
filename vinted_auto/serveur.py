@@ -176,6 +176,27 @@ def boucle_comptes(stop: threading.Event, intervalle=600):
             atelier.log_erreur("comptes", e)
 
 
+def actualiser_ventes(maxi=3600):
+    """Relit ce qui a plus d'une heure : Comptabilité et À acheter (compta_ventes), Best-sellers (ventes_commandes)."""
+    for cle, module in (("compta_ventes", compta), ("ventes_commandes", ventes)):
+        c = db.q1("SELECT quand FROM cache WHERE cle = ?", (cle,))
+        if not c or time.time() - c["quand"] >= maxi:
+            module.rafraichir()          # les erreurs sont gardées dans module.ETAT et montrées dans l'onglet
+
+
+def boucle_ventes(stop: threading.Event, intervalle=600):
+    """Les ventes restent à jour même si personne n'ouvre le site : âge vérifié toutes les 10 minutes, relues toutes les heures."""
+    attente = 60
+    while not stop.wait(attente):
+        attente = intervalle
+        if not config.get("SCALENCY_API_KEY"):
+            continue
+        try:
+            actualiser_ventes()
+        except Exception as e:  # noqa
+            atelier.log_erreur("actualisation des ventes", e)
+
+
 # ------------------------------------------------------------------ serveur HTTP
 
 class Handler(BaseHTTPRequestHandler):
@@ -851,7 +872,9 @@ def r_a_lire(h):
     if h.headers.get("X-Vinted-Extension"):
         ventes.LECTURE_CAT["vu"] = time.time()
         produits = produits or ventes.categories_a_lire()
-    h.json({"produits": produits})
+    # En-tête de l'extension 3.8 ou plus, quand elle est libre. Jamais l'employée : ce sont les achats d'Ethan.
+    achats = bool(not produits and h.headers.get("X-Vinted-Achats") and h.role() == "admin" and compta.achats_a_relire_auto())
+    h.json({"produits": produits, "achats": achats})
 
 
 def r_categorie_lue(h, gid):
@@ -1469,6 +1492,7 @@ def main():
     stop = threading.Event()
     threading.Thread(target=atelier.boucle_suivi, args=(stop,), daemon=True).start()
     threading.Thread(target=boucle_comptes, args=(stop,), daemon=True).start()
+    threading.Thread(target=boucle_ventes, args=(stop,), daemon=True).start()
     if config.get("ANTHROPIC_API_KEY"):
         atelier.lancer(decrire_scenes_manquantes)
     atelier.reprendre_au_demarrage()

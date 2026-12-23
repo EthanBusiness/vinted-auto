@@ -72,18 +72,39 @@ async function lireCommandesShein(quoi) {
   }
 }
 
-var achatsEnCours = false;
+var achatsEnCours = false, achatsAuto = false, achatsDemandes = false;
+var PAUSE_ACHATS = 4 * 3600 * 1000;      // relecture automatique ratée (pas connecté à Shein, vérification…) : ce Chrome n'insiste pas
+
+// Ce Chrome peut-il relire les commandes Shein maintenant ? Pas pendant une autre lecture, ni juste après un échec.
+async function librePourAchats() {
+  if (achatsEnCours || panierEnCours || enCours || file.length) return false;
+  var d = await chrome.storage.local.get("achatsPause");
+  return !(d.achatsPause > Date.now());
+}
+
+// Clic d'Ethan pendant une lecture automatique : on relit juste après, elle a pu passer avant son dernier achat.
+async function lireAchatsDemande() {
+  if (achatsDemandes || (achatsEnCours && !achatsAuto)) return;
+  achatsDemandes = true;
+  while (achatsEnCours) await pause(1000);
+  achatsDemandes = false;
+  await lireAchats();
+}
 
 // Renvoie true si tout a été lu, sinon le message d'erreur (déjà envoyé au site).
-async function lireAchats() {
+// auto : lecture lancée toute seule. Elle ne met jamais l'onglet Shein devant et ne le laisse pas ouvert.
+async function lireAchats(auto) {
   if (achatsEnCours) return "Une lecture de tes commandes Shein est déjà en cours.";
   achatsEnCours = true;
+  achatsAuto = !!auto;
   var tab = null;
   var lire = async function (quoi) {
     for (var essai = 0; ; essai++) {
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: lireCommandesShein, args: [quoi] });
       var r = (res && res[0] && res[0].result) || { ok: false, raison: "Shein ne répond pas." };
       if (r.ok) return r;
+      if (auto && r.connexion) throw new Error("Relecture automatique impossible : connecte-toi à ton compte Shein dans Chrome, puis clique sur « Lire mes achats Shein ».");
+      if (auto && r.bloque) throw new Error("Relecture automatique impossible : Shein demande une vérification. Clique sur « Lire mes achats Shein » pour la résoudre.");
       if (r.connexion) throw new Error("Connecte-toi à ton compte Shein dans ce Chrome, puis relance la lecture.");
       if (r.bloque) {
         await chrome.tabs.update(tab.id, { active: true });
@@ -125,13 +146,15 @@ async function lireAchats() {
       await pause(1500 + Math.random() * 1500);
     }
     await envoyer("/api/compta/achats", { fini: true });
+    await chrome.storage.local.remove("achatsPause");
     return true;
   } catch (e) {
-    garderOnglet = /vérification|Connecte-toi/.test(String(e.message));
+    if (auto) await chrome.storage.local.set({ achatsPause: Date.now() + PAUSE_ACHATS });
+    garderOnglet = !auto && /vérification|Connecte-toi/.test(String(e.message));
     try { await envoyer("/api/compta/achats", { erreur: String(e.message || e) }); } catch (e2) { /* site fermé */ }
     return String(e.message || e);
   } finally {
-    achatsEnCours = false;
+    achatsEnCours = achatsAuto = false;
     try { if (tab && !garderOnglet) await chrome.tabs.remove(tab.id); } catch (e3) { /* déjà fermé */ }
   }
 }
