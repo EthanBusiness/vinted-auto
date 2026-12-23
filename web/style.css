@@ -42,6 +42,10 @@ h3 { font-size: 11.5px; margin: 18px 0 8px; color: var(--doux); text-transform: 
 #menu a:hover { background: var(--fond2); color: var(--texte); }
 #menu a.actif { background: var(--accent-doux); color: var(--accent-texte); }
 #menu a.actif .nb { background: var(--accent); color: #fff; }
+#menu a.signal { color: var(--rouge); background: var(--rouge-doux); font-weight: 650; }
+#menu a.signal .nb { background: var(--rouge); color: var(--carte); animation: signal 2s ease-out infinite; }
+@keyframes signal { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--rouge) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
+@media (prefers-reduced-motion: reduce) { #menu a.signal .nb { animation: none; } }
 .cote .bas { margin-top: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--doux); padding: 12px 4px 0; border-top: 1px solid var(--bord); }
 .cote .bas .outils { gap: 4px; flex-wrap: nowrap; }
 .cote .bas .pied { padding: 0 6px; font-size: 11.5px; }

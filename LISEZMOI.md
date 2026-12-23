@@ -156,8 +156,8 @@ Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas 
   (choisis l'achat Shein dans Comptabilité, ou clique sur « Je l'ai »).
 - Un lot de plusieurs articles attend que tout soit arrivé. Deux ventes du même article : le premier arrivé va à la plus urgente.
 - « Livré » vient de tes commandes Shein (relues toutes les 2 heures de 9 h à 21 h, ou avec le lien en bas de page).
-- **Alerte** : dès que des colis sont arrivés et pas encore envoyés, un bandeau l'indique sur toutes les pages, avec leur nombre dans le
-  menu et dans l'onglet du navigateur. Il passe au rouge si l'un d'eux doit partir dans les 24 heures.
+- **Alerte** : dès que des colis sont arrivés et pas encore envoyés, l'onglet Envoi passe en rouge dans le menu avec leur nombre, et un
+  bandeau l'indique sur le tableau de bord. Le bandeau passe au rouge si l'un d'eux doit partir dans les 24 heures.
 - Rien n'est changé sur Vinted ni dans Scalency, sauf si tu cliques sur **Obtenir le bordereau** (demande faite par Scalency).
 
 ## Comptabilité (toi seul)

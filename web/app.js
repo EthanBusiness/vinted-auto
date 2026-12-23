@@ -197,7 +197,8 @@ function rendreMenu(page) {
   var groupe = null;
   $("#menu").innerHTML = routes().map(function (r) {
     var titre = r[4] !== groupe ? (groupe = r[4], r[4] ? '<div class="menu-groupe">' + esc(r[4]) + "</div>" : "") : "";
-    return titre + '<a href="#' + r[0] + '" class="' + (page === r[0] ? "actif" : "") + '">' + ico(r[1]) + "<span>" + esc(r[2]) + "</span>" + (r[3] ? '<span class="nb">' + r[3] + "</span>" : "") + "</a>";
+    var signal = r[0] === "envoi" && r[3];      // des colis attendent : l'onglet passe en rouge
+    return titre + '<a href="#' + r[0] + '" class="' + (page === r[0] ? "actif" : "") + (signal ? " signal" : "") + '"' + (signal ? ' title="' + L("Des colis arrivés attendent d'être envoyés", "Parcels have arrived and need shipping") + '"' : "") + '>' + ico(r[1]) + "<span>" + esc(r[2]) + "</span>" + (r[3] ? '<span class="nb">' + r[3] + "</span>" : "") + "</a>";
   }).join("");
   $("#role").textContent = { admin: L("Administrateur", "Admin"), equipe: L("Équipe", "Team"), employee: L("Équipe", "Team") }[ETAT.role] || "";
   var r = routes().filter(function (x) { return x[0] === page; })[0];
@@ -224,10 +225,10 @@ function rendreModes() {
   $("#modes").innerHTML = pleinAcces() && h !== "ajouter" ? '<a class="bouton principal petit" href="#ajouter">' + ico("ajouter") + L("Nouvelle annonce", "New listing") + "</a>" : "";
 }
 
-// Colis arrivés pas encore envoyés (Ethan) : bandeau sur toutes les pages sauf Envoi, et nombre dans l'onglet du navigateur
+// Colis arrivés pas encore envoyés (Ethan) : bandeau sur le tableau de bord seulement, et nombre dans l'onglet du navigateur
 function rendreAlerteEnvoi() {
   var a = (ETAT.role === "admin" && ETAT.etat && ETAT.etat.envoi) || { prets: 0 }, h = "", age = Date.now() / 1000 - a.livraisons_lues;
-  if (lireHash().page !== "envoi") {
+  if (lireHash().page === "accueil") {
     if (a.prets) h += '<div class="alerte ' + (a.urgents ? "rouge" : "orange") + '"><b>' + (a.prets > 1 ? a.prets + L(" colis sont arrivés et pas encore envoyés", " parcels have arrived and aren't shipped yet") : L("1 colis est arrivé et pas encore envoyé", "1 parcel has arrived and isn't shipped yet")) + "</b>" +
       (a.urgents ? L(", dont ", ", including ") + a.urgents + L(" à envoyer dans les 24 heures", " to ship within 24 hours") : "") + '. <a href="#envoi">' + L("Préparer l'envoi", "Prepare shipping") + "</a></div>";
     if (a.livraisons_lues && age > 86400) h += '<div class="alerte orange">' + L("Tes livraisons Shein ont été lues ", "Your Shein deliveries were read ") + ilYa(age) + L(" : ouvre le Chrome connecté à Shein pour voir ce qui est arrivé.", ": open the Chrome signed in to Shein to see what has arrived.") + "</div>";
