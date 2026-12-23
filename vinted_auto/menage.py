@@ -1,6 +1,8 @@
 """Ménage des photos en ligne (Supabase) : le dossier « vinted-photos » ne doit pas grossir sans fin.
 
-Une copie en ligne ne sert qu'à Scalency, pour créer l'annonce. Une fois l'annonce publiée, Vinted a ses propres photos,
+Une copie en ligne ne sert qu'à Scalency, qui en garde sa propre copie dès la mise en file (vérifié le 2026-12-23 dans
+GET /api/listings/photo-variants : « originals » avec un object_id chez eux) : ses remises en ligne n'en dépendent plus.
+Une fois l'annonce publiée, Vinted a aussi ses photos,
 et l'original reste toujours dans les données du site (IMAGES) : si l'annonce doit repartir, il est renvoyé tout seul.
 Rien n'est supprimé tant qu'Ethan n'a pas cliqué (bouton) ou coché le ménage automatique (Réglages)."""
 import json
@@ -12,7 +14,8 @@ from datetime import datetime
 from . import atelier, config, db, photos
 
 GARDE = 3 * 86400          # on garde encore 3 jours après la publication (et tout fichier de moins de 3 jours)
-NOM = re.compile(r"^annonce(\d+)-\d+-[0-9a-f]{12}\.\w+$")
+# « face » / « dos » : noms d'avant la version à 3 photos
+NOM = re.compile(r"^annonce(\d+)-(?:\d+|face|dos)-[0-9a-f]{12}\.\w+$")
 _verrou = threading.Lock()
 
 

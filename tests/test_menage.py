@@ -90,6 +90,8 @@ def main():
     atelier.urls_photos(lire(refaite))                    # photos refaites : les premières ne servent plus
     supprimee = annonce("prete")
     db.ex("DELETE FROM annonces WHERE id = ?", (supprimee,))
+    for vue in ("face", "dos"):                            # anciens noms (version à 2 photos)
+        FICHIERS[f"vinted-photos/annonce{supprimee}-{vue}-0123456789ab.jpg"] = b"x"
     FICHIERS["vinted-photos/logo.png"] = b"x"
     FICHIERS["vinted-photos/annonce99999-1-0123456789ab.jpg"] = b"x"      # annonce d'une autre base
     faux_services.DATES.update({n: "2020-01-01T10:00:00.000Z" for n in FICHIERS})
@@ -100,13 +102,13 @@ def main():
     attendu = set(en_ligne(publiee)) - {neuf} | set(anciennes) | set(en_ligne(supprimee))
     avant = dict(FICHIERS)
     e = menage.etat()
-    assert e["inutiles"] == len(attendu) == 9 and e["fichiers"] == len(avant) and not e["auto"], e
+    assert e["inutiles"] == len(attendu) == 11 and e["fichiers"] == len(avant) and not e["auto"], e
     assert e["octets_inutiles"] == sum(len(avant[n]) for n in attendu)
     assert FICHIERS == avant and json.loads(lire(publiee)["photos_en_ligne"])
     print("  ✔ 2. Regarder la place prise ne supprime rien")
 
     r = menage.nettoyer()
-    assert set(avant) - set(FICHIERS) == attendu and r["fichiers"] == 9, r
+    assert set(avant) - set(FICHIERS) == attendu and r["fichiers"] == 11, r
     for i in gardees + [refaite]:
         for u in json.loads(lire(i)["photos_en_ligne"]):
             assert u.split("/public/")[1] in FICHIERS, (i, u)
