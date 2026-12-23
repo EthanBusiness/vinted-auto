@@ -159,6 +159,8 @@ function extraireFicheShein() {
       nb_photos_couleur: couleurImgs.length,
       taille_choisie: choisie,
       variantes: variantes.slice(0, 60),
+      en_vente: String(pi.is_on_sale == null ? "" : pi.is_on_sale),      // « 0 » = article retiré de la vente
+      stock_total: pi.stock,
       variante_choisie: varianteChoisie,
       couleurs_dispo: couleursDispo.slice(0, 30),
       description: String(desc.goods_desc || "").replace(/<[^>]+>/g, " ").slice(0, 3000)

@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier
+from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -464,6 +464,8 @@ def r_etat(h):
     eur = float(db.reglage("eur_par_usd") or 0.92)
     compteurs = {r["statut"]: r["n"] for r in db.q(f"SELECT statut, COUNT(*) AS n FROM annonces WHERE {atelier.SQL_ANNONCE_VISIBLE} GROUP BY statut")}
     compteurs["a_verifier"] = equipe.nb_a_verifier()
+    if h.role() == "admin":
+        compteurs["dispo"] = dispo.nb_alertes()
     h.json({
         "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
         "volume_manquant": transfert.volume_manquant(),
@@ -871,14 +873,17 @@ def r_a_lire(h):
     # L'en-tête vient de l'extension 3.5 ou plus récente, la première à lire la catégorie Shein
     if h.headers.get("X-Vinted-Extension"):
         ventes.LECTURE_CAT["vu"] = time.time()
-        produits = produits or ventes.categories_a_lire()
+        produits = produits or ventes.categories_a_lire() or dispo.a_lire()
     # En-tête de l'extension 3.8 ou plus, quand elle est libre. Jamais l'employée : ce sont les achats d'Ethan.
     achats = bool(not produits and h.headers.get("X-Vinted-Achats") and h.role() == "admin" and compta.achats_a_relire_auto())
     h.json({"produits": produits, "achats": achats})
 
 
 def r_categorie_lue(h, gid):
-    ventes.recevoir_categorie(gid, json.loads(h.corps(4 * 1024 * 1024).decode("utf-8") or "{}"))
+    """Fiche ouverte en arrière-plan : elle donne à la fois la catégorie (Best-sellers) et le stock (Stock Shein)."""
+    d = json.loads(h.corps(4 * 1024 * 1024).decode("utf-8") or "{}")
+    ventes.recevoir_categorie(gid, d)
+    dispo.recevoir(gid, d)
     h.json({"ok": True})
 
 
@@ -1454,6 +1459,7 @@ ROUTES += ventes.ROUTES   # tes ventes Scalency regroupées par article (onglet 
 equipe.json_annonce = json_annonce
 ROUTES += compta.ROUTES   # onglet « Comptabilité » : Ethan seul
 ROUTES += panier.ROUTES   # onglet « À acheter » : Ethan seul
+ROUTES += dispo.ROUTES    # onglet « Stock Shein » : Ethan seul
 ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'employée (vérifier, remettre, sourcer)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
