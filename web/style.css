@@ -488,3 +488,4 @@ kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px
 .en-actions .principal { flex: 1; justify-content: center; min-width: 240px; }
 @media (max-width: 900px) { .en-article { grid-template-columns: 1fr 1fr; } .en-article > div { grid-column: 1 / -1; } .en-article figure img, .en-article figure .vignette { height: 230px; } }
 @media (max-width: 760px) { .en-table td:nth-child(2) { grid-column: 1 / -1; } .en-ref .v { font-size: 19px; } .en-grand .v { font-size: 30px !important; } }
+.di-prix { margin-bottom: 8px; }

@@ -26,7 +26,7 @@ os.environ.update({
     "SCALENCY_API_KEY": "scal_live_test", "ANTHROPIC_API_KEY": "",
     "HTTP_PROXY": "", "HTTPS_PROXY": "", "http_proxy": "", "https_proxy": "", "NO_PROXY": "*",
 })
-from vinted_auto import db, dispo  # noqa: E402
+from vinted_auto import atelier, db, dispo  # noqa: E402
 
 etape = 0
 
@@ -143,6 +143,77 @@ assert dispo.a_lire() == [] and dispo.nb_alertes() == 0
 dispo.bilan = vrai
 ok("Une erreur ici ne bloque ni le menu, ni la lecture des liens collés")
 
+# ---- changer le prix : demandes notées, envoyées, suivies
+def rangee():
+    dispo._memo["lignes"] = None
+    return dispo.bilan()["groupes"]["1001|m"]
+
+
+faux_prix = faux_services.JOURNAL.setdefault("prix", [])
+c = rangee()["conseille"]
+for prix, mot in ((14, "perte"), (29, "déjà"), (6000, "5000")):
+    try:
+        dispo.demander_prix("1001|m", prix)
+        raise SystemExit("accepté : " + str(prix))
+    except ValueError as e:
+        assert mot in str(e), e
+en_ligne = json.loads(db.q1("SELECT valeur FROM cache WHERE cle = 'ventes_en_ligne'")["valeur"])
+db.cache_set("ventes_en_ligne", en_ligne + [ligne("409", "Robe noire", "", "https://fr.shein.com/a-p-1001.html"), ligne("508", "Robe noire", "", "https://fr.shein.com/a-p-1001.html", prix=99)])
+assert rangee()["a_changer"] == 2 and dispo.demander_prix("1001|m", c) == 2 and rangee()["en_cours"] and dispo.nb_alertes() == 1
+dispo.envoyer_prix()
+assert sorted((x["id"], x["price"], x["account_id"]) for x in faux_prix) == [("409", c, "c1"), ("501", c, "c1")], faux_prix
+ch = {a["vinted_id"]: (a.get("changement") or {}) for a in rangee()["annonces"]}
+assert ch["501"]["etat"] == "en_file" and ch["409"] == {"etat": "echec", "prix": c, "info": "Compte en pause."} and not ch["508"]
+assert db.q1("SELECT prix FROM annonces WHERE id = ?", (robe_m,))["prix"] == c
+ok("Prix conseillé envoyé aux annonces trop basses, jamais à celle déjà plus chère ; refus de Scalency expliqué ; vente à perte refusée")
+job = db.q1("SELECT job_id FROM dispo_prix WHERE vinted_id = '501'")["job_id"]
+faux_services.JOBS[job].update(status="done", reason="Prix changé.")
+dispo.suivre_prix()
+assert rangee()["etat"] == "hausse" and rangee()["a_changer"] == 1, "l'annonce refusée reste à faire"
+db.cache_set("ventes_en_ligne", en_ligne)
+dispo._noter_prix(db.q1("SELECT * FROM dispo_prix WHERE vinted_id = '501'"), "fait", "")
+assert rangee()["etat"] == "ok" and len(faux_prix) == 2
+assert atelier.prix_achat_produit(db.q1("SELECT * FROM produits WHERE id = 1")) == 14 and atelier.prix_achat_produit(db.q1("SELECT * FROM produits WHERE id = 2")) == 10
+lu("1001", [("S", 10, "3"), ("M", 18, "9")])
+assert rangee()["etat"] == "hausse" and rangee()["avant"] == 14 and not rangee()["annonces"][0].get("changement")
+ok("Tout est changé : l'alerte s'en va et le prix Shein devient la référence ; une nouvelle hausse est signalée")
+
+# ---- le prix changé reste celui des republications
+def liste(*l):
+    """La liste des annonces en ligne vient d'être relue."""
+    time.sleep(0.01)
+    db.cache_set("ventes_en_ligne", en_ligne[1:] + [ligne(v, "Robe noire", "", "https://fr.shein.com/a-p-1001.html", prix=px) for v, px in l])
+    dispo.suivre_prix()
+
+
+def suivi():
+    return {x["vinted_id"]: (x["etat"], x["prix"]) for x in db.q("SELECT * FROM dispo_prix WHERE vinted_id != '409'")}
+
+
+items = faux_services.ITEMS_LUS
+liste(("501", c))
+liste()
+assert suivi() == {"501": ("fait", c)}
+items.update({"501": {"price": 30, "replaced_by": "601"}, "601": {"price": c, "replaced_by": None}})
+liste(("601", c))
+assert suivi() == {"601": ("fait", c)} and len(faux_prix) == 2
+ok("Vendue puis republiée au nouveau prix : rien à faire, le suivi passe à la nouvelle annonce")
+items.update({"601": {"price": 30, "replaced_by": "409602"}, "409602": {"price": 30, "replaced_by": None}})
+liste(("409602", 30))
+assert suivi() == {"409602": ("echec", c)} and faux_prix[-1]["price"] == c and len(faux_prix) == 3
+dispo.suivre_prix()
+assert len(faux_prix) == 3
+liste(("409602", 30))
+assert len(faux_prix) == 4
+db.ex("UPDATE dispo_prix SET etat = 'fait' WHERE vinted_id = '409602'")
+liste(("409602", c))
+items.update({"409602": {"price": c, "replaced_by": "602"}, "602": {"price": c, "replaced_by": "603"}, "603": {"price": 55, "replaced_by": None}})
+liste(("603", 55))
+assert suivi() == {"603": ("fait", c)} and len(faux_prix) == 4
+ok("Republiée à l'ancien prix : le nouveau est remis (redemandé chaque heure si refusé) ; un autre prix choisi depuis n'est pas touché")
+db.ex("DELETE FROM dispo_prix")
+db.cache_set("ventes_en_ligne", en_ligne)
+
 port = port_libre()
 p = demarrer(DOSSIER, port, {"VINTED_AUTO_EN_LIGNE": "1", "ADMIN_PASSWORD": "patron-123", "EMPLOYEE_PASSWORD": "employee-123", "SCALENCY_API_KEY": "scal_live_test"})
 try:
@@ -158,6 +229,15 @@ try:
     l = {x["cle"]: x for x in r["lignes"]}
     assert set(l) == {"1004|", "1001|m"} and l["1001|m"]["annonces"][0]["annonce_id"] == robe_m, r
     assert ethan.json("GET", "/api/etat")[1]["compteurs"]["dispo"] == 2
+    assert ethan.json("POST", "/api/dispo/prix", {"cle": "1001|m", "prix": "abc"})[0] == 400 and ethan.json("POST", "/api/dispo/prix", {"cles": ["1004|"]})[0] == 400
+    assert ethan.json("POST", "/api/dispo/prix", {"cles": ["1001|m", "1004|"]})[1]["nombre"] == 1
+    for _ in range(40):
+        a = {x["cle"]: x for x in ethan.json("GET", "/api/dispo")[1]["lignes"]}["1001|m"]["annonces"][0]
+        if a["changement"]["etat"] == "en_file":
+            break
+        time.sleep(0.1)
+    assert a["changement"]["etat"] == "en_file" and len(faux_prix) == 5 and faux_prix[-1]["price"] == l["1001|m"]["conseille"]
+    ok("Tous les prix conseillés d'un coup : seulement les hausses")
     assert ethan.json("POST", "/api/dispo/vu", {"cle": "1001|m"})[0] == 200 and ethan.json("POST", "/api/dispo/vu", {"cle": "1004|"})[0] == 200
     assert ethan.json("POST", "/api/dispo/vu", {"cle": "1001|m"})[0] == 400
     r = ethan.json("GET", "/api/dispo")[1]

@@ -2652,6 +2652,13 @@ def boucle_suivi(stop: threading.Event, intervalle=90):
         except Exception as e:  # noqa
             log_erreur("suivi", e)
         try:
+            from . import dispo
+            dispo.suivre_prix()            # changements de prix demandés dans « Stock Shein »
+        except scalency.ErreurScalency:
+            pass
+        except Exception as e:  # noqa
+            log_erreur("changements de prix", e)
+        try:
             with _verrou_pub:
                 chauffage.vider()          # comptes en chauffage : les annonces du jour
         except Exception as e:  # noqa
