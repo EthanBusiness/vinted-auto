@@ -27,7 +27,7 @@ os.environ.update({
     "SCALENCY_API_KEY": "scal_live_test", "ANTHROPIC_API_KEY": "",
     "HTTP_PROXY": "", "HTTPS_PROXY": "", "http_proxy": "", "https_proxy": "", "NO_PROXY": "*",
 })
-from vinted_auto import compta, db  # noqa: E402
+from vinted_auto import compta, db, depenses  # noqa: E402
 
 etape = 0
 
@@ -154,6 +154,39 @@ try:
     assert b["recap"]["manquants"] == 1 and b["recap"]["benefice"] == round(50.5 + 8.8 + 8.5, 2), b["recap"]
     assert choix(vente=temu, auto=True) == 200 and ethan.json("GET", "/api/compta")[1]["totaux"]["sans_achat"]["n"] == 1
     ok("Corriger : prix tapé, achat choisi (une seule fois), vente écartée, retour au calcul automatique")
+
+    dep = lambda **c: ethan.json("POST", "/api/compta/depense", c)[0]  # noqa: E731
+    acte = lambda **c: ethan.json("POST", "/api/compta/depense/action", c)[0]  # noqa: E731
+    assert dep(fixe=True, categorie="scalency", montant="49,90", debut="2026-10") == 200
+    assert dep(fixe=True, categorie="claude", montant="20", debut="2026-09") == 200
+    assert dep(fixe=False, categorie="emails", nom="10 boîtes", montant="12,50 €", debut="2026-10-31") == 200
+    assert dep(fixe=False, categorie="autre", nom="=Imprimante", montant="80", debut="2026-11-01") == 200
+    for faux in (dict(categorie="autre", montant="5", debut="2026-10-01"), dict(categorie="api", montant="-5", debut="2026-10-01"), dict(categorie="api", montant="nan", debut="2026-10-01"),
+                 dict(categorie="api", montant="5", debut="2026-02-31"), dict(categorie="scalency", montant="5", debut="2026-10-01"), dict(fixe=True, categorie="claude", montant="5", debut="")):
+        assert dep(**faux) == 400, faux
+    paris = lambda j: jour0(j) - 3600  # noqa: E731  (minuit en France l'hiver)
+    vue = lambda du, au: ethan.json("GET", f"/api/compta?de={paris(du)}&a={paris(au)}")[1]  # noqa: E731
+    d = vue("2026-10-01", "2026-11-01")["depenses"]
+    assert (d["du"], d["au"], d["fixes"], d["ponctuelles"]) == ("2026-10-01", "2026-10-31", 69.9, 12.5), d
+    assert vue("2026-10-05", "2026-10-12")["depenses"]["total"] == 0 and vue("2026-09-01", "2026-10-01")["depenses"]["total"] == 20
+    assert vue("2026-09-15", "2026-12-01")["depenses"]["total"] == round(49.9 * 2 + 20 * 2 + 12.5 + 80, 2)
+    ident = {x["titre"]: x["id"] for x in d["liste"]}
+    assert acte(id=ident["Abonnement Scalency"], quoi="arreter", mois="2026-10") == 200 and vue("2026-11-01", "2026-12-01")["depenses"]["fixes"] == 20
+    assert acte(id=ident["Abonnement Scalency"], quoi="reprendre") == 200 and vue("2026-11-01", "2026-12-01")["depenses"]["fixes"] == 69.9
+    assert dep(id=ident["Abonnement Claude"], fixe=True, categorie="claude", montant="22", debut="2026-09") == 200 and vue("2026-09-01", "2026-10-01")["depenses"]["fixes"] == 22
+    assert acte(id=ident["10 boîtes"], quoi="supprimer") == 200 and acte(id=ident["10 boîtes"], quoi="supprimer") == 400
+    ok("dépenses : abonnement compté le 1er de chaque mois, ponctuelle à sa date, arrêter, reprendre, modifier, supprimer")
+
+    b = vue("2026-09-01", "2026-10-01")
+    c, n = b["recap"], b["net"]
+    assert n["ventes"] == round(c["recolte"] - c["ventes_manquants"], 2) and n["taux"] == 13.415
+    assert n["cotisations"] == round(n["ventes"] * 0.12415, 2) and n["impot"] == round(n["ventes"] * 0.01, 2)
+    assert n["net"] == round(c["benefice"] - n["cotisations"] - n["impot"] - 22, 2), n
+    assert c["a_recevoir"] == 25 + 18 and n["encaisse"] == round(c["recolte"] - 43, 2)      # Temu sans prix d'achat : déjà versé quand même
+    assert n["a_payer"] == round(n["encaisse"] * 0.13415, 2)
+    lignes = [x.split(";") for x in ethan.req("GET", f"/api/compta/tableur.csv?de={paris('2026-09-01')}&a={paris('2026-10-01')}")[1].decode("utf-8-sig").splitlines()[1:]]
+    assert round(sum(float(x[4].replace(",", ".")) for x in lignes if x[4]), 2) == n["net"]
+    ok("vrai bénéfice = ventes − achats − cotisations − impôt − dépenses ; la colonne du fichier Excel donne le même total")
 
     code, csv, tetes = ethan.req("GET", "/api/compta/tableur.csv")
     texte = csv.decode("utf-8-sig")

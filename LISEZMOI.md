@@ -187,8 +187,12 @@ commandes Shein, article par article grâce au SKU, depuis le 1er septembre 2026
   Shein (bons de réduction déduits, livraison comprise) et bénéfice.
 - **Pas trouvé sur Shein** (Temu, autre SKU, pas encore acheté) : l'article reste dans la liste, tape son prix d'achat dans la case.
   Le bouton **À remplir** ne montre que ceux-là. **Corriger** permet aussi de choisir l'achat Shein qui correspond.
-- **En haut, trois totaux** : argent récolté, argent dépensé en achats, bénéfice. Le bénéfice ne porte que sur les articles dont le
-  prix d'achat est connu : rien n'est deviné.
+- **En haut, les totaux** : argent récolté, achats des articles, dépenses, cotisations et impôt, vrai bénéfice. Le bénéfice ne porte
+  que sur les articles dont le prix d'achat est connu : rien n'est deviné. **Comment c'est calculé** montre le détail.
+- **Dépenses** : tape tes abonnements (Scalency, Claude…), comptés en entier le 1er de chaque mois, et tes dépenses ponctuelles
+  (emails, numéros de téléphone, API, autre), comptées à leur date. **Arrêter** garde les mois passés, **Supprimer** les efface.
+- **Cotisations et impôt** : micro-entreprise, achat-revente, versement libératoire, sans ACRE, en % du prix de vente. Les taux sont en
+  haut de `vinted_auto/depenses.py`. La CFE n'est pas calculée.
 - Repliés sous la liste, pas comptés : les achats Shein pas vendus, et les ventes annulées, suspendues ou écartées.
 - **Télécharger pour Excel** : toutes les lignes dans un fichier.
 
