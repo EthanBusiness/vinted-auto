@@ -161,6 +161,11 @@ def annonces_du_compte(compte_id):
     return tout_lire("/items", {"account_id": compte_id, "status": "active"}, max_pages=30)
 
 
+def dressing(compte_id):
+    """Toutes les annonces que Scalency connaît sur ce compte, même masquées ou vendues (pas les supprimées)."""
+    return [x for x in tout_lire("/items", {"account_id": compte_id}, max_pages=30) if x.get("status") != "deleted"]
+
+
 def demandes_actives(compte_id):
     return tout_lire("/jobs", {"account_id": compte_id, "scope": "active"}, max_pages=10)
 

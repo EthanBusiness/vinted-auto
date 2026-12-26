@@ -860,7 +860,7 @@ function pageArticles(h) {
       if (n("redaction")) l.push(n("redaction") + L(" : texte à rédiger, puis photos", ": text to write, then photos"));
       if (n("photos")) l.push(n("photos") + L(" : photos à faire", ": photos to make"));
       if (n("verification")) l.push(n("verification") + L(" : retour dans « Vérification »", ": back to “Check”"));
-      if (n("publication")) l.push(n("publication") + L(" : renvoi sur Vinted via Scalency", ": sent to Vinted again via Scalency"));
+      if (n("publication")) l.push(n("publication") + L(" : nouvelle demande à Scalency (sauf si déjà en ligne)", ": new request to Scalency (unless already online)"));
       if (main) l.push(main + L(" : à corriger à la main, pas relancée(s)", ": to fix by hand, not retried"));
       if (!confirm(L("Relancer ", "Retry ") + total + L(" annonce(s) en échec ?", " failed listing(s)?") + "\n\n" + l.join("\n"))) return;
       return api("POST", "/api/relancer", { compte: FILTRES.compte, produits: ids.map(Number) }).then(function (rep) {
@@ -1088,6 +1088,7 @@ function actions(a) {
   if (a.statut === "en_file") b += '<button class="danger" id="annuler">' + L("Retirer de la file d'attente", "Remove from the queue") + "</button> ";
   if (a.statut === "publiee") b += '<button class="danger" id="retirerVinted">' + L("Supprimer l'annonce de Vinted", "Delete the listing from Vinted") + "</button> ";
   if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger fantome" id="supprimer">' + L("Retirer ce compte", "Remove this account") + "</button>";
+  if (a.statut === "echec" && /^À vérifier sur Vinted/.test(a.erreur)) b += '<div class="sep"></div><button id="forcer">' + L("Elle n'est pas sur Vinted : la renvoyer", "It's not on Vinted: send it again") + "</button>";
   if (a.statut === "echec" && /Doublon/.test(a.erreur)) b += '<div class="sep"></div><button id="forcer">' + L("Publier quand même (ce n'est pas un doublon)", "Publish anyway (it's not a duplicate)") + "</button>";
   return '<div class="ligne">' + b + "</div>";
 }

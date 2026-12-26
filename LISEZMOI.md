@@ -28,6 +28,9 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
 - **Relancer les échecs** (page Articles) : chaque annonce en échec repart de l'étape où elle s'est arrêtée (lecture, texte, photos,
   vérification ou publication). Coche des produits pour ne relancer que ceux-là. Le bouton **Relancer** est aussi dans la fiche.
   Les doublons et les annonces à compléter ne sont jamais relancés tout seuls.
+  Une annonce bloquée par un captcha Vinted (« À vérifier » dans Scalency) passe en échec : **Relancer** regarde si elle est
+  déjà en ligne, annule l'ancienne demande et en refait une. Si Scalency n'a pas relu le compte depuis, le site te demande
+  de regarder sur Vinted avant de la renvoyer.
 - **Photos** : interrupteur en haut de la page. « Manuel » = images et prompt à copier dans Gemini ; « API » = Gemini ou
   ChatGPT les crée tout seul.
 - **Publication** : interrupteur en haut. « Manuelle » = bouton « Publier » ; « Auto » = l'annonce part dès que ses photos sont faites.

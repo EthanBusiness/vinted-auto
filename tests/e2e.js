@@ -250,6 +250,13 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await page.click("#relancer");
     await jusqua(async () => { const d = await apiGet("/api/annonces/" + a1.id); return d.statut === "prete" && d.titre_base; }, "relancée depuis la liste");
     ok("Articles : « Relancer les échecs » relance tout d'un coup");
+    sql(`c.execute("UPDATE annonces SET statut='echec', erreur='À vérifier sur Vinted : compte pas relu' WHERE id=${a1.id}")`);
+    await page.goto(URL_SITE + "#article/" + a1.id);
+    await page.reload();
+    await page.waitForSelector("#relancer");
+    if (!/pas sur Vinted/.test(await page.textContent("#forcer"))) throw new Error("bouton « Elle n'est pas sur Vinted » absent");
+    await page.screenshot({ path: path.join(SORTIE, "11-captcha.png") });
+    ok("Annonce bloquée par un captcha, compte pas relu : « Relancer » et « Elle n'est pas sur Vinted : la renvoyer »");
     sql(`c.execute("UPDATE annonces SET statut='en_file' WHERE id=${a1.id}")`);
 
     // ---- Suppression d'un produit
