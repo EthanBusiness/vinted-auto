@@ -106,6 +106,16 @@ CREATE TABLE IF NOT EXISTS dispo (
     en_vente TEXT DEFAULT '', stock INTEGER, variantes TEXT DEFAULT '[]', premiers TEXT DEFAULT '{}',
     acceptes TEXT DEFAULT '{}', masques TEXT DEFAULT '{}'
 );
+-- Changements de prix demandés par Ethan depuis « Stock Shein » (le dernier de chaque annonce). shein = prix d'achat qui les a motivés.
+-- etat : attente (pas encore envoyé à Scalency) / en_file / fait / echec
+CREATE TABLE IF NOT EXISTS dispo_prix (
+    vinted_id TEXT PRIMARY KEY, cle TEXT, compte_id TEXT, prix REAL, shein REAL,
+    etat TEXT DEFAULT 'attente', job_id INTEGER, info TEXT DEFAULT '', quand REAL,
+    avant REAL DEFAULT 0,                   -- prix de l'annonce avant le changement
+    vu INTEGER DEFAULT 0,                   -- 1 = le nouveau prix a été vu en ligne
+    absente_le REAL DEFAULT 0,              -- annonce plus en ligne (vendue, republiée) depuis
+    auto INTEGER DEFAULT 0                  -- 1 = prix remis tout seul après une republication
+);
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """

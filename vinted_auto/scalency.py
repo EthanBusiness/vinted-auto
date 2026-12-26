@@ -205,4 +205,5 @@ def demander_bordereau(commande_id):
 
 
 def annonce(vinted_id):
+    """Une annonce, même vendue. « replaced_by » = numéro de l'annonce qui l'a remplacée (Repost, Restocker)."""
     return appel("GET", f"/items/{urllib.parse.quote(str(vinted_id))}")

@@ -2,7 +2,8 @@
 
 Ethan achète après la vente : un article épuisé entre-temps l'oblige à annuler. L'extension ouvre une fiche Shein à la fois,
 à petit rythme (Shein affiche une vérification anti-robot après quelques pages rapprochées), et on compare à la variante
-vendue. Le logiciel signale, il ne retire et ne change jamais rien sur Vinted : c'est Ethan qui décide.
+vendue. Le logiciel signale, il ne retire et ne change rien sur Vinted tout seul : c'est Ethan qui décide. Quand un prix a
+changé, il peut appliquer le prix conseillé à ses annonces d'un clic (file de Scalency, sans republier).
 
 La variante n'est jamais devinée (règles de panier.py) : si elle n'est pas connue, seul un article entièrement épuisé est signalé.
 """
@@ -11,14 +12,16 @@ import threading
 import time
 from collections import defaultdict
 
-from . import atelier, compta, config, db, panier, ventes, vinted
+from . import atelier, compta, config, db, panier, scalency, ventes, vinted
 
 PAS = 300                    # une fiche toutes les 5 minutes au plus : près de 290 par jour si Chrome reste ouvert
 RELIRE = 20 * 3600           # chaque article est relu environ une fois par jour
 RELIRE_VITE = 6 * 3600       # article signalé, ou lecture ratée : relu plus tôt, pour confirmer
 PAUSE_BLOCAGE = 4 * 3600     # Shein demande une vérification : on n'insiste pas
 LECTURE = {"prochaine": 0.0, "bloque": 0.0, "vu": 0.0}
+EN_COURS = ("attente", "en_file")
 _verrou = threading.Lock()
+_verrou_prix = threading.Lock()
 _memo = {"quand": 0.0, "lignes": None}
 PAS_UNE_FICHE = "Page pas encore chargée"      # début du message de l'extension quand la page n'est pas une fiche produit
 
@@ -60,7 +63,7 @@ def _suivis() -> dict:
         g = groupes.setdefault(_cle(art["gid"], art["variante"]), {
             "cle": _cle(art["gid"], art["variante"]), "gid": art["gid"], "variante": art["variante"], "variante_id": art["variante_id"],
             "titre": a["titre"], "photo": a.get("photo") or "", "shein": f"https://fr.shein.com/x-p-{art['gid']}.html", "annonces": []})
-        g["annonces"].append({"compte": compte.get("login") or a["compte"], "prix": a["prix"], "vinted_id": a["vinted_id"],
+        g["annonces"].append({"compte": compte.get("login") or a["compte"], "prix": a["prix"], "vinted_id": a["vinted_id"], "compte_id": a["compte"],
                               "annonce_id": par_vinted.get(a["vinted_id"])})
     for g in groupes.values():
         g["prix_ajout"] = _prix_ajout(catalogue.par_gid.get(g["gid"]) or [], g["variante"])
@@ -128,13 +131,20 @@ def bilan() -> dict:
         s = _suivis()
         lus = {d["goods_id"]: d for d in db.q("SELECT * FROM dispo")}
         derniere = max([d["lu"] for d in lus.values()] or [0])
+        changements = {x["vinted_id"]: x for x in db.q("SELECT * FROM dispo_prix")}
         for g in s["groupes"].values():
             d = lus.get(g["gid"])
             g.update(_comparer(g, d, derniere) if d else {"etat": "ok"}, lu=d["lu"] if d else 0, demande=d["demande"] if d else 0,
                      ratees=d["ratees"] if d else 0)
             g["masque"] = bool(d) and json.loads(d["masques"]).get(g["cle"]) == g["etat"]
-            if g["etat"] == "hausse":
+            if g["etat"] in ("hausse", "baisse"):
                 g["conseille"] = vinted.prix_vente(g["apres"], db.reglages())
+                for a in g["annonces"]:
+                    x = changements.get(a["vinted_id"])
+                    if x and x["cle"] == g["cle"] and (x["etat"] in EN_COURS or x["shein"] == g["apres"]):
+                        a["changement"] = {k: x[k] for k in ("etat", "prix", "info")}
+                g["en_cours"] = any((a.get("changement") or {}).get("etat") in EN_COURS for a in g["annonces"])
+                g["a_changer"] = len(_a_changer(g, g["conseille"]))
         _memo.update(lignes=s, quand=time.time())
     return _memo["lignes"]
 
@@ -143,10 +153,16 @@ def _a_signaler() -> list:
     return [g for g in bilan()["groupes"].values() if g["etat"] != "ok" and not g["masque"]]
 
 
+def _a_changer(g: dict, prix: float) -> list:
+    """Annonces du groupe à passer à ce prix. Shein plus cher : on monte seulement ; moins cher : on baisse seulement."""
+    sens = 1 if g["etat"] == "hausse" else -1
+    return [a for a in g["annonces"] if (prix - a["prix"]) * sens > 0.004 and (a.get("changement") or {}).get("etat") not in EN_COURS + ("fait",)]
+
+
 def nb_alertes() -> int:
     """Pastille du menu. Jamais bloquant : tout le site la demande."""
     try:
-        return sum(1 for g in _a_signaler() if g["etat"] != "baisse")
+        return sum(1 for g in _a_signaler() if g["etat"] != "baisse" and not g.get("en_cours"))
     except Exception as e:  # noqa
         atelier.log_erreur("stock Shein (menu)", e)
         return 0
@@ -220,6 +236,147 @@ def recevoir(gid: str, d: dict):
     _memo["lignes"] = None
 
 
+# ---------------------------------------------------------------- changer le prix des annonces (clic d'Ethan)
+
+def demander_prix(cle: str, prix: float) -> int:
+    """Note les annonces à passer à ce prix ; envoyer_prix les donne ensuite à Scalency. -> nombre d'annonces"""
+    g = bilan()["groupes"].get(cle)
+    if not g or g["etat"] not in ("hausse", "baisse"):
+        raise ValueError("Cette alerte n'existe plus : actualise la page.")
+    prix = round(prix, 2)
+    if not 1 <= prix <= 5000:
+        raise ValueError("Le prix doit être entre 1 et 5000 €.")
+    if prix <= g["apres"]:
+        raise ValueError(f"À ce prix tu vendrais à perte : l'article coûte {g['apres']:.2f} € sur Shein.".replace(".", ",", 1))
+    annonces = _a_changer(g, prix)
+    if not annonces:
+        raise ValueError("Tes annonces sont déjà à ce prix ou " + ("plus." if g["etat"] == "hausse" else "moins."))
+    for a in annonces:
+        db.ex("INSERT OR REPLACE INTO dispo_prix(vinted_id, cle, compte_id, prix, shein, quand, avant) VALUES (?, ?, ?, ?, ?, ?, ?)",
+              (a["vinted_id"], cle, a["compte_id"], prix, g["apres"], time.time(), a["prix"]))
+    _memo["lignes"] = None
+    return len(annonces)
+
+
+def envoyer_prix():
+    """Donne à Scalency les changements notés, un par un (il limite le nombre d'écritures par minute)."""
+    with _verrou_prix:
+        for x in db.q("SELECT * FROM dispo_prix WHERE etat = 'attente' ORDER BY quand"):
+            try:
+                job = (scalency.changer_prix(x["vinted_id"], x["prix"], x["compte_id"]) or {}).get("job") or {}
+            except scalency.ErreurScalency as e:
+                if e.code == "reseau" or e.http == 429 or (e.http or 0) >= 500:
+                    break                  # Scalency injoignable ou débordé : la demande reste notée, on réessaie dans 90 s
+                _noter_prix(x, "echec", str(e))
+                continue
+            db.ex("UPDATE dispo_prix SET job_id = ? WHERE vinted_id = ?", (job.get("id"), x["vinted_id"]))
+            # Annonce faite par Vinted Auto : sa page montre aussi le nouveau prix
+            db.ex("UPDATE annonces SET prix = ? WHERE vinted_id = ? AND statut = 'publiee'", (x["prix"], x["vinted_id"]))
+            _noter_prix(x, "en_file" if job.get("id") else "fait", job.get("reason") or "")
+
+
+def suivre_prix():
+    """Toutes les 90 secondes : reprend les demandes pas encore envoyées, puis regarde où en sont les autres."""
+    garder_prix()
+    envoyer_prix()
+    attendus = {x["job_id"]: x for x in db.q("SELECT * FROM dispo_prix WHERE etat = 'en_file'")}
+    ids = list(attendus)
+    for k in range(0, len(ids), 100):
+        for j in scalency.lire_demandes(ids[k:k + 100]):
+            x, st = attendus.get(j.get("id")), j.get("status")
+            if not x:
+                continue
+            info = str(j.get("reason") or j.get("status_label") or "")
+            if st == "done":
+                _noter_prix(x, "fait", info)
+            elif st in ("failed", "cancelled", "skipped"):
+                _noter_prix(x, "echec", info or "Scalency n'a pas fait le changement.")
+            elif info != x["info"]:
+                _noter_prix(x, "en_file", info)
+
+
+ABANDON = 30 * 86400         # annonce plus en ligne et jamais republiée depuis 30 jours
+_suivi = {"liste": 0.0}      # dernière liste des annonces en ligne déjà comparée
+
+
+def garder_prix():
+    """Demande d'Ethan (2026-12-26) : un prix changé l'est pour toujours, republications comprises. Scalency republie au prix de
+    sa fiche ; si elle date d'avant le changement, la nouvelle annonce revient à l'ancien prix : on remet le bon.
+    Seulement l'ancien prix exact : tout autre prix a été choisi après, on n'y touche pas. Une fois par liste relue (une heure)."""
+    c = db.q1("SELECT valeur, quand FROM cache WHERE cle = 'ventes_en_ligne'")
+    if not c or c["quand"] == _suivi["liste"]:
+        return
+    prix_en_ligne = {a["vinted_id"]: a["prix"] for a in json.loads(c["valeur"])}
+    pareil = lambda a, b: abs((a or 0) - (b or 0)) < 0.005  # noqa: E731
+    now = time.time()
+    refuses = {x["vinted_id"] for x in db.q("SELECT vinted_id FROM dispo_prix WHERE auto = 1 AND etat = 'echec'")}      # compte en pause…
+    db.ex("UPDATE dispo_prix SET etat = 'fait' WHERE auto = 1 AND etat = 'echec'")
+    for x in db.q("SELECT * FROM dispo_prix WHERE etat = 'fait'"):
+        vid = x["vinted_id"]
+        if vid in prix_en_ligne:
+            if pareil(prix_en_ligne[vid], x["prix"]):
+                db.ex("UPDATE dispo_prix SET vu = 1, absente_le = 0 WHERE vinted_id = ?", (vid,))
+            elif x["vu"]:
+                db.ex("DELETE FROM dispo_prix WHERE vinted_id = ?", (vid,))        # Ethan a changé le prix lui-même depuis
+            elif vid in refuses and pareil(prix_en_ligne[vid], x["avant"]):
+                db.ex("UPDATE dispo_prix SET etat = 'attente' WHERE vinted_id = ?", (vid,))
+            continue
+        try:
+            nouveau, item = str(scalency.annonce(vid).get("replaced_by") or ""), {}
+            for _ in range(10):                                  # republiée plusieurs fois depuis : la dernière compte
+                if not nouveau:
+                    break
+                item = scalency.annonce(nouveau)
+                if not item.get("replaced_by"):
+                    break
+                nouveau = str(item["replaced_by"])
+        except scalency.ErreurScalency as e:
+            if e.http == 404:
+                item = {}
+            else:
+                raise
+        if not item.get("price"):
+            if x["absente_le"] and now - x["absente_le"] > ABANDON:
+                db.ex("DELETE FROM dispo_prix WHERE vinted_id = ?", (vid,))
+            elif not x["absente_le"]:
+                db.ex("UPDATE dispo_prix SET absente_le = ? WHERE vinted_id = ?", (now, vid))
+            continue
+        perdu = pareil(item["price"], x["avant"]) and not pareil(x["avant"], x["prix"])
+        db.ex("DELETE FROM dispo_prix WHERE vinted_id = ?", (nouveau,))
+        db.ex("UPDATE dispo_prix SET vinted_id = ?, etat = ?, vu = 0, absente_le = 0, auto = 1, job_id = NULL, info = '' WHERE vinted_id = ?",
+              (nouveau, "attente" if perdu else "fait", vid))
+    _suivi["liste"] = c["quand"]
+    _memo["lignes"] = None
+
+
+def _noter_prix(x: dict, etat: str, info: str):
+    db.ex("UPDATE dispo_prix SET etat = ?, info = ? WHERE vinted_id = ?", (etat, info[:300], x["vinted_id"]))
+    _memo["lignes"] = None
+    if etat != "fait":
+        return
+    # Le prix Shein devient la référence, donc l'alerte s'en va, quand plus aucune annonce du groupe n'est en route ou refusée
+    g = bilan()["groupes"].get(x["cle"])
+    if g and g["etat"] in ("hausse", "baisse") and g["apres"] == x["shein"] and \
+            all((a.get("changement") or {}).get("etat", "fait") == "fait" for a in g["annonces"]):
+        _accepter(g)
+
+
+def _accepter(g: dict):
+    d = json.loads(db.q1("SELECT acceptes FROM dispo WHERE goods_id = ?", (g["gid"],))["acceptes"])
+    d[g["cle"]] = g["apres"]
+    db.ex("UPDATE dispo SET acceptes = ? WHERE goods_id = ?", (json.dumps(d, ensure_ascii=False), g["gid"]))
+    # Prix d'achat de l'article dans Vinted Auto : ses prochaines annonces partent du nouveau prix Shein
+    for p in db.q("SELECT * FROM produits WHERE goods_id = ? AND brouillon = 0", (g["gid"],)):
+        v, fiche = panier.variante_sure(p), json.loads(p["donnees"] or "{}")
+        if atelier.boutique(p["lien"]) != "shein" or not v or not g["variante"] or atelier._norm(v["nom"]) != atelier._norm(g["variante"]):
+            continue
+        for x in fiche["variantes"]:
+            if x["nom"] == v["nom"]:
+                x["prix"] = g["apres"]
+        db.maj("produits", p["id"], donnees=fiche)
+    _memo["lignes"] = None
+
+
 # ---------------------------------------------------------------- routes du site
 
 ORDRE = ("epuise", "variante", "introuvable", "hausse", "baisse")
@@ -233,7 +390,7 @@ def r_dispo(h):
         ventes.lancer_rafraichir()
     b, now = bilan(), time.time()
     articles = {g["gid"]: g["lu"] for g in b["groupes"].values()}
-    champs = ("cle", "etat", "titre", "photo", "variante", "shein", "annonces", "lu", "avant", "apres", "conseille")
+    champs = ("cle", "etat", "titre", "photo", "variante", "shein", "annonces", "lu", "avant", "apres", "conseille", "en_cours", "a_changer")
     lignes = sorted(_a_signaler(), key=lambda g: (ORDRE.index(g["etat"]), g["titre"]))
     h.json({
         "pret": pret, "erreur": "" if pret else ventes.ETAT["erreur"],
@@ -241,6 +398,8 @@ def r_dispo(h):
         "suivis": len(articles), "lus": sum(1 for lu in articles.values() if lu > now - 2 * 86400),
         "masques": sum(1 for g in b["groupes"].values() if g["masque"]),
         "par_boutique": {"sans_lien": b["sans_lien"], "temu": b["temu"]},
+        # Republiées à l'ancien prix : le bon est redemandé tout seul
+        "a_remettre": db.q("SELECT prix, etat, info FROM dispo_prix WHERE auto = 1 AND etat != 'fait'"),
         "extension": now - LECTURE["vu"] < 180, "bloque": LECTURE["bloque"] if LECTURE["bloque"] > now else 0,
     })
 
@@ -250,12 +409,28 @@ def r_vu(h):
     g = bilan()["groupes"].get(str(h.corps_json().get("cle") or ""))
     if not g or g["etat"] == "ok":
         raise ValueError("Cette alerte n'existe plus : actualise la page.")
-    colonne, valeur = ("acceptes", g["apres"]) if g["etat"] in ("hausse", "baisse") else ("masques", g["etat"])
-    d = json.loads(db.q1(f"SELECT {colonne} AS x FROM dispo WHERE goods_id = ?", (g["gid"],))["x"])
-    d[g["cle"]] = valeur
-    db.ex(f"UPDATE dispo SET {colonne} = ? WHERE goods_id = ?", (json.dumps(d, ensure_ascii=False), g["gid"]))
-    _memo["lignes"] = None
+    if g["etat"] in ("hausse", "baisse"):
+        _accepter(g)
+    else:
+        d = json.loads(db.q1("SELECT masques FROM dispo WHERE goods_id = ?", (g["gid"],))["masques"])
+        d[g["cle"]] = g["etat"]
+        db.ex("UPDATE dispo SET masques = ? WHERE goods_id = ?", (json.dumps(d, ensure_ascii=False), g["gid"]))
+        _memo["lignes"] = None
     h.json({"ok": True})
+
+
+def r_prix(h):
+    """{"cle", "prix"} : une alerte, au prix choisi par Ethan. {"cles": […]} : plusieurs hausses, chacune à son prix conseillé."""
+    d = h.corps_json()
+    if d.get("cles"):
+        groupes = [bilan()["groupes"].get(str(c)) for c in d["cles"][:500]]
+        n = sum(demander_prix(g["cle"], g["conseille"]) for g in groupes if g and g["etat"] == "hausse" and g["a_changer"])
+        if not n:
+            raise ValueError("Aucun prix à changer : actualise la page.")
+    else:
+        n = demander_prix(str(d.get("cle") or ""), atelier.lire_prix(d.get("prix")))
+    atelier.lancer(envoyer_prix)
+    h.json({"ok": True, "nombre": n})
 
 
 def r_reprendre(h):
@@ -268,5 +443,6 @@ PATRON = ("admin",)
 ROUTES = [
     ("GET", r"/api/dispo", r_dispo, PATRON),
     ("POST", r"/api/dispo/vu", r_vu, PATRON),
+    ("POST", r"/api/dispo/prix", r_prix, PATRON),
     ("POST", r"/api/dispo/reprendre", r_reprendre, PATRON),
 ]

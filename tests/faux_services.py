@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 
 JOURNAL = {"anthropic": [], "scalency_post": [], "supabase": [], "jobs_lus": 0}
 JOBS = {}
+ITEMS_LUS = {}      # annonces lues une par une (GET /items/{id}) : prix, replaced_by
 FICHIERS = {}
 DATES = {}          # nom du fichier -> date de création (tests)
 
@@ -265,6 +266,9 @@ class H(BaseHTTPRequestHandler):
             if re.fullmatch(r"/catalogs/\d+", p):
                 cid = int(p.rsplit("/", 1)[1])
                 return self.rep(200, dict(DETAIL_LAMPE if cid == 1934 else DETAIL, id=cid))
+            if re.fullmatch(r"/items/\w+", p):
+                it = ITEMS_LUS.get(p.split("/")[2])
+                return self.rep(200, it) if it else self.rep(404, {"error": {"code": "introuvable", "message": "Annonce inconnue."}})
             if p == "/items":
                 if not q.get("account_id"):     # toutes les annonces (en ligne) de tous les comptes
                     tout = [a for l in ITEMS_EXISTANTS.values() for a in l if a.get("status") == q.get("status", a.get("status"))]
@@ -354,6 +358,16 @@ class H(BaseHTTPRequestHandler):
         self.rep(404, {"error": {"code": "introuvable", "message": "?"}})
 
     do_PUT = do_POST
+
+    def do_PATCH(self):
+        """Changement de prix d'une annonce (PATCH /items/{id}). « 409 » dans le numéro : compte indisponible."""
+        corps, vid = json.loads(self.corps() or b"{}"), urlparse(self.path).path.rsplit("/", 1)[1]
+        JOURNAL.setdefault("prix", []).append(dict(corps, id=vid))
+        if "409" in vid:
+            return self.rep(409, {"error": {"code": "compte_indisponible", "message": "Compte en pause."}})
+        jid = 1000 + len(JOBS) + 1
+        JOBS[jid] = {"id": jid, "account_id": corps.get("account_id"), "type": "price", "status": "queued", "status_label": "En file", "reason": "En file."}
+        self.rep(202, {"status": "queued", "job": JOBS[jid]})
 
     def do_DELETE(self):
         if urlparse(self.path).path == "/storage/v1/object/vinted-photos":

@@ -136,6 +136,13 @@ Vinted tout seul** : tu décides.
   lectures espacées d'au moins 6 heures.
 - **Plus cher** : au moins 10 % et 0,50 € de plus que quand tu l'as ajouté, avec le prix de vente conseillé par ta règle.
   Les baisses sont repliées en dessous.
+- **Changer le prix** passe tes annonces au prix conseillé (modifiable dans la case) sans les republier. Scalency le fait dans
+  sa file, en quelques minutes ou plus selon les pauses du compte. **Appliquer les prix conseillés** fait toutes les hausses
+  d'un coup. Shein plus cher : une annonce déjà au-dessus du prix conseillé n'est jamais baissée. Une fois le changement fait,
+  l'alerte disparaît ; si Scalency le refuse, la raison s'affiche.
+- **Le nouveau prix reste** : si Scalency republie l'annonce (Repost, Restocker) à son ancien prix, le logiciel remet le nouveau
+  tout seul, dans l'heure environ. Un prix que tu changes toi-même ensuite n'est jamais touché. Les prochaines annonces du même
+  article dans Vinted Auto partent aussi du nouveau prix Shein.
 - **Vu** cache l'alerte tant que rien ne change. Pour un prix, le nouveau devient la référence.
 - **Rythme** : une fiche toutes les 5 minutes, chaque article environ une fois par jour, dans un Chrome ouvert avec l'extension
   (3.9 conseillée : elle voit aussi les articles retirés de la vente). Si Shein demande une vérification, pause de 4 heures.
