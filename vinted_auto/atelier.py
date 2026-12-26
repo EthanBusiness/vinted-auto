@@ -6,6 +6,7 @@ import threading
 import time
 import traceback
 import urllib.parse
+from datetime import datetime
 
 from . import chauffage, db, ia, photos, scalency
 from .config import IMAGES
@@ -2389,6 +2390,72 @@ def pas_prete(a: dict) -> bool:
     return False
 
 
+A_VERIFIER = ("verify", "maybe")     # Vinted a bloqué l'envoi (captcha) : Scalency ne sait pas si l'annonce est passée, et n'y touche plus
+
+
+def _heure(iso) -> float:
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0
+
+
+def demande_bloquee(j: dict) -> bool:
+    """Demande arrêtée « à vérifier » : elle ne repartira jamais toute seule. (Le même statut passe aussi brièvement
+    pendant un envoi normal : sans heure de fin, on attend 6 heures avant de la dire bloquée.)"""
+    return j.get("status") in A_VERIFIER and bool(j.get("done_at") or time.time() - _heure(j.get("updated_at")) > 6 * 3600)
+
+
+def dressing_relu(items: list, depuis: float) -> bool:
+    """Scalency a-t-il relu ce compte après « depuis » ? On le voit à une annonce mise à jour après cette heure, mais pas
+    à une annonce tout juste publiée (elle est ajoutée sans que le reste du dressing soit relu)."""
+    for x in items:
+        lue = _heure(x.get("updated_at"))
+        publiee = time.time() - float(x["age_days"]) * 86400 if x.get("age_days") is not None else lue
+        if lue > depuis and lue - publiee > 3600:
+            return True
+    return False
+
+
+def reprendre_demande(a: dict, cache: dict, forcer=False) -> str:
+    """Avant de renvoyer une annonce dont l'envoi précédent a raté : est-elle passée quand même ? (Une annonce passée malgré
+    le captcha est lue sans SKU par Scalency : on la reconnaît à son titre.) Puis l'ancienne demande est annulée.
+    -> "" : on peut renvoyer ; « ok » : rien à renvoyer ; « refus » : à regarder sur Vinted (raison écrite sur l'annonce)."""
+    i, j = a["id"], {}
+    if a["job_statut"] in A_VERIFIER and a["job_id"]:
+        j = next((x for x in scalency.lire_demandes([a["job_id"]]) if x.get("id") == a["job_id"]), {})
+        st = j.get("status", "")
+        if st == "done" or (st in EN_COURS and not demande_bloquee(j)):      # relancée entre-temps depuis Scalency
+            db.maj("annonces", i, statut="en_file", job_statut=st, job_info=j.get("reason") or "En file", programmee_le=0)
+            return "ok"
+    if not forcer:
+        cle = ("dressing", a["compte_id"])
+        if cle not in cache:
+            cache[cle] = scalency.dressing(a["compte_id"])
+        titre = _norm(a["titre"])
+        for x in cache[cle]:
+            if _norm(x.get("title")) == titre and \
+                    not db.q1("SELECT id FROM annonces WHERE vinted_id = ? AND id != ?", (str(x.get("id")), i)):
+                db.maj("annonces", i, statut="publiee", vinted_id=str(x.get("id")), job_statut="done", programmee_le=0,
+                       job_info="Déjà sur Vinted (même titre sur ce compte) : rien n'a été renvoyé.")
+                return "ok"
+        if demande_bloquee(j) and not dressing_relu(cache[cle], _heure(j.get("done_at") or j.get("updated_at"))):
+            db.maj("annonces", i, statut="echec", programmee_le=0, erreur=PAS_RELU)
+            return "refus"
+    if demande_bloquee(j):
+        try:
+            scalency.annuler(a["job_id"])
+        except scalency.ErreurScalency as e:
+            if e.http not in (400, 404, 409):     # 409 : déjà close chez Scalency, elle ne repartira pas
+                raise
+        chauffage.rendre_place(a["job_id"])
+    return ""
+
+
+PAS_RELU = ("À vérifier sur Vinted : Scalency n'a pas relu ce compte depuis l'envoi bloqué, l'annonce est peut-être déjà en ligne. "
+            "Regarde sur Vinted ; si elle n'y est pas, ouvre la fiche et clique « Elle n'est pas sur Vinted : la renvoyer ».")
+
+
 def envoyer_annonce(a: dict, cache: dict, ignorer_doublon=False, attente=False) -> str:
     """Envoie une annonce dans la file de Scalency (avec _verrou_pub déjà pris) : « ok », « refus » ou « panne »
     (Scalency injoignable). attente : elle vient de l'attente du mode chauffage et y retourne en cas de panne."""
@@ -2409,6 +2476,10 @@ def envoyer_annonce(a: dict, cache: dict, ignorer_doublon=False, attente=False) 
                 db.maj("annonces", i, statut="en_file", job_id=job.get("id"), job_statut=job.get("status", "queued"),
                        job_info=job.get("reason") or job.get("status_label") or "En file", envoi_incertain=0, programmee_le=0)
                 return "ok"
+        if a["job_statut"] in A_VERIFIER + ("failed",):
+            r = reprendre_demande(a, cache, ignorer_doublon)
+            if r:
+                return r
         if not ignorer_doublon:
             d = doublon(a, p, cache)
             if d:
@@ -2609,8 +2680,14 @@ def relancer_echecs(annonces: list) -> dict:
     return {"faits": faits, "erreurs": erreurs}
 
 
+BLOQUEE = ("Bloquée par l'anti-robot de Vinted (captcha) : Scalency ne la renverra pas tout seul. Clique « Relancer » : "
+           "le site vérifie qu'elle n'est pas déjà en ligne, puis refait une demande neuve.")
+
+
 def suivre_une_fois():
-    en_file = db.q("SELECT id, job_id FROM annonces WHERE statut = 'en_file' AND job_id IS NOT NULL")
+    # (« à vérifier » : suivie aussi en échec, au cas où elle est relancée depuis Scalency)
+    en_file = db.q("SELECT id, job_id FROM annonces WHERE job_id IS NOT NULL AND (statut = 'en_file' "
+                   "OR (statut = 'echec' AND job_statut IN ('verify', 'maybe')))")
     if not en_file:
         return 0
     par_job = {a["job_id"]: a["id"] for a in en_file}
@@ -2622,7 +2699,13 @@ def suivre_une_fois():
                 continue
             st = j.get("status", "")
             info = j.get("reason") or j.get("status_label") or st
-            if st == "done":
+            a = db.q1("SELECT statut, job_id, job_statut FROM annonces WHERE id = ?", (aid,))
+            if not a or a["job_id"] != j["id"] or a["statut"] not in ("en_file", "echec"):
+                continue                # relancée ou retirée pendant la lecture
+            if demande_bloquee(j):
+                if a["statut"] == "en_file":
+                    db.maj("annonces", aid, statut="echec", job_statut=st, job_info=info, erreur=BLOQUEE)
+            elif st == "done":
                 chauffage.noter_publication(j["id"])
                 db.maj("annonces", aid, statut="publiee", job_statut=st, job_info=j.get("status_label") or "Publiée",
                        vinted_id=str(j.get("new_item_id") or j.get("item_id") or ""))
@@ -2631,6 +2714,8 @@ def suivre_une_fois():
             elif st in ("cancelled", "skipped", "draft_orphaned"):
                 chauffage.rendre_place(j["id"])
                 db.maj("annonces", aid, statut="annulee", job_statut=st, job_info=info)
+            elif a["statut"] == "echec":        # relancée depuis Scalency
+                db.maj("annonces", aid, statut="en_file", job_statut=st, job_info=info, erreur="")
             else:
                 db.maj("annonces", aid, job_statut=st, job_info=info)
     return len(ids)
