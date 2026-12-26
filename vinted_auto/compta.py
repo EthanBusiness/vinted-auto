@@ -18,7 +18,7 @@ import time
 from calendar import timegm
 from collections import defaultdict
 
-from . import atelier, config, db, scalency, ventes
+from . import atelier, config, db, depenses, scalency, ventes
 
 FRAICHEUR = 15 * 60
 MARGE_AVANT = 62 * 86400     # on lit aussi ce qui précède la date de départ, pour ne pas attribuer un vieil achat à une vente récente
@@ -300,7 +300,7 @@ def recapitulatif(lignes: list) -> dict:
     complets = [l for l in vendus if l["cout"] is not None]
     manquants = [l for l in vendus if l["cout"] is None]
     return {"recolte": _somme(l["prix"] for l in vendus), "vendus": len(vendus),
-            "a_recevoir": _somme(l["prix"] for l in vendus if l["groupe"] != "encaissee"),
+            "a_recevoir": _somme(l["prix"] for l in vendus if l["famille"] != "encaissee"),
             "depense": _somme(l["cout"] for l in complets), "complets": len(complets),
             "benefice": _somme(l["benefice"] for l in complets),
             "manquants": len(manquants), "ventes_manquants": _somme(l["prix"] for l in manquants)}
@@ -365,12 +365,15 @@ def bilan(de: float | None = None, a_: float | None = None) -> dict:
 
     periode = [a for a in achetes if t0 <= a["date"] < t1]
     etat_achats = json.loads(db.reglage("compta_lecture") or "{}")
+    recap = recapitulatif(lignes)
+    frais = depenses.total(t0, a_)
     lu_depuis = etat_achats.get("lu_depuis", _ts(depuis() + "T00:00:00") - MARGE_AVANT)
     return {
         "pret": True, "perime": perime, "age": int(time.time() - c["quand"]), "depuis": depuis(),
         "achats_a_relire": bool(etat_achats.get("finie_le")) and lu_depuis > max(debut_lecture(), t0 - MARGE_AVANT),
         "totaux": {n: total(n) for n in ("encaissee", "en_cours", "sans_achat", "a_acheter", "annulee", "a_verifier", "ecartee")},
-        "recap": recapitulatif(lignes),
+        "recap": recap, "depenses": frais,
+        "net": depenses.vrai_benefice(recap["recolte"] - recap["ventes_manquants"], recap["depense"], recap["recolte"] - recap["a_recevoir"], frais["total"]),
         "lignes": lignes, "restants": restants, "libres": libres,
         "achats": {"articles": len([a for a in periode if a["suivi"] != "rembourse"]),
                    "paye": _somme(a["cout"] for a in periode if a["suivi"] != "rembourse"),
@@ -521,6 +524,15 @@ def tableur(b: dict) -> bytes:
         w.writerow([cel(x) for x in (l["titre"], l["sku"] or a.get("sku"), l["prix"] if compte else None, l["cout"] if compte else None,
                                      l["benefice"] if compte else None, GROUPES[l["groupe"]], l["date"][:10], l["compte"], l["transaction"],
                                      date(a["date"]) if a else "", a.get("commande"), origine.get(l["source"], ""), None if compte else l["prix"])])
+    # Dépenses, cotisations et impôt en négatif : la colonne Bénéfice additionnée donne le vrai bénéfice de la page
+    for d in b["depenses"]["liste"]:
+        if d["fois"]:
+            w.writerow([cel(x) for x in ("Dépense : " + d["titre"], "", None, None, None if not d["compte"] else -d["compte"],
+                                         "Dépense fixe" if d["fixe"] else "Dépense ponctuelle", d["debut"] if not d["fixe"] else "")])
+    n = b["net"]
+    if n["prelevements"]:
+        w.writerow([cel(x) for x in ("Cotisations sociales, formation, chambre de commerce", "", None, None, -n["cotisations"], "Calcul")])
+        w.writerow([cel(x) for x in ("Impôt sur le revenu (versement libératoire)", "", None, None, -n["impot"], "Calcul")])
     for a in b["restants"]:
         w.writerow([cel(x) for x in (a["titre"], a["sku"], None, None, None, "Achat sans vente" if a["suivi"] == "garde" else "Retour Shein en cours",
                                      "", "", "", date(a["date"]), a["commande"], "", a["cout"])])
@@ -551,4 +563,6 @@ ROUTES = [
     ("POST", r"/api/compta/depuis", r_depuis, PATRON),
     ("POST", r"/api/compta/achats", r_achats, PATRON),
     ("POST", r"/api/compta/vente", r_vente, PATRON),
+    ("POST", r"/api/compta/depense", depenses.r_enregistrer, PATRON),
+    ("POST", r"/api/compta/depense/action", depenses.r_action, PATRON),
 ]

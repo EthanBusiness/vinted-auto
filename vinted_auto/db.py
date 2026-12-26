@@ -92,6 +92,10 @@ CREATE TABLE IF NOT EXISTS achats (
 );
 -- Choix d'Ethan pour une vente : l'achat qui lui correspond, ou le prix payé tapé à la main, ou vente écartée
 CREATE TABLE IF NOT EXISTS compta_manuel (vente TEXT PRIMARY KEY, achat TEXT DEFAULT '', cout REAL, ecartee INTEGER DEFAULT 0, quand REAL);
+-- Dépenses de l'entreprise tapées par Ethan. fixe = 1 : chaque mois, du mois de « debut » au mois de « fin » compris ('' = toujours)
+CREATE TABLE IF NOT EXISTS depenses (
+    id INTEGER PRIMARY KEY, fixe INTEGER DEFAULT 0, categorie TEXT, nom TEXT DEFAULT '', montant REAL, debut TEXT, fin TEXT DEFAULT '', quand REAL
+);
 -- Onglet « À acheter » : choix d'Ethan pour une vente (etat : '' / deja = ne pas acheter / acheter = il le faut quand même)
 CREATE TABLE IF NOT EXISTS panier_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAULT '', lien TEXT DEFAULT '', variante TEXT DEFAULT '', variante_id TEXT DEFAULT '', quand REAL);
 -- Onglet « Envoi » : réponse d'Ethan pour une vente (etat : ai = l'article est chez lui / pas = il ne l'a pas), et colis déjà faits
