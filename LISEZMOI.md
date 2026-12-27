@@ -196,24 +196,28 @@ commandes Shein, article par article grâce au SKU, depuis le 1er septembre 2026
 - Repliés sous la liste, pas comptés : les achats Shein pas vendus, et les ventes annulées, suspendues ou écartées.
 - **Télécharger pour Excel** : toutes les lignes dans un fichier.
 
-## Agent Vinted (toi seul, sur ton PC)
+## Test agent (toi seul)
 
-Un agent à toi, à part du site : tu écris une demande, il ouvre Chrome et clique sur Vinted à ta place, sur **un seul compte**.
+Onglet **Test agent** : tu donnes un ordre sur le site, et le logiciel **Agent Vinted** l'exécute sur ton PC, dans Brave, en
+cliquant sur les boutons de Vinted. Pas d'IA : des actions fixes, donc rien à payer par ordre. Pour l'instant un seul compte,
+et une seule action : demander le bordereau d'envoi d'une vente.
 
-**Le risque** : les conditions de Vinted interdisent les robots et logiciels externes sans son accord. Vinted peut avertir, limiter
-ou bloquer le compte, même si l'agent va doucement. Ne l'utilise jamais avec un compte que tu ne peux pas te permettre de perdre.
+**Le risque** : les conditions de Vinted interdisent les robots et logiciels externes sans son accord. Vinted peut limiter ou
+bloquer le compte.
 
-1. Double-clique sur **agent.bat** (la première fois, 1 à 2 minutes d'installation). Une page s'ouvre dans ton navigateur.
-2. Colle ta clé Claude si la page la demande, puis clique sur **Ouvrir Chrome** et connecte-toi toi-même à Vinted, une seule fois.
-3. Écris ta demande : « quelles annonces ont plus de 5 favoris ? », « résume mes messages non lus ».
+1. Installe Brave, puis **AgentVinted-Installation.exe**. Windows peut afficher « Windows a protégé votre ordinateur » (le logiciel
+   n'est pas signé) : **Informations complémentaires** › **Exécuter quand même**.
+2. Dans le logiciel : crée le profil avec le nom du compte Vinted, ouvre Brave, connecte-toi à Vinted, puis **Je suis connecté**.
+3. Sur le site, onglet **Test agent** : **Créer une clé de liaison**, et colle-la dans le logiciel. Elle sert une fois, 10 minutes.
+4. Sur une vente : **Vérifier** ouvre seulement la conversation et dit ce que l'agent voit. **Demander** fait la vraie demande.
 
-- **Lecture seule** à chaque démarrage : il regarde et ne change rien. Coche **Autoriser les actions** pour publier, répondre,
-  modifier ou supprimer : il te montre chaque action et attend ton « Oui ».
-- **Jamais**, même si tu le demandes : payer, acheter, remplir un mot de passe, créer un compte, sortir de Vinted.
-- **Captcha, vérification ou blocage** : il s'arrête tout de suite. Tu règles ça toi-même, puis tu cliques sur « C'est réglé ».
-- **Photos** pour une annonce : range-les dans `VintedAuto-donnees\agent\photos`, un sous-dossier par article.
-- Chaque demande affiche son coût Claude et s'arrête d'elle-même vers 1 $. Tout ce qu'il fait est noté dans `agent\journal.log`.
-- N'utilise pas l'agent et Scalency en même temps sur le même compte : les annonces pourraient partir en double.
+- Le logiciel doit rester ouvert (même réduit) et le PC allumé. Un ordre pas pris en 10 minutes est abandonné.
+- Si Vinted demande d'activer le porte-monnaie, le téléphone ou l'adresse, l'agent s'arrête et te le dit : fais-le toi-même.
+- Quand Vinted propose le choix, l'agent prend le bordereau **à imprimer**.
+- **Captcha ou blocage** : tout s'arrête jusqu'à ce que tu cliques sur « C'est réglé » dans le logiciel.
+- Les boutons sont reconnus à leur texte, pas à leur place. Si Vinted change ce texte, l'agent s'arrête, garde une capture dans
+  `VintedAuto-donnees\agent\captures` et te donne les boutons qu'il voit : il suffit de corriger `agent_vinted/recettes.py`.
+- « À vérifier » veut dire que le clic est peut-être passé : regarde la conversation avant de recommencer.
 
 ## Mettre à jour
 
@@ -258,5 +262,6 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - Test du ménage des photos en ligne (Supabase) : `python tests/test_menage.py`.
-- Test de l'agent Vinted (faux Vinted, faux Claude, Chromium) : `python tests/test_agent.py` (Python avec `anthropic` et `playwright`).
+- Test de l'onglet Test agent et du logiciel (faux Vinted, faux Scalency, navigateur) : `python tests/test_agent.py` (Python avec `playwright`).
+- Logiciel Windows : `python -m agent_vinted.serveur` ; l'installateur est fabriqué par GitHub (`.github/workflows/agent.yml`).
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.

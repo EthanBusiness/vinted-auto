@@ -1,165 +1,210 @@
-"""La petite page de l'agent (http://127.0.0.1:8010), visible seulement depuis ce PC."""
+"""Le logiciel : sa fenêtre (http://127.0.0.1:8010, ce PC seulement), le fil qui pilote Brave, et celui qui écoute le site."""
 import json
 import os
 import queue
+import re
+import shutil
+import subprocess
 import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from vinted_auto import config
-
-from .cerveau import MODELE, MODELES, Agent, Arret, Blocage, ErreurClaude
-from .navigateur import PAUSE, ErreurPage, Navigateur
+from . import VERSION, recettes, site
+from .navigateur import PAUSE, Blocage, ErreurPage, Navigateur, brave_exe
 
 PORT = int(os.environ.get("AGENT_PORT", "8010"))
 DEPART = os.environ.get("AGENT_ADRESSE", "https://www.vinted.fr/")
-DOSSIER = config.DONNEES / "agent"
-PHOTOS = DOSSIER / "photos"
-FICHIER_ETAT = DOSSIER / "etat.json"
-JOURNAL = DOSSIER / "journal.log"
+DOSSIER = Path(os.environ.get("AGENT_DOSSIER") or Path.home() / "VintedAuto-donnees" / "agent")
+OPTIONS = json.loads(os.environ.get("AGENT_NAVIGATEUR") or "{}")      # réservé aux tests : navigateur sans fenêtre
+RYTHME = float(os.environ.get("AGENT_RYTHME", "3"))                    # secondes entre deux demandes au site
 PAGE = Path(__file__).with_name("page.html")
+NOMS = {"verifier": "Vérification", "bordereau": "Bordereau d'envoi"}
 
 
-class Liaison:
-    """Ce que voit et décide Ethan. Partagé entre la page (serveur) et l'agent (son propre fil)."""
+class Etat:
+    """Ce que la fenêtre montre, partagé entre les fils. « garde » est écrit sur le disque."""
 
     def __init__(self):
-        self.verrou = threading.Lock()
-        self.lignes, self.attente, self.reponse = [], None, None
-        self.en_cours, self.arret = False, threading.Event()
-        self.battre = lambda: None
-        self.garde = {"blocage": "", "modele": MODELE}
+        self.verrou = threading.RLock()
+        self.lignes, self.numero = [], 0
+        self.occupe, self.travaille, self.arret = False, False, threading.Event()     # occupe : réservé ; travaille : ordre en cours
+        self.brave, self.site_ok, self.site_erreur = False, False, ""
+        self.garde = {"compte": "", "connecte": False, "site": "", "jeton": "", "blocage": "", "a_rendre": []}
         try:
-            self.garde.update(json.loads(FICHIER_ETAT.read_text(encoding="utf-8")))
+            self.garde.update(json.loads((DOSSIER / "etat.json").read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
-        if self.garde["modele"] not in MODELES:
-            self.garde["modele"] = MODELE
-        self.lecture_seule = True       # toujours au démarrage : Ethan autorise les actions quand il le veut
 
     def retenir(self, **valeurs):
-        self.garde.update(valeurs)
-        FICHIER_ETAT.write_text(json.dumps(self.garde, ensure_ascii=False), encoding="utf-8")
-
-    def dire(self, genre: str, texte: str):
         with self.verrou:
-            self.lignes.append({"genre": genre, "texte": texte})
-        with JOURNAL.open("a", encoding="utf-8") as f:
-            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [{genre}] {texte}\n")
+            self.garde.update(valeurs)
+            tmp = DOSSIER / "etat.tmp"
+            tmp.write_text(json.dumps(self.garde, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(DOSSIER / "etat.json")
 
-    def verifier_arret(self):
-        if self.arret.is_set():
-            raise Arret()
-
-    def _attendre(self, genre: str, texte: str):
+    def dire(self, texte: str, genre: str = "info"):
         with self.verrou:
-            self.attente, self.reponse = {"id": time.time_ns() // 1000, "genre": genre, "texte": texte}, None
-        try:
-            while True:
-                self.verifier_arret()
-                with self.verrou:
-                    if self.reponse is not None:
-                        return self.reponse
-                self.battre()
-                time.sleep(0.2)
-        finally:
-            with self.verrou:
-                self.attente = None
+            self.numero += 1
+            self.lignes = (self.lignes + [{"n": self.numero, "quand": time.strftime("%H:%M:%S"), "genre": genre, "texte": texte}])[-200:]
+            with (DOSSIER / "journal.log").open("a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [{genre}] {texte}\n")
 
-    def accord(self, texte: str) -> bool:
-        oui = self._attendre("accord", texte) is True
-        self.dire("accord", ("Tu as dit oui : " if oui else "Tu as dit non : ") + texte.splitlines()[0])
-        return oui
-
-    def question(self, texte: str) -> str:
-        self.dire("agent", texte)
-        r = str(self._attendre("question", texte))
-        self.dire("ethan", r)
-        return r
-
-    def repondre(self, ident, valeur) -> bool:
-        with self.verrou:
-            if not self.attente or self.attente["id"] != ident or self.reponse is not None:
-                return False
-            self.reponse = valeur
-            return True
+    def empechement(self) -> str:
+        """Pourquoi ce PC ne peut pas prendre d'ordre maintenant ('' = prêt)."""
+        g = self.garde
+        if not g["compte"]:
+            return "Crée d'abord le profil dans le logiciel Agent Vinted."
+        if g["blocage"]:
+            return "Vinted a bloqué l'agent : règle-le dans Brave, puis clique sur « C'est réglé » dans le logiciel."
+        if not g["connecte"]:
+            return "Connecte-toi à Vinted dans Brave, puis clique sur « Je suis connecté » dans le logiciel."
+        return "Le logiciel est occupé." if self.occupe else ""
 
 
-def client_claude():
-    import anthropic
-    cle = config.get("ANTHROPIC_API_KEY")
-    if not cle:
-        raise ErreurClaude("Il manque ta clé Claude (Anthropic) : colle-la en haut de la page.")
-    return anthropic.Anthropic(api_key=cle, max_retries=3, timeout=180)
+class Pilote(threading.Thread):
+    """Seul ce fil touche à Brave. Un ordre à la fois."""
 
-
-def options_navigateur():
-    """Réservé aux tests : navigateur sans fenêtre."""
-    return json.loads(os.environ.get("AGENT_NAVIGATEUR") or "{}")
-
-
-class Travail(threading.Thread):
-    """Seul ce fil touche au navigateur. Une demande à la fois."""
-
-    def __init__(self, liaison: Liaison):
+    def __init__(self, etat: Etat):
         super().__init__(daemon=True)
-        self.liaison, self.file = liaison, queue.Queue()
-        self.nav = Navigateur(DOSSIER / "navigateur", DEPART, float(os.environ.get("AGENT_PAUSE", PAUSE)), options_navigateur())
-        self.historique = []
-        liaison.battre = self.nav.battre
+        self.etat, self.file = etat, queue.Queue()
+        self.nav = Navigateur(DOSSIER / "brave", DEPART, float(os.environ.get("AGENT_PAUSE", PAUSE)), OPTIONS)
 
     def run(self):
         while True:
             try:
-                demande = self.file.get(timeout=0.5)
+                ordre = self.file.get(timeout=0.3)
             except queue.Empty:
                 try:
-                    self.nav.battre()
+                    self.etat.brave = self.nav.battre()
                 except Exception:  # noqa : fenêtre fermée par Ethan
-                    pass
+                    self.etat.brave = False
                 continue
+            if ordre == "quitter":
+                self.nav.fermer()
+                return
             try:
-                self._traiter(demande)
+                self.etat.travaille = ordre != "ouvrir"
+                self._ouvrir() if ordre == "ouvrir" else self._executer(ordre)
             finally:
-                self.liaison.en_cours = False
+                self.etat.occupe = self.etat.travaille = False
 
-    def _traiter(self, demande):
-        li, agent = self.liaison, None
+    def _ouvrir(self):
         try:
             self.nav.ouvrir()
-            if demande is None:
-                return li.dire("info", "Chrome est ouvert. Connecte-toi à ton compte Vinted dans cette fenêtre, une seule fois.")
-            agent = Agent(client_claude(), self.nav, PHOTOS, li, li.garde["modele"], li.lecture_seule)
-            reponse = agent.faire(demande, self.historique[-4:])
-            self.historique.append((demande, reponse))
-            li.dire("agent", reponse)
-        except Arret:
-            li.dire("info", "Arrêté. Ce qui était déjà fait sur Vinted reste fait.")
-        except Blocage as e:
-            li.retenir(blocage=str(e))
-            li.dire("erreur", f"{e} J'ai tout arrêté. Regarde la fenêtre Chrome et règle ça toi-même.")
-        except (ErreurPage, ErreurClaude) as e:
-            li.dire("erreur", str(e))
+            self.nav.page.bring_to_front()
         except Exception as e:  # noqa
-            li.dire("erreur", f"Erreur inattendue : {type(e).__name__} : {str(e)[:300]}")
-        if agent:
-            li.dire("cout", f"Coût Claude de cette demande : environ {agent.cout:.2f} $")
+            self.etat.dire(str(e)[:300], "erreur")
+
+    def _executer(self, ordre: dict):
+        etat, nav = self.etat, self.nav
+
+        def dire(texte):
+            if etat.arret.is_set():
+                raise ErreurPage("Arrêté par toi.")
+            etat.dire(texte)
+            rendre(etat, ordre["id"], "en_cours", texte)
+        etat.dire(f"Ordre reçu : {NOMS.get(ordre['type'], ordre['type'])} · {ordre['titre']} ({ordre['acheteur']})", "ordre")
+        try:
+            action = recettes.ACTIONS.get(ordre["type"])
+            if not action:
+                raise recettes.Fin("echec", "Ce logiciel ne connaît pas cette action : installe la dernière version.")
+            if ordre["compte"].lower() != etat.garde["compte"].lower():
+                raise recettes.Fin("echec", "Cet ordre est pour un autre compte.")
+            nav.ouvrir()
+            action(nav, ordre, dire)
+            fin = ("incertain", "L'action s'est arrêtée sans résultat.")
+        except recettes.Fin as e:
+            fin = (e.etat, e.message)
+            if "pas connecté" in e.message:
+                etat.retenir(connecte=False)
+        except Blocage as e:
+            etat.retenir(blocage=str(e))
+            fin = ("bloque", f"{e} J'ai tout arrêté : règle ça toi-même dans Brave.")
+        except ErreurPage as e:
+            fin = ("echec", str(e))
+        except Exception as e:  # noqa
+            fin = ("incertain", f"Erreur inattendue ({type(e).__name__}) : {str(e)[:200]}. Regarde la conversation dans Brave.")
+        if fin[0] not in ("fait", "deja"):
+            f = nav.capture(DOSSIER / "captures")
+            if f:
+                etat.dire(f"Capture gardée sur ce PC : {f}")
+        etat.dire(fin[1], "ok" if fin[0] in ("fait", "deja") else "erreur")
+        rendre(etat, ordre["id"], *fin)
 
 
-LIAISON = TRAVAIL = None
+def rendre(etat: Etat, id_: int, statut: str, message: str):
+    """Dit au site où en est l'ordre. Un résultat final non reçu est gardé et renvoyé plus tard, même après un redémarrage."""
+    g = etat.garde
+    try:
+        site.appeler(g["site"], "etat", {"id": id_, "etat": statut, "message": message}, g["jeton"])
+    except site.ErreurSite:
+        if statut != "en_cours":
+            with etat.verrou:
+                etat.retenir(a_rendre=g["a_rendre"] + [[id_, statut, message]])
 
 
-class Page(BaseHTTPRequestHandler):
+class Ecoute(threading.Thread):
+    """Demande au site s'il y a un ordre, toutes les quelques secondes."""
+
+    def __init__(self, etat: Etat, pilote: Pilote):
+        super().__init__(daemon=True)
+        self.etat, self.pilote = etat, pilote
+
+    def run(self):
+        while True:
+            try:
+                self.tour()
+            except site.ErreurSite as e:
+                self.etat.site_ok, self.etat.site_erreur = False, str(e)
+                if e.http == 401:
+                    self.etat.retenir(jeton="", a_rendre=[])
+            except Exception as e:  # noqa : l'écoute ne doit jamais mourir
+                self.etat.site_ok, self.etat.site_erreur = False, f"Erreur : {str(e)[:200]}"
+            time.sleep(RYTHME)
+
+    def tour(self):
+        etat = self.etat
+        g = etat.garde
+        if not g["jeton"]:
+            etat.site_ok = False
+            return
+        while g["a_rendre"]:
+            id_, statut, message = g["a_rendre"][0]
+            site.appeler(g["site"], "etat", {"id": id_, "etat": statut, "message": message}, g["jeton"])
+            with etat.verrou:
+                etat.retenir(a_rendre=g["a_rendre"][1:])
+        # Le PC est réservé avant de demander : Ethan ne peut pas changer de profil entre la demande et l'ordre
+        with etat.verrou:
+            raison = etat.empechement()
+            if not raison:
+                etat.occupe = True
+        ordre = None
+        try:
+            r = site.appeler(g["site"], "attendre", {"compte": g["compte"], "pret": not raison, "raison": raison, "version": VERSION}, g["jeton"])
+            etat.site_ok, etat.site_erreur = True, ""
+            ordre = r.get("ordre")
+        finally:
+            if not raison and not ordre:
+                etat.occupe = False
+        if ordre:
+            etat.arret.clear()
+            self.pilote.file.put(ordre)
+
+
+ETAT = PILOTE = None
+VU = {"fenetre": time.time()}
+
+
+class Fenetre(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     def _rendre(self, code, corps, genre="application/json; charset=utf-8"):
         corps = corps if isinstance(corps, bytes) else json.dumps(corps, ensure_ascii=False).encode()
         self.send_response(code)
-        for k, v in (("Content-Type", genre), ("Content-Length", str(len(corps))), ("Cache-Control", "no-store"),
-                     ("X-Frame-Options", "DENY")):
+        for k, v in (("Content-Type", genre), ("Content-Length", str(len(corps))), ("Cache-Control", "no-store"), ("X-Frame-Options", "DENY")):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(corps)
@@ -173,82 +218,126 @@ class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._local():
             return self._rendre(403, {"erreur": "interdit"})
-        chemin, _, params = self.path.partition("?")
-        if chemin == "/":
+        if self.path == "/":
             return self._rendre(200, PAGE.read_bytes(), "text/html; charset=utf-8")
-        if chemin == "/etat":
-            depuis = int(params.removeprefix("depuis=") or 0) if params.removeprefix("depuis=").isdigit() else 0
-            li = LIAISON
-            with li.verrou:
-                return self._rendre(200, {
-                    "lignes": li.lignes[depuis:], "total": len(li.lignes), "attente": li.attente if li.reponse is None else None,
-                    "en_cours": li.en_cours, "lecture_seule": li.lecture_seule, "blocage": li.garde["blocage"],
-                    "modele": li.garde["modele"], "modeles": {k: v[0] for k, v in MODELES.items()},
-                    "cle": bool(config.get("ANTHROPIC_API_KEY")), "photos": str(PHOTOS)})
+        if self.path == "/etat":
+            VU["fenetre"] = time.time()
+            e, g = ETAT, ETAT.garde
+            return self._rendre(200, {
+                "version": VERSION, "compte": g["compte"], "connecte": g["connecte"], "blocage": g["blocage"], "travaille": e.travaille,
+                "brave": e.brave, "brave_installe": bool(OPTIONS or brave_exe()), "lie": bool(g["jeton"]), "site": g["site"],
+                "site_ok": e.site_ok, "site_erreur": e.site_erreur, "lignes": e.lignes, "dossier": str(DOSSIER)})
         self._rendre(404, {"erreur": "introuvable"})
 
     def do_POST(self):
         if not self._local() or self.headers.get("X-Agent") != "1":
             return self._rendre(403, {"erreur": "interdit"})
         try:
-            d = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 100_000)) or b"{}")
+            d = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 20_000)) or b"{}")
+            message = self._agir(self.path, d)
+        except site.ErreurSite as e:
+            message = str(e)
         except ValueError:
-            return self._rendre(400, {"erreur": "Demande illisible."})
-        li = LIAISON
-        if self.path in ("/demande", "/ouvrir"):
-            texte = str(d.get("texte") or "").strip() if self.path == "/demande" else None
-            if texte == "":
-                return self._rendre(400, {"erreur": "Écris ta demande."})
-            if texte and li.garde["blocage"]:
-                return self._rendre(409, {"erreur": "Règle d'abord le blocage Vinted."})
-            with li.verrou:
-                if li.en_cours:
-                    return self._rendre(409, {"erreur": "L'agent travaille déjà."})
-                li.en_cours = True
-            li.arret.clear()
-            if texte:
-                li.dire("ethan", texte)
-            TRAVAIL.file.put(texte)
-        elif self.path == "/reponse":
-            if not li.repondre(d.get("id"), d.get("valeur")):
-                return self._rendre(409, {"erreur": "Cette question n'attend plus de réponse."})
-        elif self.path == "/arret":
-            li.arret.set()
-        elif self.path == "/reglages":
-            if li.en_cours:
-                return self._rendre(409, {"erreur": "Attends la fin de la demande en cours."})
-            if isinstance(d.get("lecture_seule"), bool):
-                li.lecture_seule = d["lecture_seule"]
-            if d.get("modele") in MODELES:
-                li.retenir(modele=d["modele"])
-            if d.get("cle"):
-                config.enregistrer_env({"ANTHROPIC_API_KEY": str(d["cle"])})
-        elif self.path == "/debloquer":
-            li.retenir(blocage="")
+            message = "Demande illisible."
+        self._rendre(400 if message else 200, {"erreur": message} if message else {"ok": True})
+
+    def _agir(self, chemin: str, d: dict) -> str:
+        """Renvoie la raison du refus, ou '' si c'est fait."""
+        e = ETAT
+        if chemin == "/arret":
+            e.arret.set()
+            return ""
+        if chemin == "/debloquer":
+            e.retenir(blocage="")
+            return ""
+        if chemin == "/connecte":
+            e.retenir(connecte=True)
+            e.dire("Profil prêt.", "ok")
+            return ""
+        if chemin == "/relier":
+            adresse, jeton = site.relier(str(d.get("cle") or ""))
+            e.retenir(site=adresse, jeton=jeton, a_rendre=[])
+            e.dire(f"Relié à {adresse}", "ok")
+            return ""
+        for _ in range(20):      # l'écoute réserve le PC une fraction de seconde à chaque demande : on patiente un peu
+            with e.verrou:
+                if not e.occupe:
+                    e.occupe = True
+                    break
+            time.sleep(0.1)
         else:
-            return self._rendre(404, {"erreur": "introuvable"})
-        self._rendre(200, {"ok": True})
+            return "L'agent travaille : attends la fin ou clique sur Arrêter."
+        if chemin == "/ouvrir":
+            if e.garde["compte"]:
+                PILOTE.file.put("ouvrir")
+                return ""
+            e.occupe = False
+            return "Crée d'abord le profil."
+        try:
+            if chemin == "/profil":
+                compte = str(d.get("compte") or "").strip().lstrip("@")
+                if not re.fullmatch(r"[A-Za-z0-9._-]{2,40}", compte):
+                    return "Écris le nom du compte Vinted, comme sur ton profil."
+                if e.garde["compte"]:
+                    return "Un profil existe déjà."
+                e.retenir(compte=compte, connecte=False, blocage="")
+                e.dire(f"Profil {compte} créé.", "ok")
+                return ""
+            if chemin == "/profil/supprimer":
+                if e.brave:
+                    return "Ferme d'abord la fenêtre Brave de l'agent."
+                shutil.rmtree(DOSSIER / "brave", ignore_errors=True)
+                e.retenir(compte="", connecte=False, blocage="")
+                e.dire("Profil supprimé de ce PC. Le compte Vinted n'a pas changé.")
+                return ""
+            return "Adresse inconnue."
+        finally:
+            e.occupe = False
+
+
+def ouvrir_fenetre():
+    """La fenêtre du logiciel : Edge (présent sur tous les Windows) sans barre d'adresse. Renvoie son processus, ou None."""
+    adresse = f"http://127.0.0.1:{PORT}/"
+    for base in (os.environ.get("PROGRAMFILES(X86)"), os.environ.get("PROGRAMFILES")):
+        edge = Path(base or "-") / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+        if edge.exists():
+            return subprocess.Popen([str(edge), f"--app={adresse}", f"--user-data-dir={DOSSIER / 'fenetre'}", "--no-first-run",
+                                     "--no-default-browser-check", "--window-size=760,860"])
+    webbrowser.open(adresse)
+    return None
 
 
 def main():
-    global LIAISON, TRAVAIL
-    PHOTOS.mkdir(parents=True, exist_ok=True)
+    global ETAT, PILOTE
+    DOSSIER.mkdir(parents=True, exist_ok=True)
+    sans_fenetre = bool(os.environ.get("AGENT_SANS_FENETRE"))
+    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"      # sous Windows, deux logiciels pourraient sinon prendre le même port
     try:
-        serveur = ThreadingHTTPServer(("127.0.0.1", PORT), Page)
-    except OSError:
-        print("  L'agent est déjà lancé : j'ouvre sa page.")
-        webbrowser.open(f"http://127.0.0.1:{PORT}/")
+        serveur = ThreadingHTTPServer(("127.0.0.1", PORT), Fenetre)
+    except OSError:             # déjà lancé : on montre sa fenêtre
+        ouvrir_fenetre()
         return
-    LIAISON = Liaison()
-    TRAVAIL = Travail(LIAISON)
-    TRAVAIL.start()
-    print(f"\n  Agent Vinted prêt : http://127.0.0.1:{PORT}/\n  Garde cette fenêtre ouverte. Ferme-la pour tout arrêter.\n")
-    if not os.environ.get("AGENT_SANS_PAGE"):
-        webbrowser.open(f"http://127.0.0.1:{PORT}/")
+    ETAT = Etat()
+    PILOTE = Pilote(ETAT)
+    PILOTE.start()
+    Ecoute(ETAT, PILOTE).start()
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
     try:
-        serveur.serve_forever()
+        if sans_fenetre:
+            threading.Event().wait()
+        debut, fenetre = time.time(), ouvrir_fenetre()
+        if fenetre:
+            fenetre.wait()
+        # Edge a rendu la main tout de suite (fenêtre confiée à un Edge déjà ouvert) : on s'arrête quand elle ne donne plus signe de vie
+        if not fenetre or time.time() - debut < 10:
+            VU["fenetre"] = time.time()
+            while time.time() - VU["fenetre"] < 150:
+                time.sleep(2)
     except KeyboardInterrupt:
         pass
+    ETAT.arret.set()
+    PILOTE.file.put("quitter")
+    PILOTE.join(20)
 
 
 if __name__ == "__main__":

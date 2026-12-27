@@ -1,10 +1,9 @@
-"""Agent Vinted : faux site Vinted, faux Claude, vrai Chromium. Aucune requête vers Vinted ni Claude.
+"""Test agent, trajet complet : onglet du site -> liaison -> logiciel du PC -> navigateur -> faux Vinted. Rien ne va sur le vrai Vinted.
 
-Lancement : python tests/test_agent.py   (Python avec anthropic et playwright ; CHROMIUM = chemin du navigateur)
+Lancement : python tests/test_agent.py   (Python avec playwright ; CHROMIUM = chemin de Brave ou Chromium)
 """
 import json
 import os
-import re
 import sys
 import tempfile
 import threading
@@ -15,252 +14,257 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(RACINE))
-ACTIONS, APPELS = [], []        # ce que le faux Vinted a vraiment reçu ; demandes reçues par le faux Claude
-SCENARIO = []                   # suite de fonctions (dernière page lue) -> (outil, paramètres) ou texte final
+sys.path[:0] = [str(RACINE), str(RACINE / "tests")]
+import faux_services  # noqa: E402
 
-MENU = """<nav><a href="/">Accueil</a> <a href="/dressing">Mon dressing</a> <a href="/items/new">Vendre</a>
-<form role="search" action="/catalog"><input type="search" name="search_text" placeholder="Rechercher"></form></nav>"""
-REGLE = "<script>setTimeout(() => location = '/', 1200)</script>"
-PAGES = {
-    "/refus": REGLE,
-    "/": "<title>Vinted</title><h1>Bonjour ethan</h1>",
-    "/dressing": """<title>Dressing</title><h1>Mon dressing</h1>
-      <p>Robe noire SKU A12 : 12 favoris, 40 vues</p><p style="display:none">texte caché</p>
-      <button onclick="fetch('/fait/supprimer',{method:'POST'}).then(()=>this.textContent='Supprimé')">Supprimer</button>
-      <button aria-label="" onclick="fetch('/fait/icone',{method:'POST'})"><svg width="20" height="20"></svg></button>
-      <button onclick="fetch('/fait/payer',{method:'POST'})">Payer 4,99 €</button>
-      <a href="https://exemple.test/piege">Lien de l'acheteur</a> <a href="/checkout/1">Panier</a>
-      <button onclick="this.after(Object.assign(document.createElement('p'),{textContent:'Suite de la liste'}))">Voir plus</button>""",
-    "/items/new": """<title>Vendre</title><h1>Vends un article</h1><form onsubmit="event.preventDefault();
-      fetch('/fait/publier',{method:'POST',body:JSON.stringify({titre:t.value,prix:p.value,etat:e.value,photos:f.files.length})})
-        .then(()=>document.querySelector('h1').textContent='Annonce en ligne')">
-      <input type="file" id="f" multiple style="display:none" aria-label="Photos">
-      <label>Titre <input id="t"></label><label>Prix <input id="p"></label>
-      <label>État <select id="e"><option>Neuf<option>Bon état</select></label>
-      <label>Code <input type="password" id="mdp"></label><button>Ajouter</button></form>""",
-    "/captcha": REGLE + "<title>vinted.fr</title><iframe src='/cadre?https://geo.captcha-delivery.com/captcha/'></iframe>",
-    "/bloque": REGLE + "<title>Vinted</title><h1>Ton compte a été bloqué</h1>",
-    "/message": "<title>Message</title><h1>Messages</h1><p>Acheteur : tu as fait le captcha ? mon compte a été bloqué hier</p>" + "<p>blabla</p>" * 400,
+CLICS = []          # ce que le faux Vinted a vraiment reçu
+CONNECTE = [True]
+OBTENIR = "<button onclick=\"%s\"><span>Obtenir le bordereau d'envoi</span></button>"
+FAIT = "fetch('/fait',{method:'POST',body:'%s'}).then(()=>{document.querySelector('#z').innerHTML='<h3>Ton bordereau d’envoi est prêt</h3><button>Télécharger le bordereau</button>'})"
+FENETRE = "document.querySelector('#z').insertAdjacentHTML('beforeend', document.querySelector('template').innerHTML)"
+SCENES = {
+    "simple": OBTENIR % (FAIT % "simple"),
+    # choix du type (vraies cases cachées derrière un dessin), puis confirmation lente
+    "choix": OBTENIR % FENETRE + """<template><div role="dialog"><h2>Choisis ton bordereau</h2>
+        <label><input type="radio" name="t" value="num" checked style="opacity:0;width:0;height:0">Bordereau numérique (QR code)</label>
+        <label><input type="radio" name="t" value="imp" style="opacity:0;width:0;height:0">Bordereau à imprimer</label>
+        <button onclick="let v=document.querySelector('[name=t]:checked').value;setTimeout(()=>{fetch('/fait',{method:'POST',body:v}).then(()=>{document.querySelector('#z').innerHTML='<button>Télécharger le bordereau</button>'})},900)">Confirmer</button></div></template>""",
+    "portemonnaie": OBTENIR % FENETRE + """<template><div role="dialog"><h2>Active ton porte-monnaie</h2><p>Pour obtenir ton bordereau, saisis ta date de naissance.</p>
+        <button onclick="fetch('/fait',{method:'POST',body:'INTERDIT'})">Continuer</button></div></template>""",
+    "telephone": OBTENIR % FENETRE + """<template><div role="dialog"><h2>Vérifie ton numéro de téléphone</h2><button onclick="fetch('/fait',{method:'POST',body:'INTERDIT'})">Continuer</button></div></template>""",
+    "inconnue": OBTENIR % FENETRE + """<template><div role="dialog"><h2>Nouveauté Vinted</h2><button onclick="fetch('/fait',{method:'POST',body:'INTERDIT'})">Continuer</button></div></template>""",
+    "bloquee": OBTENIR % FENETRE + """<template><div role="dialog"><h2>Bordereau</h2><button onclick="fetch('/fait',{method:'POST',body:'clic'})">Confirmer</button></div></template>""",
+    "change": "<button onclick=\"fetch('/fait',{method:'POST',body:'INTERDIT'})\">Préparer mon colis</button><button>Annuler la commande</button>",
+    "deja": "<button>Télécharger le bordereau</button>",
+    "captcha": "<iframe src='/cadre?https://geo.captcha-delivery.com/captcha/'></iframe>",
+    "ailleurs": OBTENIR % (FAIT % "INTERDIT"),
 }
 
 
-class Rep(BaseHTTPRequestHandler):
+class Vinted(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def rendre(self, code, corps, genre):
-        self.send_response(code)
-        self.send_header("Content-Type", genre)
-        self.send_header("Content-Length", str(len(corps)))
+    def rendre(self, corps):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(corps.encode())))
         self.end_headers()
-        self.wfile.write(corps)
+        self.wfile.write(corps.encode())
 
-
-class Vinted(Rep):
     def do_GET(self):
-        chemin = self.path.split("?")[0]
-        code = 403 if chemin == "/refus" else 200
-        self.rendre(code, (MENU + PAGES.get(chemin, "<p>vide</p>")).encode(), "text/html; charset=utf-8")
+        scene = self.path.removeprefix("/inbox/")
+        if not CONNECTE[0]:
+            return self.rendre("<title>Vinted</title><button>S'inscrire | Se connecter</button>")
+        if scene not in SCENES:
+            return self.rendre("<title>Vinted</title><h1>Accueil</h1>")
+        acheteur = "quelquun" if scene == "ailleurs" else "acheteuse1"
+        # la zone du bouton arrive après la page, comme sur le vrai site ; l'acheteuse écrit des mots pièges
+        self.rendre(f"<title>Messages</title><h2>{acheteur}</h2><p>Bonjour, il faut activer ton porte-monnaie et vérifie ton numéro de téléphone !</p>"
+                    f"<p>{'bla ' * 500}</p><div id=z></div><script>setTimeout(()=>{{document.querySelector('#z').innerHTML={json.dumps(SCENES[scene])}}},500)</script>")
 
     def do_POST(self):
-        corps = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
-        ACTIONS.append((self.path.removeprefix("/fait/"), json.loads(corps) if corps else {}))
-        self.rendre(200, b"ok", "text/plain")
+        CLICS.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        self.rendre("ok")
 
 
-class Claude(Rep):
-    def do_POST(self):
-        d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        APPELS.append(d)
-        c = d["messages"][-1]["content"]
-        dernier = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False).replace("\\n", "\n")
-        suite = SCENARIO.pop(0)
-        suite = suite(dernier) if callable(suite) else suite
-        bloc = ({"type": "text", "text": suite} if isinstance(suite, str) else
-                {"type": "tool_use", "id": f"toolu_{len(APPELS)}", "name": suite[0], "input": suite[1]})
-        self.rendre(200, json.dumps({
-            "id": "msg_1", "type": "message", "role": "assistant", "model": d["model"], "content": [bloc],
-            "stop_reason": "end_turn" if isinstance(suite, str) else "tool_use", "stop_sequence": None,
-            "usage": {"input_tokens": 1000, "output_tokens": 100}}).encode(), "application/json")
+def vente(scene, **k):
+    return {"id": "ag-" + scene, "order_date": "2026-12-26T15:10:29Z", "title": "Article " + scene, "status_fr": "Paiement reçu", "normalized_status": "payment_received",
+            "state": "to_order", "account": "moncompte", "buyer_login": "acheteuse1", "conversation_id": scene, "has_label": False, "carrier": "Mondial Relay",
+            "deadline": "2027-01-04T09:00:00Z", "subtotal": "10.90", "items": [{"title": "Article " + scene, "selling_price": "10.90"}], **k}
+
+
+class Scalency(faux_services.H):
+    def do_GET(self):
+        id_ = self.path.split("?")[0].rsplit("/", 1)[-1]
+        v = next((c for c in faux_services.COMMANDES if c["id"] == id_), None)
+        return self.rep(200, v) if v else super().do_GET()
 
 
 def lancer(classe):
     s = ThreadingHTTPServer(("127.0.0.1", 0), classe)
+    s.daemon_threads = True
     threading.Thread(target=s.serve_forever, daemon=True).start()
     return s.server_address[1]
 
 
-PV, PC, PA = lancer(Vinted), lancer(Claude), 18010
+faux_services.COMMANDES += [vente(s) for s in SCENES] + [vente("autre", account="autrecompte"), vente("annulee", state="cancelled", normalized_status="cancelled")]
+TMP = Path(tempfile.mkdtemp(prefix="va-agent-"))
+PV, PS, PA = lancer(Vinted), lancer(Scalency), int(os.environ.get("AGENT_PORT", "18010"))
 options = {"headless": True, "chromium_sandbox": False, "args": ["--no-proxy-server"]}
 if os.environ.get("CHROMIUM"):
     options["executable_path"] = os.environ["CHROMIUM"]
-DONNEES = Path(tempfile.mkdtemp(prefix="va-agent-"))
 os.environ.update({
-    "VINTED_AUTO_DONNEES": str(DONNEES), "ANTHROPIC_API_KEY": "test", "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{PC}",
-    "AGENT_ADRESSE": f"http://127.0.0.1:{PV}/", "AGENT_PORT": str(PA), "AGENT_PAUSE": "0", "AGENT_SANS_PAGE": "1",
-    "AGENT_NAVIGATEUR": json.dumps(options), "HTTP_PROXY": "", "HTTPS_PROXY": "", "http_proxy": "", "https_proxy": "", "NO_PROXY": "*",
+    "VINTED_AUTO_DONNEES": str(TMP / "site"), "VINTED_AUTO_EN_LIGNE": "1", "ADMIN_PASSWORD": "mdp-ethan", "EMPLOYEE_PASSWORD": "mdp-employee",
+    "SCALENCY_API_KEY": "scal_live_test", "SCALENCY_BASE_URL": f"http://127.0.0.1:{PS}/api/pub/public_api/v1",
+    "AGENT_DOSSIER": str(TMP / "pc"), "AGENT_ADRESSE": f"http://127.0.0.1:{PV}/", "AGENT_PORT": str(PA), "AGENT_PAUSE": "0", "AGENT_RYTHME": "0.2",
+    "AGENT_SANS_FENETRE": "1", "AGENT_NAVIGATEUR": json.dumps(options),
+    "HTTP_PROXY": "", "HTTPS_PROXY": "", "http_proxy": "", "https_proxy": "", "NO_PROXY": "*",
 })
-from agent_vinted import garde, serveur  # noqa: E402
+from agent_vinted import garde, navigateur, recettes, serveur as logiciel, site as liaison  # noqa: E402
+from vinted_auto import agent, compta, db, serveur  # noqa: E402
 
-threading.Thread(target=serveur.main, daemon=True).start()
-BASE = f"http://127.0.0.1:{PA}"
+navigateur.Navigateur.attendre.__defaults__ = (3,)      # inutile d'attendre 10 s une page factice
+db.init()
+PSITE = lancer(serveur.Handler)
+threading.Thread(target=logiciel.main, daemon=True).start()
 etape = 0
 
 
 def ok(m):
     global etape
     etape += 1
-    print(f"  ✔ {etape}. {m}")
+    print(f"  ✔ {etape}. {m}", flush=True)
 
 
-def poster(chemin, corps=None, **entetes):
-    r = urllib.request.Request(BASE + chemin, json.dumps(corps or {}).encode(), {"X-Agent": "1", **entetes})
+def requete(url, corps=None, **entetes):
+    r = urllib.request.Request(url, None if corps is None else json.dumps(corps).encode(), entetes)
     try:
-        return urllib.request.urlopen(r).status
+        with urllib.request.urlopen(r, timeout=20) as rep:
+            return rep.status, json.loads(rep.read() or b"{}"), rep.headers
     except urllib.error.HTTPError as e:
-        return e.code
+        return e.code, json.loads(e.read() or b"{}"), e.headers
 
 
-def etat(depuis=0):
-    return json.load(urllib.request.urlopen(f"{BASE}/etat?depuis={depuis}"))
+def connexion(mdp):
+    return requete(f"http://127.0.0.1:{PSITE}/api/connexion", {"mot_de_passe": mdp}, **{"X-Vinted-Auto": "1"})[2]["Set-Cookie"].split(";")[0]
 
 
-def attendre(condition, quoi):
-    fin = time.time() + 30
+def web(chemin, corps=None, cookie=None):
+    return requete(f"http://127.0.0.1:{PSITE}/api/agent{chemin}", corps, **{"X-Vinted-Auto": "1", "Cookie": ETHAN if cookie is None else cookie})[:2]
+
+
+def pc(chemin, corps=None, **entetes):
+    return requete(f"http://127.0.0.1:{PA}{chemin}", corps, **{"X-Agent": "1", **entetes})[:2]
+
+
+def attendre(condition, quoi, secondes=30):
+    fin = time.time() + secondes
     while time.time() < fin:
-        e = etat()
-        if condition(e):
-            return e
+        r = condition()
+        if r:
+            return r
         time.sleep(0.05)
-    raise AssertionError(f"Rien après 30 s : {quoi}\n{json.dumps(etat(), ensure_ascii=False, indent=1)}")
+    raise AssertionError(f"Rien après {secondes} s : {quoi}\n{json.dumps(web('')[1], ensure_ascii=False)[:3000]}\n{pc('/etat')[1]}")
 
 
-def numero(motif):
-    """Le numéro de l'élément dont la ligne contient ce motif."""
-    def chercher(page):
-        m = re.search(r"\[(\d+)\] [^\n]*" + motif, page)
-        assert m, f"{motif} introuvable dans :\n{page}"
-        return int(m[1])
-    return chercher
+def pret():
+    return attendre(lambda: web("")[1]["en_ligne"] and web("")[1]["pc"]["pret"], "PC prêt")
 
 
-def clic(motif, sensible=False, raison="Je clique"):
-    return lambda page: ("cliquer", {"numero": numero(motif)(page), "sensible": sensible, "raison": raison})
-
-
-def demander(*suite, reponses=()):
-    """Envoie une demande, répond aux questions, renvoie les nouvelles lignes du journal."""
-    SCENARIO[:] = suite
-    debut = etat()["total"]
-    assert poster("/demande", {"texte": "test"}) == 200
-    for r in reponses:
-        a = attendre(lambda e: e["attente"], "une question")["attente"]
-        faits = len(ACTIONS)
-        time.sleep(0.4)
-        assert len(ACTIONS) == faits, "action faite avant l'accord"
-        assert poster("/reponse", {"id": a["id"], "valeur": r}) == 200
-        attendre(lambda e, i=a["id"]: not e["attente"] or e["attente"]["id"] != i, "la suite")
-    attendre(lambda e: not e["en_cours"], "la fin")
-    assert not SCENARIO, SCENARIO
-    return etat(debut)["lignes"]
-
-
-def dernier_resultat():
-    return APPELS[-1]["messages"][-1]["content"][0]
+def ordonner(scene, type_="bordereau"):
+    pret()
+    code, r = web("/ordre", {"type": type_, "commande": "ag-" + scene})
+    assert code == 200, r
+    return attendre(lambda: next((o for o in web("")[1]["ordres"] if o["id"] == r["id"] and o["etat"] in agent.FINS), None), scene)
 
 
 for _ in range(100):
     try:
-        etat()
+        pc("/etat")
         break
     except OSError:
         time.sleep(0.1)
+ETHAN, EMPLOYEE = connexion("mdp-ethan"), connexion("mdp-employee")
 
-# ---- règles seules
-D = "https://www.vinted.fr/"
-b = lambda t, **k: {"genre": "bouton", "texte": t, "href": "", **k}
-for t in ("Publier", "Supprimer", "Envoyer", "Accepter l'offre", "Désactiver le mode vacances", "", "Booster", "Enregistrer"):
-    assert garde.clic(b(t), D, False) == garde.CONFIRMER, t
-    assert garde.clic(b(t), D, True) == garde.INTERDIT, t
-for t in ("Payer", "Acheter", "Créer un compte", "Changer le mot de passe"):
-    assert garde.clic(b(t), D, False) == garde.INTERDIT, t
-assert garde.clic(b("Truc inconnu"), D, True) == garde.INTERDIT
-assert garde.clic(b("Détails", envoi=True), D, False) == garde.CONFIRMER
-for u in ("https://vinted.fr.piege.com/", "http://www.vinted.fr/", D + "checkout/1", D + "member/signup/select_type", "javascript:1", "https://x.fr"):
-    assert not garde.adresse_permise(u, D), u
-assert garde.adresse_permise(D + "inbox", D)
-ok("Règles : ce qui change Vinted demande l'accord ; payer, s'inscrire et sortir de Vinted est interdit")
+# ---- règles
+for t in ("Payer", "Annuler la commande", "Activer mon porte-monnaie", "Supprimer", "Booster 2,99 €"):
+    assert not garde.clic_permis({"genre": "bouton", "texte": t, "href": ""}, "https://www.vinted.fr/"), t
+for u in ("https://vinted.fr.piege.com/", "http://www.vinted.fr/", "https://www.vinted.fr/checkout/1", "https://www.vinted.fr/member/signup/x"):
+    assert not garde.adresse_permise(u, "https://www.vinted.fr/"), u
+for t in ("Obtenir le bordereau d’envoi", "Obtenir le bordereau", "Générer l'étiquette"):
+    assert recettes.OBTENIR.search(garde.simple(t)), t
+ok("Payer, annuler, supprimer, activer un porte-monnaie ou sortir de Vinted : interdit")
 
-# ---- lecture seule (au démarrage)
-assert etat()["lecture_seule"]
-r = demander(("aller_a", {"adresse": "/dressing"}), clic("Voir plus"), clic("Supprimer"), ("lire_page", {"partie": 1}), clic("Lien de l'acheteur"),
-             ("aller_a", {"adresse": "https://exemple.test/"}), "Robe noire : 12 favoris.")
-page = APPELS[1]["messages"][-1]["content"][0]["content"]
-assert "12 favoris" in page and "texte caché" not in page
-assert "Suite de la liste" in APPELS[2]["messages"][-1]["content"][0]["content"]
-assert dernier_resultat()["is_error"] and not ACTIONS
-assert r[-2] == {"genre": "agent", "texte": "Robe noire : 12 favoris."} and "0.04 $" in r[-1]["texte"], r[-1]
-assert "lecture seule" in APPELS[0]["messages"][0]["content"]
-ok("Lecture seule : l'agent lit et navigue, mais ne supprime rien et ne suit pas un lien extérieur")
+# ---- droits et liaison
+assert web("", cookie="")[0] == 401 and web("", cookie=EMPLOYEE)[0] == 403
+assert web("/ordre", {"type": "bordereau", "commande": "ag-simple"}, cookie=EMPLOYEE)[0] == 403
+assert web("/pc/attendre", {"compte": "x", "pret": True})[0] == 401, "la connexion au site ne vaut pas jeton du PC"
+assert web("/ordre", {"type": "bordereau", "commande": "ag-simple"})[0] == 400
+cle = web("/cle", {})[1]["cle"].replace("https://", "http://")
+assert cle.startswith(f"http://127.0.0.1:{PSITE}#")
+assert pc("/relier", {"cle": cle + "x"})[0] == 400 and pc("/relier", {"cle": "http://site.test#abc"})[0] == 400
+assert pc("/relier", {"cle": cle})[0] == 200
+assert pc("/relier", {"cle": cle})[0] == 400, "une clé ne sert qu'une fois"
+jeton = json.loads((TMP / "pc" / "etat.json").read_text())["jeton"]
+assert jeton not in (db.reglage("agent_jeton"), "") and requete(f"http://127.0.0.1:{PSITE}/api/etat", Authorization="Bearer " + jeton)[0] == 401
+ok("Liaison : clé à usage unique, jeton réservé au logiciel, employée et inconnus refusés")
+for h in ({"Origin": "https://exemple.test"}, {"Host": "exemple.test"}, {"X-Agent": "0"}):
+    assert pc("/profil", {"compte": "pirate"}, **h)[0] == 403
+ok("Un autre site ouvert sur le PC ne peut pas commander le logiciel")
 
-# ---- actions : non, puis oui
-assert poster("/reglages", {"lecture_seule": False}) == 200
-demander(("aller_a", {"adresse": "/dressing"}), clic("Supprimer", raison="Supprimer la robe noire"), "D'accord.", reponses=[False])
-assert not ACTIONS and "non" in dernier_resultat()["content"]
-demander(clic("Supprimer"), "Supprimée.", reponses=[True])
-assert ACTIONS == [("supprimer", {})] and "Supprimé" in dernier_resultat()["content"]
-demander(clic(r"bouton «  »"), "Non.", reponses=[False])
-demander(clic("Payer"), "Impossible.")
-demander(clic("Panier"), "Impossible.")
-assert len(ACTIONS) == 1
-ok("Actions : rien sans ton « Oui » ; un bouton sans nom demande aussi ; payer est refusé sans même demander")
+# ---- profil
+attendre(lambda: "profil" in web("")[1]["pc"]["raison"], "raison")
+assert pc("/profil", {"compte": "../x"})[0] == 400 and pc("/profil", {"compte": "moncompte"})[0] == 200 and pc("/profil", {"compte": "second"})[0] == 400
+assert pc("/ouvrir", {})[0] == 200
+attendre(lambda: pc("/etat")[1]["brave"], "navigateur ouvert")
+assert web("/ordre", {"type": "bordereau", "commande": "ag-simple"})[0] == 400
+assert pc("/connecte", {})[0] == 200
+pret()
+attendre(lambda: web("")[1]["ventes"], "ventes")
+ventes = {v["commande"] for v in web("")[1]["ventes"]}
+assert ventes == {"ag-" + s for s in SCENES}, ventes
+for c in ("ag-autre", "ag-annulee", "../me"):
+    assert web("/ordre", {"type": "bordereau", "commande": c})[0] == 400, c
+ok("Un seul profil ; seules ses ventes sans bordereau sont proposées ; vente annulée ou d'un autre compte refusée")
 
-# ---- publier une annonce avec photos
-(serveur.PHOTOS / "robe").mkdir()
-for i in (1, 2):
-    (serveur.PHOTOS / "robe" / f"{i}.jpg").write_bytes(b"x")
-champ = lambda motif, texte: lambda p: ("ecrire", {"numero": numero(motif)(p), "texte": texte})
-page_vue = lambda outil, params: lambda p: (outil, params)
-demander(("aller_a", {"adresse": "/items/new"}),
-         lambda p: ("ajouter_photos", {"numero": numero("Photos")(p), "fichiers": ["robe/1.jpg", "robe/2.jpg"]}),
-         champ("Titre", "Robe noire"), ("poser_question", {"question": "Quel prix ?"}), ("lire_page", {"partie": 1}),
-         champ("Prix", "19,90"), lambda p: ("choisir", {"numero": numero("État")(p), "option": "Bon état"}),
-         champ("Code", "secret"), ("lire_page", {"partie": 1}), clic("bouton « Ajouter", True, "Publier la robe noire à 19,90 €"),
-         "En ligne.", reponses=["19,90", True])
-assert ACTIONS[-1] == ("publier", {"titre": "Robe noire", "prix": "19,90", "etat": "Bon état", "photos": 2}), ACTIONS
-assert "Annonce en ligne" in dernier_resultat()["content"]
-demander(lambda p: ("ajouter_photos", {"numero": numero("Photos")(p), "fichiers": ["../etat.json"]}), "Non.")
-assert dernier_resultat()["is_error"]
-ok("Annonce : photos, texte, liste, question, puis publication après accord ; mot de passe et fichiers hors dossier refusés")
+# ---- l'action
+o = ordonner("simple", "verifier")
+assert o["etat"] == "fait" and "je vois le bouton" in o["message"] and not CLICS, o
+ok("Vérifier : ouvre la conversation, voit le bouton, ne clique pas")
+o = ordonner("simple")
+assert o["etat"] == "fait" and CLICS == ["simple"], (o, CLICS)
+o = ordonner("choix")
+assert o["etat"] == "fait" and CLICS == ["simple", "imp"], (o, CLICS)
+o = ordonner("deja")
+assert o["etat"] == "deja", o
+ok("Bordereau demandé, type « à imprimer » choisi, jamais redemandé s'il est déjà là")
+for scene, etat, mot in (("portemonnaie", "bloque", "porte-monnaie"), ("telephone", "bloque", "téléphone"), ("change", "echec", "Préparer mon colis"),
+                         ("inconnue", "incertain", "ne connais pas"), ("ailleurs", "echec", "acheteur")):
+    o = ordonner(scene)
+    assert o["etat"] == etat and mot in o["message"], o
+o = ordonner("bloquee")
+assert o["etat"] == "incertain" and CLICS == ["simple", "imp", "clic"], (o, CLICS)
+assert len(list((TMP / "pc" / "captures").glob("*.png"))) >= 3
+ok("Porte-monnaie, téléphone, bouton changé, étape inconnue, mauvaise conversation : arrêt sans clic au hasard, avec une capture")
 
-# ---- arrêt pendant une demande d'accord
-SCENARIO[:] = [("aller_a", {"adresse": "/dressing"}), clic("Supprimer")]
-n = len(ACTIONS)
-assert poster("/demande", {"texte": "x"}) == 200
-a = attendre(lambda e: e["attente"], "l'accord")["attente"]
-assert poster("/demande", {"texte": "y"}) == 409 and poster("/reglages", {"lecture_seule": True}) == 409
-assert poster("/arret") == 200
-attendre(lambda e: not e["en_cours"] and not e["attente"], "l'arrêt")
-assert poster("/reponse", {"id": a["id"], "valeur": True}) == 409 and len(ACTIONS) == n
-ok("Arrêter : plus aucun geste, et un « Oui » en retard ne compte pas")
+# ---- connexion perdue, captcha
+CONNECTE[0] = False
+o = ordonner("simple")
+assert o["etat"] == "bloque" and "connecté" in o["message"], o
+attendre(lambda: "Je suis connecté" in web("")[1]["pc"]["raison"], "raison")
+CONNECTE[0] = True
+pc("/connecte", {})
+o = ordonner("captcha")
+assert o["etat"] == "bloque" and "captcha" in o["message"], o
+attendre(lambda: "bloqué" in web("")[1]["pc"]["raison"], "raison")
+assert web("/ordre", {"type": "bordereau", "commande": "ag-simple"})[0] == 400
+pc("/debloquer", {})
+ok("Déconnecté ou captcha : plus aucun ordre tant qu'Ethan n'a pas réglé le problème")
 
-# ---- blocages
-demander(("aller_a", {"adresse": "/message"}), "Lu.")
-assert not etat()["blocage"]
-for chemin, mot in (("/captcha", "anti-robot"), ("/bloque", "compte"), ("/refus", "403")):
-    r = demander(("aller_a", {"adresse": chemin}))
-    assert mot in etat()["blocage"] and any(x["genre"] == "erreur" for x in r), (chemin, etat()["blocage"])
-    assert poster("/demande", {"texte": "continue"}) == 409
-    assert "blocage" in json.loads(serveur.FICHIER_ETAT.read_text(encoding="utf-8"))
-    poster("/debloquer")
-    time.sleep(1.5)                 # la page revient à la normale : Ethan a réglé le problème dans Chrome
-ok("Captcha, compte bloqué ou page refusée : tout s'arrête jusqu'à ce qu'Ethan dise que c'est réglé")
-
-# ---- page de l'agent protégée
-assert poster("/demande", {"texte": "x"}, Origin="https://exemple.test") == 403
-assert poster("/demande", {"texte": "x"}, Host="exemple.test") == 403
-assert poster("/demande", {"texte": "x"}, **{"X-Agent": "0"}) == 403
-ok("Un autre site ne peut pas donner d'ordres à l'agent")
+# ---- pannes de la liaison
+pret()
+vrai = liaison.appeler
+liaison.appeler = lambda s, chemin, corps, jeton="": (_ for _ in ()).throw(liaison.ErreurSite("panne")) if chemin == "etat" else vrai(s, chemin, corps, jeton)
+n = len(CLICS)
+id_ = web("/ordre", {"type": "bordereau", "commande": "ag-simple"})[1]["id"]
+attendre(lambda: json.loads((TMP / "pc" / "etat.json").read_text())["a_rendre"], "résultat gardé")
+assert web("/ordre", {"type": "bordereau", "commande": "ag-simple"})[0] == 400
+db.ex("UPDATE agent_ordres SET maj = 0 WHERE id = ?", (id_,))
+assert next(o for o in web("")[1]["ordres"] if o["id"] == id_)["etat"] == "incertain"
+liaison.appeler = vrai
+attendre(lambda: next(o for o in web("")[1]["ordres"] if o["id"] == id_)["etat"] == "fait", "résultat rendu")
+assert len(CLICS) == n + 1
+ok("Site coupé pendant l'action : le résultat arrive plus tard, et l'ordre n'est jamais refait")
+pc("/profil/supprimer", {})
+t = time.time()
+db.ex("INSERT INTO agent_ordres(type, commande, compte, conversation, etat, cree, maj) VALUES ('bordereau', 'x', 'moncompte', 'simple', 'attente', ?, ?)", (t - 700, t - 700))
+assert web("")[1]["ordres"][0]["etat"] == "abandonne"
+assert web("/delier", {})[0] == 200
+attendre(lambda: not pc("/etat")[1]["lie"], "PC coupé")
+ok("Ordre trop vieux abandonné ; « Couper la liaison » coupe le PC")
 print("\n  Tout est bon.")
+sys.stdout.flush()
+logiciel.PILOTE.file.put("quitter")
+logiciel.PILOTE.join(10)
 os._exit(0)

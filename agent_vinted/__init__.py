@@ -1,1 +1,2 @@
-"""Agent Vinted : un Chrome visible, un seul compte, et Claude qui clique à la demande d'Ethan."""
+"""Agent Vinted : le logiciel du PC. Un seul compte, dans Brave, et des actions fixes demandées depuis le site Vinted Auto."""
+VERSION = "1.0.0"

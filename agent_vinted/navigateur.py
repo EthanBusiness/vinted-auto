@@ -1,10 +1,12 @@
-"""Le Chrome de l'agent : visible, un seul profil, celui où Ethan se connecte lui-même.
+"""La fenêtre Brave de l'agent : visible, un seul profil, celui où Ethan se connecte lui-même.
 
-Chrome affiche normalement qu'il est contrôlé par un logiciel, et rien n'est fait pour le cacher.
+Le navigateur se déclare normalement comme piloté par un logiciel, et rien n'est fait pour le cacher.
 Si Vinted montre un captcha ou un blocage, on lève Blocage et tout s'arrête.
 """
+import os
 import time
 from pathlib import Path
+from urllib.parse import urljoin
 
 from playwright.sync_api import Error as ErreurPlaywright
 from playwright.sync_api import sync_playwright
@@ -12,83 +14,53 @@ from playwright.sync_api import sync_playwright
 from . import garde
 
 PAUSE = 2.0             # secondes entre deux gestes : l'agent ne va jamais plus vite
-TAILLE_PARTIE = 14000   # caractères de page envoyés à Claude à la fois
 
 
 class ErreurPage(Exception):
-    """Le geste n'a pas marché : Claude lit la raison et s'adapte."""
+    """Le geste n'a pas marché."""
 
 
 class Blocage(Exception):
     """Captcha, vérification ou compte bloqué : on s'arrête et on prévient Ethan."""
 
 
-# Lit la page : texte visible + éléments numérotés. Garde les éléments eux-mêmes pour cliquer exactement dessus.
+def brave_exe():
+    for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            p = Path(base) / "BraveSoftware" / "Brave-Browser" / "Application" / "brave.exe"
+            if p.exists():
+                return str(p)
+    return ""
+
+
+# Lit la page : éléments utilisables (gardés pour cliquer exactement dessus), texte visible, fenêtre ouverte par-dessus,
+# et « avis » = ce que dit Vinted lui-même (titres, alertes, fenêtres), sans les messages des acheteurs.
 LIRE = r"""() => {
   const net = s => (s || "").replace(/\s+/g, " ").trim();
   const visible = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 &&
-    (!e.checkVisibility || e.checkVisibility({checkOpacity: false, checkVisibilityCSS: true})); };
+    (!e.checkVisibility || e.checkVisibility({checkVisibilityCSS: true})); };
+  const CHOIX = "a[href], button, input, summary, [role=button], [role=radio], [role=checkbox], [role=tab], [role=menuitem]";
   const genre = e => {
     const t = e.tagName, role = e.getAttribute("role"), type = (e.type || "").toLowerCase();
-    if (t === "INPUT" && type === "file") return "fichier";
-    if (t === "INPUT" && type === "hidden") return "";
-    if (role === "switch" || (t === "INPUT" && (type === "checkbox" || type === "radio")) || role === "checkbox" || role === "radio")
-      return role === "switch" ? "interrupteur" : "case";
-    if (t === "INPUT" && ["submit", "button", "image", "reset"].includes(type)) return "bouton";
-    if (t === "SELECT") return "liste";
-    if (t === "INPUT" || t === "TEXTAREA" || e.isContentEditable && e.getAttribute("contenteditable") !== null) return "champ";
-    if (t === "A" && e.href) return "lien";
-    if (t === "BUTTON" || t === "SUMMARY" || ["button", "tab", "menuitem", "option", "link"].includes(role)) return "bouton";
-    return "";
+    if (["radio", "checkbox"].includes(role) || (t === "INPUT" && ["radio", "checkbox"].includes(type))) return "case";
+    if (t === "INPUT") return ["submit", "button"].includes(type) ? "bouton" : "";
+    return t === "A" ? "lien" : "bouton";
   };
-  const decrire = (e, g) => {
-    const etiquettes = e.labels ? [...e.labels].map(l => l.innerText) : [];
+  const decrire = e => {
     const par = (e.getAttribute("aria-labelledby") || "").split(/\s+/).map(i => document.getElementById(i)?.innerText);
-    const contenu = ["champ", "liste", "fichier"].includes(g) ? "" : (e.innerText || (e.tagName === "INPUT" ? e.value : ""));
-    const noms = [e.getAttribute("aria-label"), ...par, ...etiquettes, contenu, e.placeholder, e.title,
-                  ...[...e.querySelectorAll("img[alt]")].map(i => i.alt)].map(net).filter(Boolean);
-    const f = e.form || e.closest("form"), type = (e.type || "").toLowerCase();
-    const recherche = type === "search" || e.getAttribute("role") === "searchbox" || !!e.closest("[role=search]") ||
-      /search/i.test((f && f.getAttribute("action")) || "") || e.name === "search_text";
-    const auto = e.autocomplete || "";
-    const secret = type === "password" || /^cc-|password|one-time-code/.test(auto) ||
-      /password|card|cvv|cvc|iban/i.test((e.name || "") + " " + (e.id || ""));
-    return {genre: g, texte: [...new Set(noms)].join(" | ").slice(0, 300), href: g === "lien" ? e.href : "", recherche, secret,
-      envoi: g === "bouton" && !!f && (type === "submit" || type === "image"),
-      menu: e.hasAttribute("aria-haspopup") || e.hasAttribute("aria-expanded") || e.getAttribute("role") === "tab" || e.tagName === "SUMMARY",
-      inactif: !!e.disabled || e.getAttribute("aria-disabled") === "true",
-      valeur: secret ? "" : g === "champ" ? net(e.value ?? e.innerText).slice(0, 500) :
-        g === "liste" ? net(e.selectedOptions[0]?.text) : ["case", "interrupteur"].includes(g) ?
-        ((e.checked ?? e.getAttribute("aria-checked") === "true") ? "coché" : "pas coché") : "",
-      options: g === "liste" ? [...e.options].slice(0, 60).map(o => net(o.text)) : []};
+    const textes = [...new Set([e.innerText, e.getAttribute("aria-label"), ...par, ...[...(e.labels || [])].map(l => l.innerText),
+      e.tagName === "INPUT" && e.type !== "radio" && e.type !== "checkbox" ? e.value : "", e.title].map(net).filter(Boolean))];
+    return {genre: genre(e), textes, texte: textes.join(" | ").slice(0, 300), href: e.tagName === "A" ? e.href : "",
+      inactif: !!e.disabled || e.getAttribute("aria-disabled") === "true"};
   };
-  const lignes = [], elements = [], infos = [];
-  let tampon = "";
-  const vider = () => { if (net(tampon)) lignes.push(net(tampon)); tampon = ""; };
-  const marcher = n => {
-    if (n.nodeType === 3) { tampon += n.textContent; return; }
-    if (n.nodeType !== 1 || ["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "svg", "TEMPLATE"].includes(n.tagName)) return;
-    const g = genre(n), style = getComputedStyle(n);
-    if (style.display === "none" && g !== "fichier" && !n.querySelector("input[type=file]")) return;
-    if (style.display === "none" && !g) { n.querySelectorAll("input[type=file]").forEach(marcher); return; }
-    if (style.visibility === "hidden" && g !== "fichier") return;
-    if (g && (g === "fichier" || visible(n))) {
-      vider();
-      const i = decrire(n, g);
-      elements.push(n); infos.push(i);
-      lignes.push(`[${elements.length}] ${g} « ${i.texte} »` + (i.valeur ? ` = ${i.valeur}` : "") +
-        (i.options.length ? ` (choix : ${i.options.join(" ; ")})` : "") + (i.inactif ? " (inactif)" : "") +
-        (g === "lien" ? ` -> ${n.pathname}${n.search}`.slice(0, 160) : ""));
-      return;
-    }
-    const bloc = !["inline", "contents"].includes(style.display);
-    if (bloc) vider();
-    if (n.tagName === "IMG" && n.alt) tampon += ` (image : ${n.alt}) `;
-    for (const c of n.childNodes) marcher(c);
-    if (bloc) vider();
-  };
-  marcher(document.body); vider();
-  return {elements, infos, texte: lignes.join("\n"), decrire, genre};
+  const fenetres = [...document.querySelectorAll("[role=dialog], [role=alertdialog], dialog[open]")].filter(visible);
+  const fenetre = fenetres[fenetres.length - 1];
+  // Une fenêtre ouverte cache le reste : on ne regarde plus que ses boutons
+  const elements = [...(fenetre || document).querySelectorAll(CHOIX)].filter(e => genre(e) &&
+    (visible(e) || (genre(e) === "case" && [...(e.labels || [])].some(visible))));
+  const avis = [...document.querySelectorAll("h1, h2, h3, [role=alert], [role=status]")].filter(visible).map(e => e.innerText);
+  return {elements, infos: elements.map(decrire), decrire, texte: document.body.innerText,
+    fenetre: fenetre ? fenetre.innerText || " " : "", avis: [...avis, ...fenetres.map(f => f.innerText)].join("\n").slice(0, 8000)};
 }"""
 
 SIGNES = r"""() => ({
@@ -103,7 +75,7 @@ PHRASES_CAPTCHA = ("verifiez que vous etes humain", "verification que vous etes 
                    "activite inhabituelle", "trop de tentatives", "too many requests")
 PHRASES_COMPTE = ("compte a ete bloque", "compte est bloque", "compte bloque", "compte a ete suspendu",
                   "compte est suspendu", "compte a ete banni", "verifie ton identite", "verifiez votre identite",
-                  "confirme ton identite", "verifie ton numero", "verifiez votre numero")
+                  "confirme ton identite")
 
 
 class Navigateur:
@@ -111,40 +83,41 @@ class Navigateur:
         self.dossier, self.depart, self.pause, self.options = dossier, depart, pause, options or {}
         self.pw = self.contexte = self.page = None
         self.statut = 200
-        self._vue, self.infos, self.parties = None, [], [""]
+        self._vue, self.infos, self.texte, self.fenetre, self.avis = None, [], "", "", ""
 
     # ------------------------------------------------------------ ouverture
 
     def ouvrir(self):
-        """Ouvre Chrome (ou Edge) s'il ne l'est pas déjà."""
-        if self.page and self._vivant():
+        """Ouvre Brave s'il ne l'est pas déjà."""
+        if self.page and self.ouvert():
             return
         self.fermer()
+        options = dict(self.options)
+        if "executable_path" not in options:
+            options["executable_path"] = brave_exe()
+            if not options["executable_path"]:
+                raise ErreurPage("Brave n'est pas installé sur ce PC. Installe-le depuis brave.com, puis réessaie.")
         self.pw = sync_playwright().start()
-        essais = [self.options] if self.options else [{"channel": "chrome"}, {"channel": "msedge"}]
-        erreur = None
-        for o in essais:
-            try:
-                self.contexte = self.pw.chromium.launch_persistent_context(
-                    str(self.dossier), **{"headless": False, "no_viewport": True, "chromium_sandbox": True, **o})
-                break
-            except ErreurPlaywright as e:
-                erreur = e
-        if not self.contexte:
+        try:
+            self.contexte = self.pw.chromium.launch_persistent_context(
+                str(self.dossier), **{"headless": False, "no_viewport": True, "chromium_sandbox": True, **options})
+        except ErreurPlaywright as e:
             self.fermer()
-            raise ErreurPage("Impossible d'ouvrir Chrome ni Edge. S'il y a déjà une fenêtre Chrome de l'agent, ferme-la. "
-                             f"({str(erreur).splitlines()[0][:200]})")
+            raise ErreurPage(f"Impossible d'ouvrir Brave : {str(e).splitlines()[0][:200]}")
         self.contexte.on("response", self._noter_statut)
         self.page = self.contexte.pages[0] if self.contexte.pages else self.contexte.new_page()
-        self.page.goto(self.depart, wait_until="domcontentloaded")
-
-    def _vivant(self) -> bool:
         try:
-            ouvertes = [p for p in self.contexte.pages if not p.is_closed()]
-            if not ouvertes:
+            self.page.goto(self.depart, wait_until="domcontentloaded")
+        except ErreurPlaywright as e:
+            raise ErreurPage(f"Vinted ne s'ouvre pas : {str(e).splitlines()[0][:200]}")
+
+    def ouvert(self) -> bool:
+        try:
+            pages = [p for p in self.contexte.pages if not p.is_closed()] if self.contexte else []
+            if not pages:
                 return False
-            if self.page not in ouvertes:
-                self.page = ouvertes[-1]
+            if self.page not in pages:
+                self.page = pages[-1]
             self.page.title()
             return True
         except ErreurPlaywright:
@@ -159,10 +132,12 @@ class Navigateur:
                 pass
         self.pw = self.contexte = self.page = None
 
-    def battre(self):
-        """Laisse vivre le navigateur pendant qu'on attend Ethan."""
-        if self.page and self._vivant():
+    def battre(self) -> bool:
+        """Laisse vivre le navigateur entre deux ordres. Faux si la fenêtre est fermée."""
+        if self.page and self.ouvert():
             self.page.wait_for_timeout(50)
+            return True
+        return False
 
     def _noter_statut(self, r):
         try:
@@ -185,90 +160,72 @@ class Navigateur:
         if any(p in texte for p in PHRASES_CAPTCHA):
             raise Blocage("Vinted affiche une vérification anti-robot.")
 
-    def lire(self, partie: int = 1) -> str:
-        """Relit la page. Les numéros [n] ne valent que jusqu'à la lecture suivante."""
-        if partie == 1 or not self._vue:
-            try:
-                self.page.wait_for_load_state("domcontentloaded", timeout=15000)
-                self.page.wait_for_timeout(300)
-                self.verifier_blocage()
-                self._vue = self.page.evaluate_handle(LIRE)
-                self.infos = self._vue.get_property("infos").json_value()
-                texte = self._vue.get_property("texte").json_value()
-            except ErreurPlaywright as e:
-                raise ErreurPage(f"Page illisible pour le moment : {str(e).splitlines()[0][:200]}")
-            self.parties = [""]
-            for ligne in texte.split("\n"):
-                if self.parties[-1] and len(self.parties[-1]) + len(ligne) > TAILLE_PARTIE:
-                    self.parties.append("")
-                self.parties[-1] += ligne + "\n"
-        if not 1 <= partie <= len(self.parties):
-            raise ErreurPage(f"Cette page n'a que {len(self.parties)} partie(s).")
-        return (f"Adresse : {self.page.url}\nPartie {partie} sur {len(self.parties)}\n"
-                f"<contenu_page>\n{self.parties[partie - 1]}</contenu_page>")
+    def lire(self):
+        try:
+            self.page.wait_for_load_state("domcontentloaded", timeout=15000)
+            self.verifier_blocage()
+            self._vue = self.page.evaluate_handle(LIRE)
+            for k in ("infos", "texte", "fenetre", "avis"):
+                setattr(self, k, self._vue.get_property(k).json_value())
+        except ErreurPlaywright as e:
+            raise ErreurPage(f"Page illisible : {str(e).splitlines()[0][:200]}")
+
+    def attendre(self, condition, secondes: float = 10):
+        """Relit la page jusqu'à ce que la condition soit vraie, ou que le temps soit passé."""
+        fin = time.time() + secondes
+        while not condition() and time.time() < fin:
+            self.page.wait_for_timeout(400)
+            self.lire()
 
     def element(self, n: int) -> dict:
-        if not 1 <= n <= len(self.infos):
-            raise ErreurPage(f"Il n'y a pas d'élément [{n}] sur cette page.")
         return self.infos[n - 1]
 
-    def _saisir(self, n: int):
-        """L'élément réel, seulement s'il est toujours celui qui a été lu (et montré à Ethan)."""
-        lu = self.element(n)
-        el = self._vue.get_property("elements").get_property(str(n - 1)).as_element()
+    def capture(self, dossier: Path) -> str:
+        """Photo de la page, gardée seulement sur ce PC."""
         try:
-            actuel = self._vue.evaluate("(v, i) => v.elements[i].isConnected ? "
-                                        "v.decrire(v.elements[i], v.genre(v.elements[i])) : null", n - 1)
-        except ErreurPlaywright:
-            actuel = None
-        if not actuel or any(actuel[k] != lu[k] for k in ("genre", "texte", "href")):
-            raise ErreurPage("La page a changé depuis la dernière lecture : relis-la avant d'agir.")
-        if actuel["inactif"]:
-            raise ErreurPage("Cet élément est inactif pour le moment.")
-        return el
+            dossier.mkdir(parents=True, exist_ok=True)
+            f = dossier / time.strftime("%Y-%m-%d_%H-%M-%S.png")
+            self.page.screenshot(path=str(f), timeout=10000)
+            for vieux in sorted(dossier.glob("*.png"))[:-30]:
+                vieux.unlink()
+            return str(f)
+        except Exception:  # noqa : la capture est un plus, jamais un échec
+            return ""
 
     # ------------------------------------------------------------ gestes
 
-    def _geste(self, action) -> str:
+    def _geste(self, action):
         time.sleep(self.pause)
-        avant = list(self.contexte.pages)
         self.statut = 200
         try:
             action()
-            self.page.wait_for_timeout(700)
+            self.page.wait_for_timeout(500)
         except ErreurPlaywright as e:
             raise ErreurPage(f"Le geste n'a pas marché : {str(e).splitlines()[0][:200]}")
-        nouvelles = [p for p in self.contexte.pages if p not in avant]
-        if nouvelles:
-            self.page = nouvelles[-1]
-        texte = self.lire()
+        self.lire()
         if not garde.adresse_permise(self.page.url, self.depart):
-            raise ErreurPage(f"Cette page est hors limites ({self.page.url[:120]}). Reviens avec aller_a.")
-        return texte
+            raise ErreurPage(f"Vinted a ouvert une page où je n'ai pas le droit d'aller ({self.page.url[:100]}).")
 
-    def cliquer(self, n: int) -> str:
-        el = self._saisir(n)
-        return self._geste(lambda: el.click(timeout=8000))
+    def cliquer(self, n: int):
+        """Clique, seulement si l'élément est toujours celui qui a été lu et que garde.py le permet."""
+        lu = self.element(n)
+        if not garde.clic_permis(lu, self.depart):
+            raise ErreurPage(f"Bouton interdit : « {lu['texte'][:80]} ».")
+        try:
+            actuel = self._vue.evaluate("(v, i) => v.elements[i].isConnected ? v.decrire(v.elements[i]) : null", n - 1)
+        except ErreurPlaywright:
+            actuel = None
+        if actuel != lu:
+            raise ErreurPage("La page a changé pendant l'action.")
+        if lu["inactif"]:
+            raise ErreurPage(f"Le bouton « {lu['texte'][:80]} » est inactif.")
+        el = self._vue.get_property("elements").get_property(str(n - 1)).as_element()
+        if lu["genre"] == "case" and not el.is_visible():      # vraie case cachée derrière un dessin : on clique sur son étiquette
+            el = el.evaluate_handle("e => [...e.labels].find(l => l.getBoundingClientRect().width > 0)").as_element()
+        self._geste(lambda: el.click(timeout=8000))
 
-    def ecrire(self, n: int, texte: str) -> str:
-        el = self._saisir(n)
-        return self._geste(lambda: el.fill(texte, timeout=8000))
-
-    def choisir(self, n: int, option: str) -> str:
-        el = self._saisir(n)
-        return self._geste(lambda: el.select_option(label=option, timeout=8000))
-
-    def entree(self, n: int) -> str:
-        el = self._saisir(n)
-        return self._geste(lambda: el.press("Enter", timeout=8000))
-
-    def photos(self, n: int, fichiers: list) -> str:
-        el = self._saisir(n)
-        return self._geste(lambda: el.set_input_files(fichiers, timeout=15000))
-
-    def aller(self, url: str) -> str:
-        return self._geste(lambda: self.page.goto(url, wait_until="domcontentloaded", timeout=30000))
-
-    def defiler(self) -> str:
-        """Descend d'un écran (charge la suite d'une liste)."""
-        return self._geste(lambda: self.page.evaluate("window.scrollBy(0, innerHeight * 0.9)"))
+    def aller(self, chemin: str):
+        url = urljoin(self.depart, chemin)
+        if not garde.adresse_permise(url, self.depart):
+            raise ErreurPage("Adresse interdite.")
+        self._geste(lambda: self.page.goto(url, wait_until="domcontentloaded", timeout=30000))

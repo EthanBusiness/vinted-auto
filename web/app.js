@@ -41,6 +41,7 @@ var ICONES = {
   bestsellers: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   comptes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.5 3.5 5.2"/>',
   acheter: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.5h11L21 7H6"/>',
+  agent: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M10 8l4 2-4 2z"/>',
   envoi: '<path d="M2 6h12v11H2z"/><path d="M14 10h4l4 4v3h-8z"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/>',
   dispo: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M12 8v5M12 16v.5"/>',
   compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
@@ -175,6 +176,7 @@ function routes() {
   if (admin) r.push(["envoi", "envoi", L("Envoi", "Shipping"), c.envoi || 0, ""]);
   if (admin) r.push(["dispo", "dispo", L("Stock Shein", "Shein stock"), c.dispo || 0, ""]);
   if (admin) r.push(["compta", "compta", L("Comptabilité", "Accounting"), 0, ""]);
+  if (admin) r.push(["agent", "agent", L("Test agent", "Agent test"), 0, ""]);
   var g = L("Annonces", "Listings");
   r.push(["ajouter", "ajouter", L("Nouvelle annonce", "New listing"), 0, g]);
   r.push(["verification", "verification", L("Vérification", "Checking"), c.a_verifier || 0, g]);
@@ -208,9 +210,9 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, envoi: pageEnvoi, dispo: pageDispo, verification: pageVerification };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, envoi: pageEnvoi, dispo: pageDispo, agent: pageAgent, verification: pageVerification };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
-  if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta" || h.page === "acheter" || h.page === "envoi" || h.page === "dispo")) { location.hash = "#accueil"; return; }
+  if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta" || h.page === "acheter" || h.page === "envoi" || h.page === "dispo" || h.page === "agent")) { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
   rendreModes();
   rendreAlerteEnvoi();
