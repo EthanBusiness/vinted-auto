@@ -196,6 +196,25 @@ commandes Shein, article par article grâce au SKU, depuis le 1er septembre 2026
 - Repliés sous la liste, pas comptés : les achats Shein pas vendus, et les ventes annulées, suspendues ou écartées.
 - **Télécharger pour Excel** : toutes les lignes dans un fichier.
 
+## Agent Vinted (toi seul, sur ton PC)
+
+Un agent à toi, à part du site : tu écris une demande, il ouvre Chrome et clique sur Vinted à ta place, sur **un seul compte**.
+
+**Le risque** : les conditions de Vinted interdisent les robots et logiciels externes sans son accord. Vinted peut avertir, limiter
+ou bloquer le compte, même si l'agent va doucement. Ne l'utilise jamais avec un compte que tu ne peux pas te permettre de perdre.
+
+1. Double-clique sur **agent.bat** (la première fois, 1 à 2 minutes d'installation). Une page s'ouvre dans ton navigateur.
+2. Colle ta clé Claude si la page la demande, puis clique sur **Ouvrir Chrome** et connecte-toi toi-même à Vinted, une seule fois.
+3. Écris ta demande : « quelles annonces ont plus de 5 favoris ? », « résume mes messages non lus ».
+
+- **Lecture seule** à chaque démarrage : il regarde et ne change rien. Coche **Autoriser les actions** pour publier, répondre,
+  modifier ou supprimer : il te montre chaque action et attend ton « Oui ».
+- **Jamais**, même si tu le demandes : payer, acheter, remplir un mot de passe, créer un compte, sortir de Vinted.
+- **Captcha, vérification ou blocage** : il s'arrête tout de suite. Tu règles ça toi-même, puis tu cliques sur « C'est réglé ».
+- **Photos** pour une annonce : range-les dans `VintedAuto-donnees\agent\photos`, un sous-dossier par article.
+- Chaque demande affiche son coût Claude et s'arrête d'elle-même vers 1 $. Tout ce qu'il fait est noté dans `agent\journal.log`.
+- N'utilise pas l'agent et Scalency en même temps sur le même compte : les annonces pourraient partir en double.
+
 ## Mettre à jour
 
 Page **Réglages** › **Mettre à jour maintenant**. Le site télécharge la dernière version et redémarre tout seul.
@@ -239,4 +258,5 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - Test du ménage des photos en ligne (Supabase) : `python tests/test_menage.py`.
+- Test de l'agent Vinted (faux Vinted, faux Claude, Chromium) : `python tests/test_agent.py` (Python avec `anthropic` et `playwright`).
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.
