@@ -196,6 +196,29 @@ commandes Shein, article par article grâce au SKU, depuis le 1er septembre 2026
 - Repliés sous la liste, pas comptés : les achats Shein pas vendus, et les ventes annulées, suspendues ou écartées.
 - **Télécharger pour Excel** : toutes les lignes dans un fichier.
 
+## Test agent (toi seul)
+
+Onglet **Test agent** : tu donnes un ordre sur le site, et le logiciel **Agent Vinted** l'exécute sur ton PC, dans Brave, en
+cliquant sur les boutons de Vinted. Pas d'IA : des actions fixes, donc rien à payer par ordre. Pour l'instant un seul compte,
+et une seule action : demander le bordereau d'envoi d'une vente.
+
+**Le risque** : les conditions de Vinted interdisent les robots et logiciels externes sans son accord. Vinted peut limiter ou
+bloquer le compte.
+
+1. Installe Brave, puis **AgentVinted-Installation.exe**. Windows peut afficher « Windows a protégé votre ordinateur » (le logiciel
+   n'est pas signé) : **Informations complémentaires** › **Exécuter quand même**.
+2. Dans le logiciel : crée le profil avec le nom du compte Vinted, ouvre Brave, connecte-toi à Vinted, puis **Je suis connecté**.
+3. Sur le site, onglet **Test agent** : **Créer une clé de liaison**, et colle-la dans le logiciel. Elle sert une fois, 10 minutes.
+4. Sur une vente : **Vérifier** ouvre seulement la conversation et dit ce que l'agent voit. **Demander** fait la vraie demande.
+
+- Le logiciel doit rester ouvert (même réduit) et le PC allumé. Un ordre pas pris en 10 minutes est abandonné.
+- Si Vinted demande d'activer le porte-monnaie, le téléphone ou l'adresse, l'agent s'arrête et te le dit : fais-le toi-même.
+- Quand Vinted propose le choix, l'agent prend le bordereau **à imprimer**.
+- **Captcha ou blocage** : tout s'arrête jusqu'à ce que tu cliques sur « C'est réglé » dans le logiciel.
+- Les boutons sont reconnus à leur texte, pas à leur place. Si Vinted change ce texte, l'agent s'arrête, garde une capture dans
+  `VintedAuto-donnees\agent\captures` et te donne les boutons qu'il voit : il suffit de corriger `agent_vinted/recettes.py`.
+- « À vérifier » veut dire que le clic est peut-être passé : regarde la conversation avant de recommencer.
+
 ## Mettre à jour
 
 Page **Réglages** › **Mettre à jour maintenant**. Le site télécharge la dernière version et redémarre tout seul.
@@ -239,4 +262,6 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - Test du ménage des photos en ligne (Supabase) : `python tests/test_menage.py`.
+- Test de l'onglet Test agent et du logiciel (faux Vinted, faux Scalency, navigateur) : `python tests/test_agent.py` (Python avec `playwright`).
+- Logiciel Windows : `python -m agent_vinted.serveur` ; l'installateur est fabriqué par GitHub (`.github/workflows/agent.yml`).
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.

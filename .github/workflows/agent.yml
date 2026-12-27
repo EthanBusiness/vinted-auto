@@ -1,0 +1,68 @@
+# Fabrique l'installateur Windows d'Agent Vinted, après le test complet sous Windows avec le vrai Brave (faux Vinted).
+name: Agent Vinted (Windows)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["agent_vinted/**", "installateur/**", "vinted_auto/agent.py", "tests/test_agent.py", ".github/workflows/agent.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements.txt -r agent_vinted/requirements.txt
+      - run: choco install brave -y --no-progress
+      - name: Trajet complet (site, logiciel, Brave, faux Vinted)
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          export CHROMIUM="$(python -c 'from agent_vinted.navigateur import brave_exe; print(brave_exe())')"
+          echo "Brave : $CHROMIUM"; test -n "$CHROMIUM"
+          python tests/test_agent.py
+  installateur:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r agent_vinted/requirements.txt pyinstaller
+      - run: choco install brave -y --no-progress
+      - run: pyinstaller installateur/AgentVinted.py --noconfirm --noconsole --name AgentVinted --paths . --icon web/icone.ico --add-data "agent_vinted/page.html;agent_vinted" --collect-all playwright
+      - name: Installateur
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = python -c "import agent_vinted; print(agent_vinted.VERSION)"
+          & $iscc "/DVersion=$v" installateur\agent.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Essai du logiciel installé (sa fenêtre, puis Brave)
+        shell: pwsh
+        env:
+          AGENT_ADRESSE: http://127.0.0.1:8010/
+        run: |
+          Start-Process sortie\AgentVinted-Installation.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait
+          Start-Process "$env:LOCALAPPDATA\Programs\AgentVinted\AgentVinted.exe"
+          $h = @{ "X-Agent" = "1" }
+          $ok = $false
+          foreach ($i in 1..40) { try { Invoke-RestMethod http://127.0.0.1:8010/etat | Out-Null; $ok = $true; break } catch { Start-Sleep 1 } }
+          if (-not $ok) { throw "Le logiciel ne démarre pas" }
+          Invoke-RestMethod http://127.0.0.1:8010/profil -Method Post -Headers $h -ContentType application/json -Body '{"compte":"essai"}' | Out-Null
+          Invoke-RestMethod http://127.0.0.1:8010/ouvrir -Method Post -Headers $h -ContentType application/json -Body '{}' | Out-Null
+          foreach ($i in 1..40) { $e = Invoke-RestMethod http://127.0.0.1:8010/etat; if ($e.brave) { break }; Start-Sleep 1 }
+          $e | ConvertTo-Json -Depth 5
+          Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle | Format-Table | Out-String
+          if (-not $e.brave) { throw "Brave ne s'ouvre pas" }
+          if (-not (Get-Process AgentVinted -ErrorAction SilentlyContinue)) { throw "Le logiciel s'est fermé" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AgentVinted-Installation
+          path: sortie/AgentVinted-Installation.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

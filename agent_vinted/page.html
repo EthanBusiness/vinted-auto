@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Vinted</title>
+<style>
+  :root { color-scheme: light dark; --fond: light-dark(#f4f5f3, #16181a); --carte: light-dark(#fff, #202326);
+    --texte: light-dark(#1b1e20, #ecedea); --doux: light-dark(#62676b, #a2a7ab); --trait: light-dark(#dcdfda, #363a3e);
+    --vert: light-dark(#0b6b63, #4fc3b8); --survert: light-dark(#fff, #0f1f1d); --rouge: light-dark(#a4271c, #ff9b8e); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 20px 40px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; flex: 1; } h2 { font-size: 16px; margin: 0; flex: 1; }
+  section { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+  .tete, .rang { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  p { margin: 8px 0 14px; } p:last-child { margin-bottom: 0; }
+  small, .doux { color: var(--doux); font-size: 13px; }
+  .etat { font-size: 13px; font-weight: 600; color: var(--doux); display: inline-flex; align-items: center; gap: 7px; }
+  .etat::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; }
+  .etat.ok { color: var(--vert); } .etat.ok::before { background: currentColor; } .etat.non { color: var(--rouge); }
+  button, input { font: inherit; color: inherit; border: 1px solid var(--trait); border-radius: 8px; background: var(--fond); padding: 9px 15px; }
+  input { flex: 1 1 240px; min-width: 0; background: var(--carte); } button { cursor: pointer; }
+  button:hover { border-color: var(--doux); } button:disabled { opacity: .5; cursor: default; }
+  .plein { background: var(--vert); border-color: var(--vert); color: var(--survert); font-weight: 600; }
+  .lien { background: none; border: 0; padding: 4px 0; color: var(--doux); text-decoration: underline; font-size: 13px; }
+  :focus-visible { outline: 2px solid var(--vert); outline-offset: 2px; }
+  #alerte { border-color: var(--rouge); } #alerte p, #refus { color: var(--rouge); font-weight: 600; }
+  #journal { list-style: none; margin: 12px 0 0; padding: 0; max-height: 300px; overflow: auto; }
+  #journal li { display: grid; grid-template-columns: 68px 1fr; padding: 6px 0; border-top: 1px solid var(--trait); overflow-wrap: anywhere; white-space: pre-wrap; }
+  #journal time { color: var(--doux); font-size: 13px; font-variant-numeric: tabular-nums; }
+  #journal .ordre { font-weight: 600; } #journal .ok { color: var(--vert); } #journal .erreur { color: var(--rouge); }
+  [hidden] { display: none !important; }
+</style>
+<main>
+  <header><h1>Agent Vinted</h1><span class="etat" id="global"></span><button id="arreter" hidden>Arrêter</button></header>
+  <p id="refus" role="alert" hidden></p>
+  <section id="alerte" hidden><p></p><button class="plein" data-poster="/debloquer">C'est réglé</button></section>
+
+  <section>
+    <div class="tete"><h2>Ton profil</h2><span class="etat" id="eProfil"></span></div>
+    <form id="creer" hidden>
+      <p>Écris le nom de ton compte Vinted, exactement comme sur ton profil.</p>
+      <div class="rang"><input name="compte" aria-label="Nom du compte Vinted" placeholder="Exemple : moncompte" autocomplete="off" spellcheck="false"><button class="plein">Créer le profil</button></div>
+    </form>
+    <div id="profil" hidden>
+      <p id="aideProfil"></p>
+      <div class="rang"><button id="ouvrir" data-poster="/ouvrir">Ouvrir Brave</button><button class="plein" id="connecte" data-poster="/connecte">Je suis connecté</button></div>
+      <button class="lien" id="supprimer">Supprimer ce profil du PC</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="tete"><h2>Liaison avec Vinted Auto</h2><span class="etat" id="eSite"></span></div>
+    <p id="aideSite"></p>
+    <form id="relier" class="rang"><input name="cle" type="password" aria-label="Clé de liaison" placeholder="Colle la clé ici" autocomplete="off"><button class="plein">Relier</button></form>
+    <button class="lien" id="changer">Changer de site</button>
+  </section>
+
+  <section>
+    <h2>Activité</h2>
+    <p class="doux" id="rien">Rien pour le moment. Donne un ordre depuis l'onglet « Test agent » du site.</p>
+    <ol id="journal" reversed></ol>
+  </section>
+  <small id="pied"></small>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let dernier = 0, changer = false, occupe = false;
+function refus(t) { $("refus").textContent = t || ""; $("refus").hidden = !t; }
+async function poster(chemin, corps = {}) {
+  refus();
+  try {
+    const r = await fetch(chemin, {method: "POST", headers: {"X-Agent": "1", "Content-Type": "application/json"}, body: JSON.stringify(corps)});
+    if (!r.ok) refus((await r.json()).erreur);
+    return r.ok;
+  } catch { refus("Le logiciel ne répond plus : ferme cette fenêtre et relance-le."); return false; }
+  finally { lire(); }
+}
+function etat(id, texte, genre) { $(id).textContent = texte; $(id).className = "etat " + (genre || ""); }
+async function lire() {
+  if (occupe) return; occupe = true;
+  try {
+    const e = await (await fetch("/etat")).json();
+    const pret = e.compte && e.connecte && !e.blocage && e.site_ok;
+    etat("global", e.travaille ? "Au travail" : pret ? "Prêt" : "Pas encore prêt", pret ? "ok" : "");
+    $("arreter").hidden = !e.travaille;
+    $("alerte").hidden = !e.blocage; $("alerte").firstElementChild.textContent = e.blocage + " Règle-le toi-même dans Brave. Aucun ordre ne partira avant.";
+    $("creer").hidden = !!e.compte; $("profil").hidden = !e.compte;
+    etat("eProfil", !e.compte ? "À créer" : e.connecte ? e.compte : e.compte + ", à connecter", e.compte && e.connecte ? "ok" : "");
+    $("aideProfil").textContent = !e.brave_installe ? "Brave n'est pas installé sur ce PC. Installe-le depuis brave.com, puis reviens ici."
+      : e.connecte ? "Brave s'ouvre tout seul quand un ordre arrive. Tu peux aussi l'ouvrir pour regarder ton compte."
+      : "Ouvre Brave et connecte-toi à Vinted dans la fenêtre qui s'affiche, puis clique sur « Je suis connecté ».";
+    $("connecte").hidden = e.connecte; $("connecte").disabled = !e.brave;
+    $("ouvrir").className = e.connecte || e.brave ? "" : "plein";
+    $("relier").hidden = e.lie && !changer; $("changer").hidden = !e.lie || changer;
+    etat("eSite", !e.lie ? "À relier" : e.site_ok ? "Relié" : "Hors ligne", e.site_ok ? "ok" : e.lie ? "non" : "");
+    $("aideSite").textContent = e.lie && !changer ? (e.site_ok ? e.site + " peut envoyer des ordres à ce PC. Garde cette fenêtre ouverte, même réduite." : e.site_erreur || "Connexion au site…")
+      : (e.site_erreur && !e.lie ? e.site_erreur + " " : "") + "Sur le site, ouvre l'onglet « Test agent », crée une clé et colle-la ici.";
+    $("rien").hidden = !!e.lignes.length;
+    for (const l of e.lignes.filter(l => l.n > dernier)) {
+      const li = document.createElement("li"), t = document.createElement("time"), s = document.createElement("span");
+      li.className = l.genre; t.textContent = l.quand; s.textContent = l.texte; li.append(t, s); $("journal").prepend(li); dernier = l.n;
+    }
+    $("pied").textContent = "Version " + e.version + ". Tes données restent dans " + e.dossier;
+  } catch {} finally { occupe = false; }
+}
+document.querySelectorAll("[data-poster]").forEach(b => b.addEventListener("click", () => poster(b.dataset.poster)));
+$("arreter").onclick = () => poster("/arret");
+$("changer").onclick = () => { changer = true; lire(); };
+$("supprimer").onclick = () => confirm("Supprimer ce profil du PC ? Tu devras te reconnecter à Vinted.") && poster("/profil/supprimer");
+$("creer").onsubmit = e => { e.preventDefault(); poster("/profil", {compte: e.target.compte.value}); };
+$("relier").onsubmit = async e => { e.preventDefault(); const c = e.target.cle; if (await poster("/relier", {cle: c.value})) { changer = false; lire(); } c.value = ""; };
+lire(); setInterval(lire, 1000);
+</script>
+</html>
