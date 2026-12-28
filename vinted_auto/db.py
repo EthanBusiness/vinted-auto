@@ -125,6 +125,9 @@ CREATE TABLE IF NOT EXISTS agent_ordres (
     id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, commande TEXT, compte TEXT, titre TEXT DEFAULT '', acheteur TEXT DEFAULT '',
     conversation TEXT, etat TEXT DEFAULT 'attente', message TEXT DEFAULT '', cree REAL, maj REAL
 );
+-- Onglet « Recherche produits » (recherche.py) : une ligne par recherche ; donnees = niches, produits et prix trouvés (JSON).
+-- L'état est celui du dernier ordre donné au PC (agent_ordres, type « recherche », commande = numéro de la recherche)
+CREATE TABLE IF NOT EXISTS recherches (id INTEGER PRIMARY KEY AUTOINCREMENT, cree REAL, maj REAL, donnees TEXT);
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """

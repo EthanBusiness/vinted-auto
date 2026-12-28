@@ -27,14 +27,14 @@ class _SansRedirection(urllib.request.HTTPRedirectHandler):
 _ouvreur = urllib.request.build_opener(_SansRedirection)
 
 
-def appeler(site: str, chemin: str, corps: dict, jeton: str = "") -> dict:
+def appeler(site: str, chemin: str, corps: dict, jeton: str = "", delai: int = 20) -> dict:
     if not adresse_sure(site):
         raise ErreurSite("L'adresse du site n'est pas sûre (https attendu).")
     r = urllib.request.Request(site + "/api/agent/pc/" + chemin, json.dumps(corps).encode(), {
         "Content-Type": "application/json", "X-Vinted-Auto": "1", "User-Agent": "AgentVinted/" + VERSION,
         **({"Authorization": "Bearer " + jeton} if jeton else {})})
     try:
-        with _ouvreur.open(r, timeout=20) as rep:
+        with _ouvreur.open(r, timeout=delai) as rep:
             return json.loads(rep.read() or b"{}")
     except urllib.error.HTTPError as e:
         try:

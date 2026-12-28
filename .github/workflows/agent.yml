@@ -3,7 +3,7 @@ name: Agent Vinted (Windows)
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["agent_vinted/**", "installateur/**", "vinted_auto/agent.py", "tests/test_agent.py", ".github/workflows/agent.yml"]
+    paths: ["agent_vinted/**", "installateur/**", "vinted_auto/agent.py", "vinted_auto/recherche.py", "tests/test_agent.py", "tests/test_recherche.py", ".github/workflows/agent.yml"]
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,7 @@ jobs:
           export CHROMIUM="$(python -c 'from agent_vinted.navigateur import brave_exe; print(brave_exe())')"
           echo "Brave : $CHROMIUM"; test -n "$CHROMIUM"
           python tests/test_agent.py
+          python tests/test_recherche.py
   installateur:
     runs-on: windows-latest
     timeout-minutes: 20
