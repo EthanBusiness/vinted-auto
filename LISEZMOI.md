@@ -219,6 +219,22 @@ bloquer le compte.
   `VintedAuto-donnees\agent\captures` et te donne les boutons qu'il voit : il suffit de corriger `agent_vinted/recettes.py`.
 - « À vérifier » veut dire que le clic est peut-être passé : regarde la conversation avant de recommencer.
 
+## Recherche produits (toi seul)
+
+Onglet **Recherche produits** : l'agent ouvre des pages de recherche dans Brave sur ton PC, avec le compte du logiciel Agent Vinted
+(version 1.1.0 au moins), et envoie ce qu'il trouve ici.
+
+1. Écris jusqu'à 5 niches, ou clique sur **Laisser l'agent choisir** (il part de tes ventes des 30 derniers jours).
+2. Pour chaque niche, il lit une page Vinted. Claude retient 2 produits au plus parmi les plus aimés, sans marque.
+3. Il cherche chaque produit sur Shein et Temu, et Claude compare les photos. **Préparer l'annonce** met le lien dans Nouvelle annonce.
+
+- **Le risque** : Vinted interdit les robots sans son accord et peut bloquer le compte, même si l'agent ne fait que lire.
+- Il ne clique sur rien et n'achète rien. **Captcha** sur Vinted, Shein ou Temu : tout s'arrête. Règle-le dans Brave, clique sur
+  « C'est réglé » dans le logiciel, puis **Reprendre où elle en était**.
+- Si Temu ou Shein demande de se connecter, connecte-toi toi-même dans la fenêtre Brave de l'agent.
+- Les favoris montrent l'intérêt des acheteurs, pas des ventes. La marge ne compte ni livraison, ni douane, ni emballage.
+- L'IA utilise ta clé Claude. Son coût est affiché, et chaque recherche s'arrête à 0,20 $ (`PLAFOND_USD` dans `vinted_auto/recherche.py`).
+
 ## Mettre à jour
 
 Page **Réglages** › **Mettre à jour maintenant**. Le site télécharge la dernière version et redémarre tout seul.
@@ -263,5 +279,6 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - Test du ménage des photos en ligne (Supabase) : `python tests/test_menage.py`.
 - Test de l'onglet Test agent et du logiciel (faux Vinted, faux Scalency, navigateur) : `python tests/test_agent.py` (Python avec `playwright`).
+- Test de la recherche produits (faux Vinted, Shein, Temu et Claude) : `python tests/test_recherche.py` (Python avec `playwright` et `anthropic`).
 - Logiciel Windows : `python -m agent_vinted.serveur` ; l'installateur est fabriqué par GitHub (`.github/workflows/agent.yml`).
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.

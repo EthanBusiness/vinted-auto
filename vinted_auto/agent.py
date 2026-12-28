@@ -14,7 +14,7 @@ import secrets
 import threading
 import time
 
-from . import compta, config, db, scalency
+from . import compta, config, db, recherche, scalency
 
 DUREE_CLE, DUREE_ATTENTE, SILENCE_MAX, PC_VU = 600, 600, 300, 20
 TYPES = {"verifier": "Vérification sans rien demander", "bordereau": "Demande du bordereau d'envoi"}
@@ -77,15 +77,31 @@ def r_delier(h):
     h.json({"ok": True})
 
 
+def verifier_pc():
+    if time.time() - PC["vu"] > PC_VU:
+        raise ValueError("Ton PC n'est pas connecté : ouvre le logiciel Agent Vinted.")
+    if not PC["pret"]:
+        raise ValueError(PC["raison"] or "Le logiciel du PC n'est pas prêt.")
+
+
+def donner(type_: str, commande: str, titre: str = "", acheteur: str = "", conversation: str = "") -> int:
+    """Met un ordre en attente pour le PC. Un seul à la fois."""
+    _menage()
+    with _verrou:
+        if db.q1("SELECT 1 FROM agent_ordres WHERE etat IN ('attente', 'en_cours')"):
+            raise ValueError("Un ordre est déjà en cours : attends qu'il finisse.")
+        t = time.time()
+        return db.ex("INSERT INTO agent_ordres(type, commande, compte, titre, acheteur, conversation, etat, message, cree, maj) "
+                     "VALUES (?, ?, ?, ?, ?, ?, 'attente', 'Envoyé au PC…', ?, ?)",
+                     (type_, commande, PC["compte"], titre, acheteur, conversation, t, t))
+
+
 def r_ordre(h):
     d = h.corps_json()
     type_, commande = d.get("type"), str(d.get("commande") or "")
     if type_ not in TYPES:
         raise ValueError("Commande inconnue.")
-    if time.time() - PC["vu"] > PC_VU:
-        raise ValueError("Ton PC n'est pas connecté : ouvre le logiciel Agent Vinted.")
-    if not PC["pret"]:
-        raise ValueError(PC["raison"] or "Le logiciel du PC n'est pas prêt.")
+    verifier_pc()
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", commande):
         raise ValueError("Vente introuvable : actualise la page.")
     o = scalency.appel("GET", f"/orders/{commande}")       # relue maintenant : elle a pu être annulée entre-temps
@@ -98,14 +114,7 @@ def r_ordre(h):
     conversation = str(o.get("conversation_id") or "")
     if not re.fullmatch(r"[A-Za-z0-9-]{1,60}", conversation):
         raise ValueError("Scalency ne donne pas la conversation de cette vente.")
-    _menage()
-    with _verrou:
-        if db.q1("SELECT 1 FROM agent_ordres WHERE etat IN ('attente', 'en_cours')"):
-            raise ValueError("Un ordre est déjà en cours : attends qu'il finisse.")
-        t = time.time()
-        id_ = db.ex("INSERT INTO agent_ordres(type, commande, compte, titre, acheteur, conversation, etat, message, cree, maj) "
-                    "VALUES (?, ?, ?, ?, ?, ?, 'attente', 'Envoyé au PC…', ?, ?)",
-                    (type_, commande, PC["compte"], o.get("title") or "", o.get("buyer_login") or "", conversation, t, t))
+    id_ = donner(type_, commande, o.get("title") or "", o.get("buyer_login") or "", conversation)
     h.json({"ok": True, "id": id_})
 
 
@@ -134,6 +143,8 @@ def pc(h, chemin: str):
         return _attendre(h, d)
     if chemin == "/api/agent/pc/etat":
         return _etat(h, d)
+    if chemin == "/api/agent/pc/recherche":
+        return h.json(recherche.recevoir(d))
     h.json({"erreur": "Adresse inconnue."}, 404)
 
 

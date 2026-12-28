@@ -91,7 +91,17 @@ def page_shein(goods_id, sn):
 def reponse_claude(corps):
     texte_user = json.dumps(corps.get("messages", []), ensure_ascii=False)
     fmt = (corps.get("output_config") or {}).get("format")
-    if fmt and "TRI_PHOTOS" in texte_user:
+    tache = str(corps.get("system") or "")
+    if "NICHES_VINTED" in tache:
+        texte = json.dumps({"niches": ["broche dorée", "rideau dentelle", "broche dorée"]})
+    elif "CHOIX_PRODUITS" in tache:      # la première annonce sans marque, et un numéro qui n'existe pas
+        textes = [b["text"] for b in corps["messages"][0]["content"] if b["type"] == "text" and b["text"].startswith("N°")]
+        n = next((i for i, t in enumerate(textes, 1) if "marque" not in t), 0)
+        texte = json.dumps({"produits": [{"numero": n, "nom": "Produit " + str(n), "requete": "produit " + str(n)}, {"numero": 99, "nom": "x", "requete": "x"}] if n else []})
+    elif "COMPARER_PRODUITS" in tache:   # le même titre que l'annonce Vinted, sinon rien
+        textes = [b["text"].split(" : ", 1)[1].split(" · ")[0] for b in corps["messages"][0]["content"] if b["type"] == "text" and b["text"].startswith("N°")]
+        texte = json.dumps({"numero": textes[1:].index(textes[0]) + 1 if textes[0] in textes[1:] else 0, "ressemblance": "identique"})
+    elif fmt and "TRI_PHOTOS" in texte_user:
         import base64
         photos = [b for b in corps["messages"][0]["content"] if b.get("type") == "image"]
         garder = [i for i, b in enumerate(photos) if b"guide02" not in base64.b64decode(b["source"]["data"])]

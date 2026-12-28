@@ -82,6 +82,7 @@ class Navigateur:
     def __init__(self, dossier: Path, depart: str, pause: float = PAUSE, options: dict = None):
         self.dossier, self.depart, self.pause, self.options = dossier, depart, pause, options or {}
         self.pw = self.contexte = self.page = None
+        self.nom = "Vinted"      # site ouvert, pour les messages (Shein ou Temu pendant une recherche produits)
         self.statut = 200
         self._vue, self.infos, self.texte, self.fenetre, self.avis = None, [], "", "", ""
 
@@ -150,15 +151,15 @@ class Navigateur:
 
     def verifier_blocage(self):
         if self.statut in (403, 429):
-            raise Blocage(f"Vinted a refusé la page (code {self.statut}).")
+            raise Blocage(f"{self.nom} a refusé la page (code {self.statut}).")
         s = self.page.evaluate(SIGNES)
         if any(c in s["cadres"] for c in CADRES_CAPTCHA):
-            raise Blocage("Vinted affiche une vérification anti-robot (captcha).")
+            raise Blocage(f"{self.nom} affiche une vérification anti-robot (captcha).")
         texte = garde.simple(s["titres"] + "\n" + s["court"])
         if any(p in texte for p in PHRASES_COMPTE):
-            raise Blocage("Vinted affiche un blocage ou une vérification du compte.")
+            raise Blocage(f"{self.nom} affiche un blocage ou une vérification du compte.")
         if any(p in texte for p in PHRASES_CAPTCHA):
-            raise Blocage("Vinted affiche une vérification anti-robot.")
+            raise Blocage(f"{self.nom} affiche une vérification anti-robot.")
 
     def lire(self):
         try:
@@ -204,7 +205,7 @@ class Navigateur:
             raise ErreurPage(f"Le geste n'a pas marché : {str(e).splitlines()[0][:200]}")
         self.lire()
         if not garde.adresse_permise(self.page.url, self.depart):
-            raise ErreurPage(f"Vinted a ouvert une page où je n'ai pas le droit d'aller ({self.page.url[:100]}).")
+            raise ErreurPage(f"{self.nom} a ouvert une page où je n'ai pas le droit d'aller ({self.page.url[:100]}).")
 
     def cliquer(self, n: int):
         """Clique, seulement si l'élément est toujours celui qui a été lu et que garde.py le permet."""

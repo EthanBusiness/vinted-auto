@@ -11,7 +11,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, recettes, site
+from . import VERSION, recettes, recherche, site
 from .navigateur import PAUSE, Blocage, ErreurPage, Navigateur, brave_exe
 
 PORT = int(os.environ.get("AGENT_PORT", "8010"))
@@ -20,7 +20,7 @@ DOSSIER = Path(os.environ.get("AGENT_DOSSIER") or Path.home() / "VintedAuto-donn
 OPTIONS = json.loads(os.environ.get("AGENT_NAVIGATEUR") or "{}")      # réservé aux tests : navigateur sans fenêtre
 RYTHME = float(os.environ.get("AGENT_RYTHME", "3"))                    # secondes entre deux demandes au site
 PAGE = Path(__file__).with_name("page.html")
-NOMS = {"verifier": "Vérification", "bordereau": "Bordereau d'envoi"}
+NOMS = {"verifier": "Vérification", "bordereau": "Bordereau d'envoi", "recherche": "Recherche produits"}
 
 
 class Etat:
@@ -57,7 +57,7 @@ class Etat:
         if not g["compte"]:
             return "Crée d'abord le profil dans le logiciel Agent Vinted."
         if g["blocage"]:
-            return "Vinted a bloqué l'agent : règle-le dans Brave, puis clique sur « C'est réglé » dans le logiciel."
+            return "L'agent est bloqué. " + g["blocage"] + " Règle-le dans Brave, puis clique sur « C'est réglé » dans le logiciel."
         if not g["connecte"]:
             return "Connecte-toi à Vinted dans Brave, puis clique sur « Je suis connecté » dans le logiciel."
         return "Le logiciel est occupé." if self.occupe else ""
@@ -105,9 +105,12 @@ class Pilote(threading.Thread):
                 raise ErreurPage("Arrêté par toi.")
             etat.dire(texte)
             rendre(etat, ordre["id"], "en_cours", texte)
-        etat.dire(f"Ordre reçu : {NOMS.get(ordre['type'], ordre['type'])} · {ordre['titre']} ({ordre['acheteur']})", "ordre")
+        etat.dire(f"Ordre reçu : {NOMS.get(ordre['type'], ordre['type'])} · {ordre['titre']}{' (' + ordre['acheteur'] + ')' if ordre['acheteur'] else ''}", "ordre")
         try:
             action = recettes.ACTIONS.get(ordre["type"])
+            if ordre["type"] == "recherche":
+                def action(nav, ordre, dire):
+                    recherche.chercher(nav, ordre, dire, lambda corps: demander(etat, corps))
             if not action:
                 raise recettes.Fin("echec", "Ce logiciel ne connaît pas cette action : installe la dernière version.")
             if ordre["compte"].lower() != etat.garde["compte"].lower():
@@ -126,6 +129,8 @@ class Pilote(threading.Thread):
             fin = ("echec", str(e))
         except Exception as e:  # noqa
             fin = ("incertain", f"Erreur inattendue ({type(e).__name__}) : {str(e)[:200]}. Regarde la conversation dans Brave.")
+            if ordre["type"] == "recherche":      # rien n'a été cliqué : aucun doute sur Vinted
+                fin = ("echec", f"Erreur inattendue ({type(e).__name__}) : {str(e)[:200]}.")
         if fin[0] not in ("fait", "deja"):
             f = nav.capture(DOSSIER / "captures")
             if f:
@@ -143,6 +148,18 @@ def rendre(etat: Etat, id_: int, statut: str, message: str):
         if statut != "en_cours":
             with etat.verrou:
                 etat.retenir(a_rendre=g["a_rendre"] + [[id_, statut, message]])
+
+
+def demander(etat: Etat, corps: dict) -> dict:
+    """Recherche produits : envoie une page lue au site, qui la fait trier par l'IA (jusqu'à 2 minutes) et donne la page suivante."""
+    g = etat.garde
+    for essai in range(3):
+        try:
+            return site.appeler(g["site"], "recherche", corps, g["jeton"], 200)
+        except site.ErreurSite as e:
+            if e.http not in (0, 502, 503, 504) or essai == 2:      # le site redémarre parfois quelques secondes
+                raise ErreurPage(str(e))
+            time.sleep(RYTHME * 4)
 
 
 class Ecoute(threading.Thread):

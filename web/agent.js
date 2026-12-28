@@ -76,7 +76,7 @@ function pageAgent() {
     if (!r.ordres.length) return "";
     return '<div class="carte"><h2 style="margin-top:0">' + L("Ordres envoyés", "Orders sent") + '</h2><div class="tableau"><table><tbody>' + r.ordres.map(function (o) {
       var e = ETATS[o.etat] || [o.etat, ""];
-      return "<tr><td>" + heure(o.cree) + '</td><td><span class="badge b-' + e[1] + '">' + esc(e[0]) + "</span></td><td><b>" + (o.type === "bordereau" ? L("Bordereau", "Label") : L("Vérification", "Check")) + "</b> · " + esc(o.titre) +
+      return "<tr><td>" + heure(o.cree) + '</td><td><span class="badge b-' + e[1] + '">' + esc(e[0]) + "</span></td><td><b>" + (o.type === "recherche" ? L("Recherche", "Research") : o.type === "bordereau" ? L("Bordereau", "Label") : L("Vérification", "Check")) + "</b> · " + esc(o.titre) +
         '<div style="white-space:pre-wrap">' + esc(o.message) + '</div></td><td class="n">' + (o.etat === "attente" ? '<button class="petit" data-annuler="' + o.id + '">' + L("Annuler", "Cancel") + "</button>" : "") + "</td></tr>";
     }).join("") + "</tbody></table></div></div>";
   }
