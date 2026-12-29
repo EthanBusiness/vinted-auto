@@ -8,17 +8,20 @@ Le champ « deadline » de Scalency ne suffit pas : 12 h avant cette date, Scale
 - Cas 3 « À vérifier »      : pas de clic connu et deadline passée → on ne sait pas : en tout premier, jamais écartée.
 Scalency annule la vente 60 minutes avant la limite.
 
-Les étapes (flow.steps) ne sont pas dans l'API publique (GET /orders) : elles viennent de la page Commandes du site.
-Si Scalency refuse cette lecture, on garde les dernières étapes connues et la page Envoi le dit. Sans étapes (« etapes » = None) :
+Les étapes (flow.steps) ne sont pas dans l'API publique (GET /orders) : elles viennent de la page Commandes du site
+(/api/orders/table), qui demande d'être connecté : l'extension Chrome les lit dans la session d'Ethan (extension/scalency.js).
+Si elle n'y arrive pas, on garde les dernières étapes connues et la page Envoi le dit. Sans étapes (« etapes » = None) :
 - une date limite repoussée d'autre chose que 3 ou 5 jours de semaine est la limite de dépôt posée par Vinted après le clic
   (vérifié sur les 4 ventes de ce genre parmi 180 lues le 2026-12-29) ;
 - les ventes « à vérifier » sont classées entre elles par limite probable, comme si le clic avait été fait à l'heure."""
 import json
+import re
+import threading
 import time
 from calendar import timegm
 from datetime import datetime, timedelta, timezone
 
-from . import db, scalency
+from . import db
 
 A_ENVOYER = ("payment_received", "label_sent", "label_ordering", "label_failed")
 JOURS_DEPOT = 4
@@ -28,7 +31,6 @@ URGENT = 48 * 3600
 # Vente « à vérifier » dont la limite estimée est passée depuis plus d'une semaine : toujours montrée, mais elle ne prend
 # plus un article reçu à une vente qui peut encore être sauvée (Scalency garde des ventes mortes depuis des mois).
 MORTE = 7 * 86400
-ETAT = {"etapes_erreur": ""}
 
 
 def ts(iso) -> float:
@@ -68,7 +70,7 @@ def delai(u: dict, maintenant: float | None = None) -> dict:
     probable = plus_jours_semaine(prevue - AVANT_CLIC) if prevue else 0.0
     if clics:
         cas, vraie = 1, plus_jours_semaine(max(clics))
-    elif u.get("etapes") is None and u.get("depot"):
+    elif u.get("depot"):
         cas, vraie = 1, prevue
     elif prevue > now:
         cas, vraie = 2, probable
@@ -90,76 +92,69 @@ def priorite(d: dict, date_vente: str) -> tuple:
     return 1, d["annulation"], date_vente or ""
 
 
-# ---------------------------------------------------------------- lecture dans Scalency
+# ---------------------------------------------------------------- étapes lues par l'extension
 
-def _pages(etat: str) -> dict:
-    res, page = {}, 1
-    while page <= 100:
-        r = scalency.appel_site("GET", "/api/orders/table", params={"state": etat, "page": page})
-        lues = r.get("orders")
-        if not isinstance(lues, list):
-            raise scalency.ErreurScalency("réponse inattendue de la page Commandes.")
-        for o in lues:
-            res[str(o.get("id"))] = [{"key": e.get("key"), "at": e.get("at")} for e in (o.get("flow") or {}).get("steps") or []]
-        if not lues or page * int(r.get("per_page") or 50) >= int(r.get("total") or 0):
-            return res
-        page += 1
-    raise scalency.ErreurScalency("trop de ventes en cours à lire.")
-
-
-def lire_etapes() -> dict:
-    """{commande: étapes} des ventes en cours. En cas de refus ou de panne : les dernières connues, et ETAT le dit."""
-    c = db.q1("SELECT valeur FROM cache WHERE cle = 'envoi_etapes'")
-    connues = json.loads(c["valeur"]) if c else {}
-    try:
-        lues = {**_pages("expired"), **_pages("active")}      # « expired » : deadline dépassée pour Scalency, parfois encore à déposer
-    except (scalency.ErreurScalency, ValueError, TypeError, AttributeError) as e:
-        ETAT["etapes_erreur"] = str(e) or "lecture impossible."
-        return connues
-    ETAT["etapes_erreur"] = ""
-    db.cache_set("envoi_etapes", lues)
-    return lues
-
-
+FRAICHEUR = 30 * 60          # relues par l'extension toutes les 30 minutes
+PERIMEES = 3 * 3600          # au-delà, la page Envoi le dit
 RELECTURES = 10              # par passage
 ENTRE_RELECTURES = 2 * 3600  # par vente
+_verrou = threading.Lock()
 
 
-def relire(unites: list, patience: float = 60, pause: float = 5) -> int:
-    """Cas 3 : demande à Scalency de relire ces ventes sur Vinted, puis attend un peu. Renvoie le nombre de demandes acceptées."""
-    if ETAT["etapes_erreur"]:
-        return 0             # sans les étapes, presque tout serait « à vérifier »
+def etapes_connues() -> dict:
+    c = db.q1("SELECT valeur FROM cache WHERE cle = 'envoi_etapes'")
+    return json.loads(c["valeur"]) if c else {}
+
+
+def etat_lecture() -> dict:
+    """{lue_le, erreur, a_jour} pour la page Envoi."""
+    c = db.q1("SELECT quand FROM cache WHERE cle = 'envoi_etapes'")
+    lue = c["quand"] if c else 0
+    e = json.loads(db.reglage("envoi_etapes_etat") or "{}")
+    return {"lue_le": lue, "erreur": e.get("erreur") or "", "a_jour": time.time() - lue < PERIMEES}
+
+
+def a_lire_auto(version: str) -> bool:
+    """Vrai si une extension 3.12 ou plus doit lire les étapes maintenant (une seule à la fois)."""
+    if [int(x) for x in re.findall(r"\d+", version)[:2]] < [3, 12]:
+        return False
+    now = time.time()
+    with _verrou:
+        e = json.loads(db.reglage("envoi_etapes_etat") or "{}")
+        if now - max(e.get("demandee_le") or 0, etat_lecture()["lue_le"]) < FRAICHEUR:
+            return False
+        db.set_reglage("envoi_etapes_etat", json.dumps(dict(e, demandee_le=now), ensure_ascii=False))
+    return True
+
+
+def recevoir(etapes) -> None:
+    """Remplace les étapes connues. Refusé en bloc si c'est illisible : mieux vaut garder les anciennes."""
+    if not isinstance(etapes, dict) or len(etapes) > 5000:
+        raise ValueError("Étapes illisibles.")
+    propres = {}
+    for commande, liste in etapes.items():
+        if not isinstance(liste, list) or not all(isinstance(e, dict) for e in liste):
+            raise ValueError("Étapes illisibles.")
+        propres[str(commande)[:80]] = [{"key": str(e.get("key") or "")[:40], "at": str(e.get("at") or "")[:30]} for e in liste[:50]]
+    db.cache_set("envoi_etapes", propres)
+    noter_erreur("")
+
+
+def noter_erreur(message: str):
+    e = json.loads(db.reglage("envoi_etapes_etat") or "{}")
+    db.set_reglage("envoi_etapes_etat", json.dumps(dict(e, erreur=message[:300]), ensure_ascii=False))
+
+
+def a_relire(unites) -> list:
+    """Cas 3 : les ventes que Scalency doit relire sur Vinted (10 par passage, chacune une fois toutes les 2 heures)."""
     now = time.time()
     deja = {x["commande"]: x["quand"] for x in db.q("SELECT * FROM envoi_relectures")}
     voulues = {}
     for u in unites:
         d = delai(u, now)
-        if u["a_envoyer"] and d["cas"] == 3 and not d["morte"] and now - deja.get(u["commande"], 0) >= ENTRE_RELECTURES:
+        if u["a_envoyer"] and u["etapes"] is not None and d["cas"] == 3 and not d["morte"] and now - deja.get(u["commande"], 0) >= ENTRE_RELECTURES:
             voulues[u["commande"]] = u["date"]
-    taches, faites = {}, 0
-    for commande in sorted(voulues, key=voulues.get)[:RELECTURES]:
-        db.ex("INSERT OR REPLACE INTO envoi_relectures(commande, quand) VALUES (?, ?)", (commande, time.time()))
-        try:
-            r = scalency.relire_commande(commande)
-        except scalency.ErreurScalency as e:
-            if e.http in (401, 403, 429):
-                break
-            continue
-        faites += 1
-        t = r.get("task") or r.get("task_id")
-        t = t.get("id") if isinstance(t, dict) else t
-        if t:
-            taches[commande] = t
-    fin = time.time() + patience
-    while taches and time.time() < fin:
-        time.sleep(pause)
-        for commande, t in list(taches.items()):
-            try:
-                r = scalency.suivi_relecture(commande, t)
-            except scalency.ErreurScalency:
-                del taches[commande]
-                continue
-            t = r.get("task")
-            if (r.get("status") or (t.get("status") if isinstance(t, dict) else "")) not in ("queued", "pending", "running", "claimed", "in_progress"):
-                del taches[commande]
-    return faites
+    choisies = sorted(voulues, key=voulues.get)[:RELECTURES]
+    for commande in choisies:
+        db.ex("INSERT OR REPLACE INTO envoi_relectures(commande, quand) VALUES (?, ?)", (commande, now))
+    return choisies

@@ -199,6 +199,9 @@ Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas 
 - **À déposer avant** : la vraie limite, pas la date de Scalency (gardée en petit). « Dernière étape » : « J'ai expédié » est cliqué,
   il reste 4 jours de semaine après ce clic. « Estimée » : Scalency cliquera 12 h avant sa date, puis 4 jours de semaine.
   « À vérifier dans Vinted » : date passée sans clic connu, montrée en premier. Scalency annule 1 heure avant la limite ; en rouge sous 48 h.
+- **« J'ai expédié »** est lu dans Scalency par l'extension 3.12, toutes les 30 minutes, dans le Chrome où tu es connecté à
+  app.scalencyai.com (la clé Scalency n'y donne pas accès). Seuls le numéro de vente, l'étape et sa date sont lus. Une date passée sans
+  clic connu : l'extension demande à Scalency de relire la vente (10 à la fois, une fois toutes les 2 heures). Pas lu : la page le dit.
 - **Ventes qui restent sans article** : pas assez d'exemplaires reçus, ou annulation proche, avec leur date d'annulation.
 - Vente sans SKU retrouvée par le produit ou le titre : « À confirmer », après les autres. Ventes d'un compte bloqué : à part.
 - Colis fait sans passer par la session : bouton **Déjà emballé**, il quitte la liste et son article n'est plus proposé pour une autre vente.

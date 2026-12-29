@@ -29,7 +29,8 @@ def _unites() -> dict | None:
     unites = json.loads(c["valeur"])["unites"] if c else None
     if unites is None or any("a_envoyer" not in u for u in unites):      # lecture faite par une version d'avant
         return None
-    return {u["id"]: u for u in unites}
+    etapes = delais.etapes_connues()
+    return {u["id"]: dict(u, etapes=etapes.get(u["commande"])) for u in unites}
 
 
 def _livre(achat) -> bool:
@@ -351,7 +352,7 @@ def r_envoi(h):
         if not compta.ETAT["erreur"] or h.params.get("relire"):
             compta.lancer_rafraichir()
     lecture = json.loads(db.reglage("compta_lecture") or "{}")
-    base = {"en_cours": compta.ETAT["en_cours"], "erreur": compta.ETAT["erreur"], "etapes_erreur": delais.ETAT["etapes_erreur"], "lot": dict(ETAT), "session": session_a_jour(),
+    base = {"en_cours": compta.ETAT["en_cours"], "erreur": compta.ETAT["erreur"], "etapes": delais.etat_lecture(), "lot": dict(ETAT), "session": session_a_jour(),
             "achats": {"finie_le": lecture.get("finie_le"), "erreur": lecture.get("erreur") or "", "faites": lecture.get("faites") or 0, "total": lecture.get("total") or 0,
                        "en_cours": bool(lecture.get("en_cours")) and time.time() - lecture.get("maj", 0) < panier.SILENCE}}
     if b is None:
@@ -440,12 +441,27 @@ def r_fait(h):
     h.json({"ok": True, "etats": s.get("etats", {})})
 
 
+def r_etapes(h):
+    """Étapes des ventes en cours lues par l'extension dans la session Scalency d'Ethan. Réponse : les ventes à faire relire."""
+    d = h.corps_json()
+    if d.get("erreur"):
+        delais.noter_erreur(str(d["erreur"]))
+        return h.json({"ok": True, "relire": []})
+    delais.recevoir(d.get("etapes"))
+    _alerte["valeur"] = None
+    if d.get("relues"):      # Scalency vient de relire des ventes sur Vinted : leurs dates ont pu changer
+        compta.lancer_rafraichir()
+        return h.json({"ok": True, "relire": []})
+    h.json({"ok": True, "relire": delais.a_relire((_unites() or {}).values())})
+
+
 PATRON = ("admin",)          # adresses des acheteurs et achats d'Ethan : jamais l'employée
 ROUTES = [
     ("GET", r"/api/envoi", r_envoi, PATRON),
     ("GET", r"/api/envoi/bordereaux.pdf", r_pdf, PATRON),
     ("POST", r"/api/envoi/bordereaux", r_bordereaux, PATRON),
     ("POST", r"/api/envoi/demander", r_demander, PATRON),
+    ("POST", r"/api/envoi/etapes", r_etapes, PATRON),
     ("POST", r"/api/envoi/choix", r_choix, PATRON),
     ("POST", r"/api/envoi/fait", r_fait, PATRON),
 ]

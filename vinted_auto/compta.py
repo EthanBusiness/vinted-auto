@@ -72,7 +72,7 @@ def famille(o: dict) -> str:
     return "a_verifier"      # état inconnu : montré à part, jamais compté en silence
 
 
-def unites_vendues(o: dict, etapes: list | None = None) -> list:
+def unites_vendues(o: dict) -> list:
     """Une ligne par article vendu. Un lot dont Scalency ne donne pas le prix par article est partagé à parts égales."""
     items = o.get("items") or [o]
     total = _nombre(o.get("payout"))
@@ -99,7 +99,7 @@ def unites_vendues(o: dict, etapes: list | None = None) -> list:
             # pour l'onglet « Envoi »
             "commande": str(o.get("id") or ""), "limite": o.get("deadline") or "", "bordereau": bool(o.get("has_label")),
             "transporteur": o.get("carrier") or "", "acheteur": o.get("buyer_login") or "",
-            "etapes": etapes, "depot": delais.date_de_depot(o.get("extension"), o.get("deadline")),
+            "depot": delais.date_de_depot(o.get("extension"), o.get("deadline")),
             "prolongee": (o.get("extension") or {}).get("status") == "accepted",
             # l'état « expired » de Scalency ne veut pas dire annulée : il s'appuie sur la deadline, parfois pas à jour
             "a_envoyer": o.get("normalized_status") in delais.A_ENVOYER and o.get("state") not in ("cancelled", "suspended", "shipped"),
@@ -115,8 +115,7 @@ def rafraichir():
             return
         ETAT.update(en_cours=True, erreur="")
     try:
-        if delais.relire(_lire_ventes()):      # dates pas à jour : relues par Scalency, donc on relit la liste
-            _lire_ventes()
+        _lire_ventes()
     except scalency.ErreurScalency as e:
         ETAT["erreur"] = str(e)
     except Exception as e:  # noqa
@@ -126,7 +125,7 @@ def rafraichir():
         ETAT["en_cours"] = False
 
 
-def _lire_ventes() -> list:
+def _lire_ventes():
     debut = debut_lecture()
     limite = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(debut))
     params, vues, complet = {"state": "all", "limit": 100}, {}, False
@@ -142,10 +141,7 @@ def _lire_ventes() -> list:
         params["cursor"] = r["next_cursor"]
     if not complet:
         raise RuntimeError("trop de ventes à lire, choisis une date de départ plus récente.")
-    etapes = delais.lire_etapes()
-    unites = [u for c, o in vues.items() for u in unites_vendues(o, etapes.get(c))]
-    db.cache_set("compta_ventes", {"debut": debut, "unites": unites})
-    return unites
+    db.cache_set("compta_ventes", {"debut": debut, "unites": [u for o in vues.values() for u in unites_vendues(o)]})
 
 
 def lancer_rafraichir():

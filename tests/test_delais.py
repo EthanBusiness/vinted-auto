@@ -34,6 +34,7 @@ def ok(msg):
 
 
 MAINTENANT = delais.ts("2026-12-29T18:00:00Z")
+ETAPES = {}
 ECHECS = "SHEIN-sr260309132953003275999"
 
 
@@ -44,7 +45,7 @@ def vente(no, date, deadline, sku=ECHECS, etapes=(), etat="to_order", statut="la
         "buyer_login": "a", "vinted_transaction_id": str(no), "extension": None,
         "items": [{"id": f"ag-{no}", "sku": sku, "title": titre, "selling_price": "25.00", "thumbnail": "", "supplier_link": None,
                    "vinted_id": None, "product": {"id": produit} if produit else None}]})
-    faux_services.ETAPES[f"ag-{no}"] = [{"key": k, "at": t} for k, t in etapes]
+    ETAPES[f"ag-{no}"] = [{"key": k, "at": t} for k, t in etapes]
 
 
 def achat(no, date, gid, sku, n=1, etat=18):
@@ -52,7 +53,9 @@ def achat(no, date, gid, sku, n=1, etat=18):
         {"goods_id": gid, "skus": [sku], "titre": "Shein", "variante": "", "photo": "", "quantite": n, "prix": 5, "etat": etat}]})
 
 
-def lire():
+def lire(etapes=True):
+    if etapes:
+        delais.recevoir(ETAPES)
     compta.rafraichir()
     assert not compta.ETAT["erreur"], compta.ETAT
     return envoi.colis(MAINTENANT)
@@ -81,7 +84,6 @@ ok("plusieurs « J'ai expédié » : le dernier compte")
 
 # ---- G3 : un jeu d'échecs reçu
 db.init()
-vraie_relecture, delais.relire = delais.relire, lambda unites: 0
 vente(25343287231, "2026-12-16T13:20:08Z", "2026-12-30T13:20:00Z", etapes=[("ext_accepted", "2026-12-18T14:46:26Z")])
 vente(25474352188, "2026-12-21T12:04:53Z", "2026-12-28T12:04:00Z", etapes=[("shipped", "2026-12-28T00:05:58Z")])
 vente(25337990077, "2026-12-16T10:09:38Z", "2026-12-29T11:36:00Z", etat="cancelled", statut="cancelled")
@@ -152,16 +154,23 @@ r = lire()
 assert noms(r["bannis"]) == ["8"] and len(r["prets"]) == 4
 ok("compte banni : à part, il ne prend pas d'article")
 
-# ---- Scalency refuse les étapes : les dernières connues servent, et c'est dit
-faux_services.SITE_REFUSE.append(1)
-r = lire()
-assert delais.ETAT["etapes_erreur"] and next(c for c in r["prets"] if c["commande"] == "ag-25474352188")["cas"] == 1
+# ---- étapes pas lues : les dernières connues servent, et c'est dit
+delais.noter_erreur("Connecte-toi à Scalency")
+r = lire(etapes=False)
+assert delais.etat_lecture()["erreur"] and next(c for c in r["prets"] if c["commande"] == "ag-25474352188")["cas"] == 1
 db.ex("DELETE FROM cache WHERE cle = 'envoi_etapes'")
-r = lire()
-assert r["prets"][0]["commande"] == "ag-25474352188" and r["prets"][0]["cas"] == 3
-faux_services.SITE_REFUSE.clear()
-ok("étapes refusées par Scalency : signalé, et la vente urgente passe quand même en premier")
-
+r = lire(etapes=False)
+assert r["prets"][0]["commande"] == "ag-25474352188" and r["prets"][0]["cas"] == 3 and not delais.etat_lecture()["a_jour"]
+ok("étapes pas lues : signalé, et la vente urgente passe quand même en premier")
+db.set_reglage("envoi_etapes_etat", "{}")
+assert not delais.a_lire_auto("3.11.0") and delais.a_lire_auto("3.12.0") and not delais.a_lire_auto("3.12.0")
+for faux in (None, [], {"ag-1": "x"}, {"ag-1": ["x"]}):
+    try:
+        delais.recevoir(faux)
+    except ValueError:
+        continue
+    raise AssertionError(faux)
+ok("lecture demandée à l'extension 3.12 seulement, toutes les 30 minutes ; réponse illisible refusée")
 echo = {"initial_deadline": "2026-12-23T10:09:00Z", "new_deadline": "2026-12-29T11:36:00Z"}
 assert delais.date_de_depot(echo, "2026-12-29T11:36:00Z")
 assert not delais.date_de_depot({"initial_deadline": "2026-12-23T13:20:00Z", "new_deadline": "2026-12-30T13:20:00Z"}, "2026-12-30T13:20:00Z")
@@ -177,9 +186,12 @@ hier = lambda h: delais.iso(time.time() - h * 3600)  # noqa: E731
 for n in range(12):
     vente(100 + n, hier(200 - n), hier(3))
 vente(200, hier(300), hier(-90))
-u = compta._lire_ventes()
-assert vraie_relecture(u, pause=0.01) == 10 and vraie_relecture(u, pause=0.01) == 2 and vraie_relecture(u, pause=0.01) == 0
-lues = faux_services.JOURNAL["relectures"]
+lire()
+relire = lambda: delais.a_relire(envoi._unites().values())  # noqa: E731
+lues = relire()
+assert len(lues) == 10
+lues += relire()
+assert relire() == []
 assert len(lues) == len(set(lues)) == 12 and lues[0] == "ag-100" and "ag-200" not in lues
 ok("relecture demandée à Scalency : cas 3 seulement, 10 par passage, une fois toutes les 2 heures")
 print("\nTout est bon.")

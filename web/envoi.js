@@ -87,7 +87,12 @@ function pageEnvoi() {
     if (r.achats.en_cours) h += '<div class="alerte bleu">' + L("Lecture de tes commandes Shein… ", "Reading your Shein orders… ") + (r.achats.total ? r.achats.faites + " / " + r.achats.total : "") + "</div>";
     else if (r.achats.erreur) h += '<div class="alerte rouge">' + esc(r.achats.erreur) + "</div>";
     if (!r.achats.finie_le) h += '<div class="alerte orange">' + L("Tes commandes Shein n'ont pas encore été lues : on ne sait pas ce qui est arrivé. Lance la lecture avec le lien en bas de page.", "Your Shein orders haven't been read yet, so we don't know what has arrived. Start reading with the link at the bottom.") + "</div>";
-    if (r.etapes_erreur) h += '<div class="alerte orange">' + L("Scalency n'a pas laissé lire les étapes des ventes (« J'ai expédié ») : les dates limites sont moins sûres et plus de ventes sont « à vérifier ». Raison : ", "Scalency didn't let us read the sale steps (“Shipped”): deadlines are less reliable and more sales are “to check”. Reason: ") + esc(r.etapes_erreur) + "</div>";
+    if (!r.etapes.a_jour || r.etapes.erreur) {
+      var vx = versionExtension(), vieille = !vx[0] || vx[0] < 3 || (vx[0] === 3 && (vx[1] || 0) < 12);
+      h += '<div class="alerte orange">' + (r.etapes.a_jour ? "" : L("« J'ai expédié » n'est pas lu dans Scalency : les dates limites sont moins sûres. ", "“Shipped” isn't being read from Scalency: deadlines are less reliable. ")) +
+        (r.etapes.erreur ? esc(r.etapes.erreur) + " " : "") +
+        (vieille ? '<a href="#extension">' + L("Mets l'extension à jour (3.12)", "Update the extension (3.12)") + "</a>" : '<a href="https://app.scalencyai.com/" target="_blank" rel="noopener">' + L("Ouvrir Scalency", "Open Scalency") + '</a> · <a href="#" id="enEtapes">' + L("Lire maintenant", "Read now") + "</a>") + "</div>";
+    }
     if (r.lot.erreur) h += '<div class="alerte rouge">' + esc(r.lot.erreur) + "</div>";
 
     var s = r.session;
@@ -132,10 +137,11 @@ function pageEnvoi() {
       (s.rates.length ? '<div class="alerte orange" style="margin:14px 0 0">' + L("Pas dans ce lot, le bordereau n'a pas pu être récupéré :", "Not in this batch, the label couldn't be fetched:") + "<br>" + s.rates.map(function (x) { return esc(x.titre + " (" + x.transaction + ") : " + x.raison); }).join("<br>") + "</div>" : "") + "</div>";
   }
 
-  function lireShein(e) {
+  function lireShein(e) { demander(e, "achats", L("Lecture de tes commandes Shein…", "Reading your Shein orders…")); }
+  function demander(e, type, dit) {
     e.preventDefault();
-    if (!extensionPresente()) { toast(L("Ouvre cette page dans le Chrome qui a l'extension et où tu es connecté à Shein.", "Open this page in the Chrome that has the extension and is signed in to Shein."), 6000); return; }
-    var partir = function () { window.postMessage({ source: "vinted-auto-site", type: "achats" }, location.origin); toast(L("Lecture de tes commandes Shein…", "Reading your Shein orders…")); attendre(3000); };
+    if (!extensionPresente()) { toast(L("Ouvre cette page dans le Chrome qui a l'extension et où tu es connecté à Shein et à Scalency.", "Open this page in the Chrome that has the extension and is signed in to Shein and Scalency."), 6000); return; }
+    var partir = function () { window.postMessage({ source: "vinted-auto-site", type: type }, location.origin); toast(dit); attendre(type === "scalency" ? 6000 : 3000); };
     if (ETAT.etat && ETAT.etat.local) return partir();
     api("GET", "/api/jeton-extension").then(function (r) {
       window.postMessage({ source: "vinted-auto-site", type: "jeton", jeton: r.jeton }, location.origin);
@@ -145,6 +151,7 @@ function pageEnvoi() {
   function brancher() {
     $$("[data-relire]").forEach(function (a) { a.onclick = function (e) { e.preventDefault(); charger(true); attendre(); }; });
     if ($("#enShein")) $("#enShein").onclick = lireShein;
+    if ($("#enEtapes")) $("#enEtapes").onclick = function (e) { demander(e, "scalency", L("Lecture de tes ventes dans Scalency…", "Reading your sales in Scalency…")); };
     if ($("#enPreparer")) {
       $("#enPreparer").onclick = function () {
         var s = donnees.session;

@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, avis
+from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, avis
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -950,8 +950,10 @@ def r_a_lire(h):
         produits = produits or ventes.categories_a_lire() or dispo.a_lire()
     # En-tête de l'extension 3.8 ou plus, quand elle est libre. Jamais l'employée : ce sont les achats d'Ethan.
     achats = bool(not produits and h.headers.get("X-Vinted-Achats") and h.role() == "admin" and compta.achats_a_relire_auto())
+    # Étapes des ventes dans Scalency (onglet Envoi) : dans la session d'Ethan, jamais l'employée
+    etapes = h.role() == "admin" and bool(config.get("SCALENCY_API_KEY")) and delais.a_lire_auto(h.headers.get("X-Vinted-Extension") or "")
     # Photos d'avis demandées : à part, car une extension d'avant la 3.11 les prendrait pour des fiches
-    h.json({"produits": produits, "achats": achats, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "")})
+    h.json({"produits": produits, "achats": achats, "etapes": etapes, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "")})
 
 
 def r_categorie_lue(h, gid):
