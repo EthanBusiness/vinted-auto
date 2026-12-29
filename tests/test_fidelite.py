@@ -1,4 +1,4 @@
-"""Photos générées : l'IA sait quelle image est l'article, ne prend jamais la photo 1 pour référence du produit,
+"""Photos générées : l'IA sait quelle image est l'article, la photo 3 repart de la photo 1 (même objet tourné),
 n'invente pas un dos jamais vu, et finit toujours par comparer l'article aux photos. Lancer : python tests/test_fidelite.py"""
 import json
 import os
@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-os.environ["VINTED_AUTO_DATA"] = tempfile.mkdtemp()
+os.environ["VINTED_AUTO_DONNEES"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from vinted_auto import atelier, db, paquet  # noqa: E402
 from vinted_auto.config import IMAGES  # noqa: E402
@@ -27,11 +27,12 @@ for famille, presentation in CAS.items():
             assert final.count(atelier.CONTROLE_FINAL) == 1 and final.endswith(atelier.CONTROLE_FINAL)
             assert ("IMAGES 2 à 4 : L'ARTICLE" if vue == "face" else "IMAGES 1 à 3 : L'ARTICLE") in final
             assert "CORRECTION : couleur" in final and "RIEN D'INVENTÉ" in final
+            assert "ce n'est pas un montage" in final and "ne ternit pas" not in final
             assert len(final) < 32000, len(final)          # limite d'OpenAI : la fin serait coupée
             if vue == "dos":
                 assert "IMAGE 4 : la 1re photo" in final
                 if famille != "bijou_accessoire":
-                    assert "LA RÉFÉRENCE RESTE LES PHOTOS DE L'ARTICLE" in final
+                    assert "C'EST LE MÊME OBJET" in final and "servent à VÉRIFIER" in final
                 assert "déduis le dos" not in final
 print("  ✔ 1. Chaque image a son numéro et son rôle, contrôle final en dernier, pour tous les types d'articles")
 

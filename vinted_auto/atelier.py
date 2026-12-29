@@ -1388,7 +1388,7 @@ AESTHETIC = ("STYLE : une photo simple de particulière, avec de la personnalit�
              "imperfections de vraie photo, pas un rendu lisse d'IA. MAIS on est sur Vinted : ça reste une vraie "
              "photo de particulière qui a du goût, prise chez elle au smartphone, pas une publicité ni un shooting de "
              "catalogue : pas de décor trop parfait ou trop luxueux, pas de filtre exagéré, pas de flou artificiel excessif. "
-             "Les couleurs de l'article ne sont JAMAIS modifiées par la lumière ou l'ambiance : elles restent fidèles au site. "
+             "La lumière et les ombres de la pièce tombent normalement sur l'article, mais sa couleur propre reste celle du site. "
              "Si le logement du compte est fourni, garde son style tel quel : le style joue seulement sur la lumière, le "
              "cadrage et la composition.")
 
@@ -1442,20 +1442,29 @@ LUMIERE_NATURELLE = ("LUMIÈRE : s'il y a une photo du logement jointe, reprends
                      "appartement, ni trop lumineuse ni surexposée : lumière de fenêtre de côté, "
                      "ombres douces mais présentes, coins de la pièce un peu plus sombres, blancs pas éclatants, couleurs "
                      "naturelles et un peu ternes comme sur une vraie photo de téléphone. Pas d'éclairage de studio, pas de "
-                     "halo, pas de lumière parfaite partout. Cette ambiance vaut pour la PIÈCE : la couleur propre du produit, "
-                     "elle, ne ternit pas, ne fonce pas et ne change pas de nuance, on doit la reconnaître au premier coup "
-                     "d'œil à côté des photos de l'article.")
+                     "halo, pas de lumière parfaite partout.")
+# L'article vit dans la pièce : la lumière agit sur lui, jamais sur ce qu'il est (retour d'Ethan du 2026-12-29).
+INTEGRE = ("L'ARTICLE EST VRAIMENT DANS LA PIÈCE, ce n'est pas un montage : il ne doit jamais avoir l'air détouré sur le site puis "
+           "collé sur un fond. Il reçoit la lumière de l'endroit où il se trouve : côté éclairé et côté dans l'ombre selon la "
+           "fenêtre ou la lampe, ombres portées par ce qui l'entoure, ombre de contact là où il touche le meuble, le sol ou la "
+           "peau, légers reflets de la pièce sur les matières brillantes. Dans une pièce sombre, il est sombre lui aussi, jamais "
+           "plus lumineux que le reste. Même grain, même netteté, même perspective et même balance des couleurs que toute la "
+           "photo, sans contour net ni liseré. La lumière change seulement la façon dont on PERÇOIT l'article, jamais ce qu'il "
+           "EST : sa forme, sa taille, son motif, sa matière, ses détails et sa couleur propre restent les mêmes (un rouge à "
+           "l'ombre reste ce rouge-là, simplement moins éclairé, jamais un bordeaux ni un orange).")
 
 # Rappel mis tout à la fin des prompts : c'est la consigne que l'IA lit en dernier (demande d'Ethan du 2026-12-29).
 CONTROLE_FINAL = ("CONTRÔLE FINAL, AVANT DE RENDRE L'IMAGE : compare l'article de ton image avec les photos de l'article jointes, "
-                  "point par point : 1) silhouette, coupe et proportions ; 2) longueur et taille réelles ; 3) couleur et nuance ; "
+                  "point par point : 1) silhouette, coupe et proportions ; 2) longueur et taille réelles ; 3) couleur propre et nuance, à lumière égale (les ombres de "
+                  "la pièce sont normales) ; "
                   "4) motif, son échelle et sa position ; 5) matière, épaisseur, brillance et transparence ; 6) nombre et place de "
                   "chaque détail (boutons, coutures, poches, pieds, niveaux, anses, pierres…) ; 7) rien en plus, rien en moins. Au "
                   "moindre écart, corrige l'ARTICLE, jamais l'inverse. Si une consigne de pose, de style, de décor ou de lumière "
-                  "oblige à changer l'article, abandonne cette consigne : l'article passe toujours avant la beauté de la photo. "
+                  "oblige à changer l'article lui-même, abandonne cette consigne : l'article passe toujours avant la beauté de la photo. "
                   "Ses défauts et sa simplicité restent visibles : ne le rends ni plus luxueux, ni plus épais, ni plus ample, ni "
-                  "mieux fini qu'il ne l'est.")
-FIDELITE = FIDELITE + "\n" + RIEN_INVENTE + "\n" + PAS_SHEIN + "\n" + LUMIERE_NATURELLE + \
+                  "mieux fini qu'il ne l'est. Enfin, vérifie qu'il est éclairé comme le reste de la pièce : il doit sembler photographié "
+                  "sur place, jamais collé.")
+FIDELITE = FIDELITE + "\n" + RIEN_INVENTE + "\n" + PAS_SHEIN + "\n" + LUMIERE_NATURELLE + "\n" + INTEGRE + \
     "\nN'ajoute AUCUN miroir et aucun reflet : la photo est prise directement, jamais à travers un miroir."
 
 PHOTO3 = ("C'est la 3e photo de l'annonce : une RETOUCHE de la 1re photo (jointe en dernier). Garde EXACTEMENT la 1re "
@@ -1463,8 +1472,11 @@ PHOTO3 = ("C'est la 3e photo de l'annonce : une RETOUCHE de la 1re photo (jointe
           "plante, mêmes motifs, mêmes couleurs), même lumière, et s'il y a une personne, la même personne avec la même "
           "coiffure et la même tenue. N'invente rien, ne change rien d'autre. SEUL CHANGEMENT : le produit montré sous un "
           "AUTRE ANGLE, décrit ci-dessous. Ce n'est PAS un gros plan (un zoom de la 1re photo existe déjà).\n"
-          "POUR LE PRODUIT, LA RÉFÉRENCE RESTE LES PHOTOS DE L'ARTICLE, pas la 1re photo : si un détail du produit diffère entre "
-          "les deux (couleur, motif, forme, nombre d'éléments), reprends celui des photos de l'article. Si aucune photo de "
+          "C'EST LE MÊME OBJET, quelques secondes plus tard : la personne l'a seulement tourné ou déplacé, ou a changé de point de "
+          "vue. Pars de l'objet tel qu'il est sur la 1re photo et fais-le pivoter, ne le redessine pas de zéro : même taille dans "
+          "la pièce, même éclairage, mêmes ombres (qui suivent son nouvel angle).\n"
+          "Les photos de l'article servent à VÉRIFIER et à connaître le côté qu'on découvre : si la 1re photo s'est trompée sur un "
+          "détail (couleur, motif, forme, nombre d'éléments), corrige seulement ce détail d'après elles. Si aucune photo de "
           "l'article ne montre le côté demandé ci-dessous, ne l'invente pas : montre le produit de trois quarts, tourné juste "
           "assez pour changer de vue, en restant sur les côtés que les photos montrent.")
 
@@ -1596,7 +1608,7 @@ def _prompts_autre(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         f"QUI LE PORTE : {porteur}, {attitude}. Attitude naturelle et vivante, jamais figée ni raide, pas de pose de "
         "mannequin ; pour une personne, mains et doigts anatomiquement corrects ; pour un animal, posture réaliste et "
         "détendue. Le produit est porté à la bonne taille, il tombe de façon réaliste et n'est jamais caché.",
-        "Le produit est net, bien éclairé et occupe une grande partie de l'image. " + CENTRE +
+        "Le produit est net, éclairé comme le reste de la pièce et occupe une grande partie de l'image. " + CENTRE +
         " Photo verticale 3:4 prise au smartphone.",
         FIDELITE,
         RENDU,
@@ -1670,7 +1682,7 @@ def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict, graine: int = 
         "par IA.",
         ("Le visage est coupé ou hors champ (on peut voir la coiffure) ; " if bijou else
          "Le visage n'est jamais visible (caché par le téléphone, coupé ou hors champ) ; ") +
-        "le produit est net, bien éclairé, et occupe une grande partie de l'image. " + CENTRE +
+        "le produit est net, éclairé comme le reste de la pièce, et occupe une grande partie de l'image. " + CENTRE +
         " Photo verticale 3:4 prise au smartphone, le logement autour légèrement flou.",
         f"Le produit : {produit}",
         FIDELITE,
@@ -1723,7 +1735,7 @@ def _prompts_bijou(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
         "Crée UNE photo réaliste pour une annonce Vinted : le bijou PORTÉ, en gros plan, chez elle.",
         *entete, personne, look,
         "CADRAGE : on ne voit PAS la femme en entier, seulement " + zone + ", avec un peu de son logement flou derrière "
-        "(un bout de canapé, de meuble ou de fenêtre). Le bijou est net, bien éclairé, AU CENTRE EXACT de l'image et occupe "
+        "(un bout de canapé, de meuble ou de fenêtre). Le bijou est net, éclairé comme le reste de la pièce, AU CENTRE EXACT de l'image et occupe "
         "une bonne partie de la photo, à sa taille réelle par rapport à la peau et aux doigts. Photo verticale 3:4 prise au "
         "smartphone, comme une vraie personne qui prend son bijou en photo : geste naturel (main posée sur la cuisse, sur "
         "un accoudoir, doigts qui touchent le collier), mains et doigts anatomiquement corrects, peau naturelle avec son "
@@ -1787,6 +1799,7 @@ def _prompts_vetement(analyse: dict, fiche: dict, compte: dict, graine: int = 0)
             "correspond pas aux photos, ce sont TOUJOURS les photos qui ont raison. L'article doit être entièrement visible, "
             "ni caché par les cheveux, ni par le téléphone, ni par un sac ou une veste.",
             RIEN_INVENTE,
+            INTEGRE,
             "Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
             "retouché, sans texte, sans logo, sans filigrane ajoutés.",
             AESTHETIC,
@@ -1847,7 +1860,7 @@ PHOTOS_EN_COURS = set()             # annonces dont les photos automatiques sont
 
 SUITE_DOS = ("\nLA DERNIÈRE IMAGE JOINTE est la 1re photo de cette annonce : c'est la base à RETOUCHER. Tout y reste "
              "identique (décor, objets, lumière, personne, coiffure, tenue, cadrage) ; seul le produit change d'angle comme "
-             "demandé ci-dessus. Les autres images jointes ne servent qu'à reproduire fidèlement le produit.")
+             "demandé ci-dessus. Les autres images jointes servent à vérifier que le produit reste fidèle.")
 
 
 def _nos(liste: list) -> str:
@@ -1869,11 +1882,11 @@ def prompt_api(prompt: str, roles: list, consigne: str = "") -> str:
         lignes.append(f"- {_nos(par_role['logement'])} : le logement et / ou la personne du compte. Rien ici ne décrit l'article à vendre : "
                       "un vêtement ou un objet visible dessus n'est PAS l'article.")
     if par_role.get("article"):
-        lignes.append(f"- {_nos(par_role['article'])} : L'ARTICLE À VENDRE, seule référence pour sa forme, sa couleur, son motif, sa "
-                      "matière et ses détails.")
+        lignes.append(f"- {_nos(par_role['article'])} : L'ARTICLE À VENDRE, à suivre pour sa forme, sa couleur, son motif, sa "
+                      "matière et ses détails, jamais pour son éclairage ni son fond.")
     if par_role.get("photo1"):
-        lignes.append(f"- {_nos(par_role['photo1'])} : la 1re photo de l'annonce, base à retoucher pour le décor, la personne, la lumière "
-                      "et le cadrage.")
+        lignes.append(f"- {_nos(par_role['photo1'])} : la 1re photo de l'annonce, BASE À RETOUCHER : même scène, même lumière, et le même "
+                      "objet, simplement tourné.")
     return prompt + consigne + "\n\n" + "\n".join(lignes) + "\n\n" + CONTROLE_FINAL
 
 
