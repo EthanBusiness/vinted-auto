@@ -44,6 +44,7 @@ function pageEnvoi() {
           badge("gris", L("Estimée", "Estimated"), L("Scalency cliquera « J'ai expédié » 12 h avant sa date, puis Vinted laisse 4 jours de semaine.", "Scalency will click “Shipped” 12 h before its date, then Vinted gives 4 weekdays."))) +
       (c.prolongee ? badge("bleu", L("Prolongée", "Extended"), L("L'acheteur a accepté la prolongation.", "The buyer accepted the extension.")) : "") + "</div>";
     if (c.annulation) h += '<div class="m">' + L("Annulée par Scalency : ", "Cancelled by Scalency: ") + paris(c.annulation) + "</div>";
+    else if (c.probable) h += '<div class="m">' + L("Si « J'ai expédié » est cliqué : ", "If “Shipped” was clicked: ") + paris(c.probable) + "</div>";
     return h + '<div class="m">' + L("Date Scalency : ", "Scalency date: ") + (c.limite ? paris(c.limite) : "–") + "</div>";
   }
   function paris(d) { return new Date(d).toLocaleString(loc(), { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }

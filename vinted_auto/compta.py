@@ -99,7 +99,8 @@ def unites_vendues(o: dict, etapes: list | None = None) -> list:
             # pour l'onglet « Envoi »
             "commande": str(o.get("id") or ""), "limite": o.get("deadline") or "", "bordereau": bool(o.get("has_label")),
             "transporteur": o.get("carrier") or "", "acheteur": o.get("buyer_login") or "",
-            "etapes": etapes or [], "prolongee": (o.get("extension") or {}).get("status") == "accepted",
+            "etapes": etapes, "depot": delais.date_de_depot(o.get("extension"), o.get("deadline")),
+            "prolongee": (o.get("extension") or {}).get("status") == "accepted",
             # l'état « expired » de Scalency ne veut pas dire annulée : il s'appuie sur la deadline, parfois pas à jour
             "a_envoyer": o.get("normalized_status") in delais.A_ENVOYER and o.get("state") not in ("cancelled", "suspended", "shipped"),
             "produit": str((i.get("product") or {}).get("id") or ""),

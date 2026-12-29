@@ -162,6 +162,15 @@ assert r["prets"][0]["commande"] == "ag-25474352188" and r["prets"][0]["cas"] ==
 faux_services.SITE_REFUSE.clear()
 ok("étapes refusées par Scalency : signalé, et la vente urgente passe quand même en premier")
 
+echo = {"initial_deadline": "2026-12-23T10:09:00Z", "new_deadline": "2026-12-29T11:36:00Z"}
+assert delais.date_de_depot(echo, "2026-12-29T11:36:00Z")
+assert not delais.date_de_depot({"initial_deadline": "2026-12-23T13:20:00Z", "new_deadline": "2026-12-30T13:20:00Z"}, "2026-12-30T13:20:00Z")
+d = delais.delai({"limite": "2026-12-31T11:36:00Z", "etapes": None, "depot": True}, MAINTENANT)
+assert (d["cas"], d["limite_vraie"]) == (1, "2026-12-31T11:36:00Z")
+a, b = (delais.delai({"limite": x, "etapes": None}, MAINTENANT) for x in ("2026-12-28T12:04:00Z", "2026-12-29T09:00:00Z"))
+assert a["cas"] == b["cas"] == 3 and delais.priorite(a, "2026-12-21") < delais.priorite(b, "2026-12-16")
+ok("sans les étapes : la limite de dépôt de Vinted est reconnue, et les ventes à vérifier sont classées par limite probable")
+
 # ---- F : relectures limitées
 faux_services.COMMANDES.clear()
 hier = lambda h: delais.iso(time.time() - h * 3600)  # noqa: E731

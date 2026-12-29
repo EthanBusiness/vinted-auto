@@ -9,7 +9,10 @@ Le champ « deadline » de Scalency ne suffit pas : 12 h avant cette date, Scale
 Scalency annule la vente 60 minutes avant la limite.
 
 Les étapes (flow.steps) ne sont pas dans l'API publique (GET /orders) : elles viennent de la page Commandes du site.
-Si Scalency refuse cette lecture, on garde les dernières étapes connues et la page Envoi le dit."""
+Si Scalency refuse cette lecture, on garde les dernières étapes connues et la page Envoi le dit. Sans étapes (« etapes » = None) :
+- une date limite repoussée d'autre chose que 3 ou 5 jours de semaine est la limite de dépôt posée par Vinted après le clic
+  (vérifié sur les 4 ventes de ce genre parmi 180 lues le 2026-12-29) ;
+- les ventes « à vérifier » sont classées entre elles par limite probable, comme si le clic avait été fait à l'heure."""
 import json
 import time
 from calendar import timegm
@@ -48,16 +51,27 @@ def plus_jours_semaine(t: float, n: int = JOURS_DEPOT) -> float:
     return d.timestamp()
 
 
+def date_de_depot(extension: dict | None, deadline: str) -> bool:
+    """Vrai si « deadline » est déjà la limite de dépôt après « J'ai expédié », et non une prolongation acceptée par l'acheteur."""
+    e = extension or {}
+    avant, apres = ts(e.get("initial_deadline")), ts(e.get("new_deadline"))
+    return bool(avant and apres) and abs(apres - ts(deadline)) < 600 and \
+        all(abs(plus_jours_semaine(avant, n) - apres) >= 600 for n in (3, 5))
+
+
 def delai(u: dict, maintenant: float | None = None) -> dict:
     """{cas, limite_vraie, annulation, prolongee, urgent, morte} d'après la deadline (« limite ») et les étapes de la vente."""
     now = time.time() if maintenant is None else maintenant
     etapes = u.get("etapes") or []
     clics = [ts(e.get("at")) for e in etapes if e.get("key") == "shipped" and ts(e.get("at"))]
     prevue = ts(u.get("limite"))
+    probable = plus_jours_semaine(prevue - AVANT_CLIC) if prevue else 0.0
     if clics:
         cas, vraie = 1, plus_jours_semaine(max(clics))
+    elif u.get("etapes") is None and u.get("depot"):
+        cas, vraie = 1, prevue
     elif prevue > now:
-        cas, vraie = 2, plus_jours_semaine(prevue - AVANT_CLIC)
+        cas, vraie = 2, probable
     else:
         cas, vraie = 3, 0.0
     annulation = vraie - AVANT_ANNULATION if vraie else 0.0
@@ -65,12 +79,15 @@ def delai(u: dict, maintenant: float | None = None) -> dict:
         "cas": cas, "limite_vraie": iso(vraie) if vraie else "", "annulation": iso(annulation) if vraie else "",
         "prolongee": bool(u.get("prolongee")) or any(e.get("key") == "ext_accepted" for e in etapes),
         "urgent": cas == 3 or annulation < now + URGENT,
-        "morte": cas == 3 and bool(prevue) and plus_jours_semaine(prevue - AVANT_CLIC) < now - MORTE}
+        "probable": iso(probable) if cas == 3 and probable else "", "sans_etapes": u.get("etapes") is None,
+        "morte": cas == 3 and bool(prevue) and probable < now - MORTE}
 
 
 def priorite(d: dict, date_vente: str) -> tuple:
     """Clé de tri : à vérifier d'abord, puis l'annulation la plus proche, puis la vente la plus ancienne."""
-    return (0 if d["cas"] == 3 else 1, d["annulation"], date_vente or "")
+    if d["cas"] == 3:
+        return 0, d["probable"] if d["sans_etapes"] else "", date_vente or ""
+    return 1, d["annulation"], date_vente or ""
 
 
 # ---------------------------------------------------------------- lecture dans Scalency
