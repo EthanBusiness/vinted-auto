@@ -123,6 +123,9 @@ Cherche par SKU, titre ou numéro, filtre par compte, état ou lien Shein, puis 
   Prix, Catégorie). Le compte peut être un prénom (« Inès » = ineshabits). Réimporter ajoute seulement les nouvelles lignes.
 - **Modifier** et **Prix** : les mêmes que dans « Sur Vinted ». Une annonce remplacée reste dans la liste, avec la nouvelle.
 - **Valider** : coche l'annonce, elle passe dans « Validées ». Rien n'est envoyé à Vinted.
+- **Remettre les validées sur Vinted** (dans « Validées ») : fait partir d'un coup toutes les modifications préparées, après une
+  confirmation qui donne le détail. Même si seul le prix a changé, c'est une nouvelle annonce. Un compte en
+  mode vacances, en pause ou banni est laissé de côté, avec la raison. Les envois sont étalés sur chaque compte.
 
 ### Photos des avis clients
 
