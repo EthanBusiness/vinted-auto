@@ -41,8 +41,6 @@ var ICONES = {
   bestsellers: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   comptes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.5 3.5 5.2"/>',
   acheter: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.5h11L21 7H6"/>',
-  agent: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M10 8l4 2-4 2z"/>',
-  recherche: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M8 10.5h5M10.5 8v5"/>',
   envoi: '<path d="M2 6h12v11H2z"/><path d="M14 10h4l4 4v3h-8z"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/>',
   dispo: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M12 8v5M12 16v.5"/>',
   compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
@@ -173,12 +171,10 @@ function routes() {
   if (!admin) r.push(["journee", "journee", L("Ma journée", "My day"), 0, ""]);
   r.push(["accueil", "accueil", L("Tableau de bord", "Dashboard"), 0, ""]);
   r.push(["bestsellers", "bestsellers", L("Best-sellers", "Best-sellers"), 0, ""]);
-  if (admin) r.push(["recherche", "recherche", L("Recherche produits", "Product research"), 0, ""]);
   if (admin) r.push(["acheter", "acheter", L("À acheter", "To buy"), 0, ""]);
   if (admin) r.push(["envoi", "envoi", L("Envoi", "Shipping"), c.envoi || 0, ""]);
   if (admin) r.push(["dispo", "dispo", L("Stock Shein", "Shein stock"), c.dispo || 0, ""]);
   if (admin) r.push(["compta", "compta", L("Comptabilité", "Accounting"), 0, ""]);
-  if (admin) r.push(["agent", "agent", L("Test agent", "Agent test"), 0, ""]);
   var g = L("Annonces", "Listings");
   r.push(["ajouter", "ajouter", L("Nouvelle annonce", "New listing"), 0, g]);
   r.push(["verification", "verification", L("Vérification", "Checking"), c.a_verifier || 0, g]);
@@ -212,9 +208,9 @@ function naviguer() {
   clearInterval(ETAT.minuteur);
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, envoi: pageEnvoi, dispo: pageDispo, agent: pageAgent, recherche: pageRecherche, verification: pageVerification };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, envoi: pageEnvoi, dispo: pageDispo, verification: pageVerification };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
-  if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta" || h.page === "acheter" || h.page === "envoi" || h.page === "dispo" || h.page === "agent" || h.page === "recherche")) { location.hash = "#accueil"; return; }
+  if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta" || h.page === "acheter" || h.page === "envoi" || h.page === "dispo")) { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
   rendreModes();
   rendreAlerteEnvoi();
@@ -608,7 +604,6 @@ function pageAjouter(h) {
 
   // Liens préparés : [{id, lien, variante}] gardés dans ce navigateur (la liste revient si on ferme la page)
   try { liens = JSON.parse(localStorage.getItem("ajout_liens") || "[]").filter(function (l) { return l && l.id; }); } catch (e) { liens = []; }
-  if (h.q.lien) $("#lien").value = h.q.lien;      // article venu de « Recherche produits » : rien n'est ajouté sans Entrée
   var etats = {}, signature = "";
   function garder() { localStorage.setItem("ajout_liens", JSON.stringify(liens.map(function (l) { return { id: l.id, lien: l.lien, variante: l.variante || "" }; }))); }
   function court(u) { u = String(u || "").replace(/^https?:\/\/(www\.|fr\.|m\.)?/i, ""); return u.length > 80 ? u.slice(0, 77) + "…" : u; }

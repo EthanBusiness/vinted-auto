@@ -6,7 +6,3 @@ data/
 *.sqlite
 node_modules/
 tests/_sortie/
-build/
-dist/
-sortie/
-*.spec
