@@ -128,6 +128,49 @@ assert res["produit_id"] == pid and nouv and nouv["variation"] == 1, (res, nouv)
 assert "vt-5" not in [c["id"] for c in ventes.classement(30)["lignes"][0]["libres"]]
 ok("article déjà dans Vinted Auto : nouvelle annonce du même produit sur le compte choisi")
 
+# 6 bis) article modifié avec des photos choisies : la copie part de CES photos et de cette variante, pas de la vieille fiche
+assert ventes.classement(30)["lignes"][0]["modif"] is None
+ANNONCE, AVIS = "https://img.ltwebstatic.com/annonce.jpg", "https://img.ltwebstatic.com/avis.jpg"
+modifiee = dict(fiche, images=["https://img.ltwebstatic.com/trompeuse.jpg", ANNONCE], photos_choisies=[ANNONCE, AVIS],
+                variantes=[{"nom": "Noir", "prix": "8.0", "image": ""}, {"nom": "Rouge", "prix": "9.0", "image": ""}])
+
+
+def modification(vieille, donnees, quand, lien=ROBE, gid="24616628"):
+    i = db.ex("INSERT INTO produits(lien, goods_id, sku, statut, taille_demandee, donnees, ajoute_par, cree, maj) "
+              "VALUES (?, ?, 'sz2310071691901000', 'lu', 'Rouge', ?, 'modification', ?, ?)", (lien, gid, json.dumps(donnees), now, now))
+    a = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (?, 'vt-1', 'a_photographier', ?, ?)", (i, now, now))
+    db.maj("annonces", a, remplace_vinted_id=vieille, modif_etat="preparation", modif_le=quand)
+    return i
+
+
+mod = modification("111", modifiee, now)
+modification("112", dict(fiche), now + 5)                 # plus récente mais sans photos choisies : ne sert pas de modèle
+for c in ("vt-61", "vt-71"):
+    db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES (?, ?, 1, 1, 'ok')", (c, "compte_" + c))
+l = ventes.classement(30)["lignes"][0]
+assert l["modif"] == {"produit_id": mod, "photos": [ANNONCE, AVIS], "variante": "Rouge"}, l["modif"]
+assert [c["id"] for c in l["libres"]] == ["vt-61", "vt-71"], l["libres"]
+generes, vrai = [], atelier.lancer
+atelier.lancer = lambda fn, *a: generes.append((fn.__name__, *a))
+res = ventes.remettre("g24616628", ["vt-61"])
+copie = db.q1("SELECT * FROM produits WHERE id = ?", (res["produit_id"],))
+assert copie["id"] not in (pid, mod) and "2 photo(s) choisies" in res["message"], res
+assert atelier.images_article(json.loads(copie["donnees"]), atelier.demande_du_produit(copie)) == [ANNONCE, AVIS]
+a = db.q1("SELECT * FROM annonces WHERE produit_id = ?", (copie["id"],))
+assert a["compte_id"] == "vt-61" and a["statut"] == "generation" and not a["remplace_vinted_id"] and generes == [("generer", copie["id"], [a["id"]])]
+ok("article modifié : la copie génère ses photos à partir des photos choisies dans la modification, avec la même variante")
+assert [c["id"] for c in ventes.classement(30)["lignes"][0]["libres"]] == ["vt-71"]
+try:
+    ventes.remettre("g24616628", ["vt-61"])
+    raise AssertionError("aurait dû refuser")
+except ValueError as e:
+    assert "déjà une annonce" in str(e), e
+ok("deuxième clic sur le même compte : refusé, pas de doublon")
+atelier.lancer = vrai
+db.ex("DELETE FROM annonces WHERE produit_id > ? AND produit_id IN (SELECT id FROM produits WHERE goods_id = '24616628')", (pid,))
+db.ex("DELETE FROM produits WHERE id > ? AND goods_id = '24616628'", (pid,))
+db.ex("DELETE FROM comptes WHERE id IN ('vt-61', 'vt-71')")        # la suite repart comme avant
+
 # 7) comptes bannis : plus montrés nulle part (comptes, articles, compteurs), mais leurs ventes restent
 from vinted_auto import serveur  # noqa: E402
 assert "vt-9" not in [c["id"] for c in serveur.liste_comptes()] and "x-3" not in [c["id"] for c in serveur.liste_comptes()]
