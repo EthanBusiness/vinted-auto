@@ -479,6 +479,10 @@ kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px
 .en-table td.n { white-space: normal; }
 .en-table td.n .petit { white-space: nowrap; margin: 2px 0; }
 .en-tard { color: var(--rouge); font-weight: 600; }
+.en-badges { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.en-badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--fond2); color: var(--doux); white-space: nowrap; }
+.en-badge.rouge { color: var(--rouge); background: var(--rouge-doux); } .en-badge.orange { color: var(--orange); background: var(--orange-doux); } .en-badge.bleu { color: var(--bleu); background: var(--bleu-doux); }
+.en-table td .m { color: var(--doux); font-size: 12px; }
 .en-session { max-width: 1060px; margin: 0 auto; }
 .en-barre { height: 6px; border-radius: 6px; background: var(--fond2); overflow: hidden; margin: 10px 0 16px; }
 .en-barre i { display: block; height: 100%; background: var(--accent); }

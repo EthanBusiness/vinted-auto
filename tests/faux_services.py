@@ -47,6 +47,8 @@ ITEMS_EXISTANTS = {"vt-2": [{"id": "999", "account_id": "vt-2", "title": "Robe d
 
 # Ventes (GET /orders), au format réel de Scalency (champs raccourcis) : onglet « Best-sellers »
 COMMANDES = []
+ETAPES = {}            # étapes d'une vente (page Commandes du site Scalency) : {id: [{key, at}]}
+SITE_REFUSE = []       # non vide : le site refuse la clé
 
 
 def gb_raw_data(goods_id="24616628", sn="sz2310071691901000"):
@@ -249,6 +251,15 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/images"):   # fausses photos produit Shein (img.ltwebstatic.com)
             JOURNAL.setdefault("images", []).append(p)
             return self.rep(200, brut=b"\xff\xd8\xff\xe0" + p.encode() + b"\x00" * 2000, type_c="image/jpeg")
+        if p == "/api/orders/table":      # page Commandes du site : les étapes, 2 ventes par page
+            if SITE_REFUSE or self.headers.get("Authorization") != "Bearer scal_live_test":
+                return self.rep(403, {"error": {"code": "interdit", "message": "Accès refusé."}})
+            etats = ("expired",) if q.get("state") == "expired" else ("to_order", "ready", "late", "active")
+            tri = [dict(c, flow={"steps": ETAPES.get(c["id"], [])}) for c in COMMANDES if c["state"] in etats]
+            n = int(q.get("page") or 1)
+            return self.rep(200, {"total": len(tri), "page": n, "per_page": 2, "orders": tri[2 * n - 2:2 * n]})
+        if re.fullmatch(r"/api/orders/[^/]+/refresh/\w+", p):
+            return self.rep(200, {"status": "done"})
         if p.startswith("/api/pub/public_api/v1"):
             if self.headers.get("Authorization") != "Bearer scal_live_test":
                 return self.rep(401, {"error": {"code": "cle_invalide", "message": "Clé inconnue ou révoquée."}})
@@ -319,6 +330,9 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         p = u.path
         b = self.corps()
+        if re.fullmatch(r"/api/orders/[^/]+/refresh", p):
+            JOURNAL.setdefault("relectures", []).append(p.split("/")[3])
+            return self.rep(200, {"task": "t1"})
         if p == "/v1/messages":
             corps = json.loads(b)
             JOURNAL["anthropic"].append({"headers": {k.lower(): v for k, v in self.headers.items() if k.lower() in ("x-api-key", "authorization", "anthropic-version")}, "corps": corps})

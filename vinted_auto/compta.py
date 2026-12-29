@@ -18,7 +18,7 @@ import time
 from calendar import timegm
 from collections import defaultdict
 
-from . import atelier, config, db, depenses, scalency, ventes
+from . import atelier, config, db, delais, depenses, scalency, ventes
 
 FRAICHEUR = 15 * 60
 MARGE_AVANT = 62 * 86400     # on lit aussi ce qui précède la date de départ, pour ne pas attribuer un vieil achat à une vente récente
@@ -72,7 +72,7 @@ def famille(o: dict) -> str:
     return "a_verifier"      # état inconnu : montré à part, jamais compté en silence
 
 
-def unites_vendues(o: dict) -> list:
+def unites_vendues(o: dict, etapes: list | None = None) -> list:
     """Une ligne par article vendu. Un lot dont Scalency ne donne pas le prix par article est partagé à parts égales."""
     items = o.get("items") or [o]
     total = _nombre(o.get("payout"))
@@ -99,6 +99,10 @@ def unites_vendues(o: dict) -> list:
             # pour l'onglet « Envoi »
             "commande": str(o.get("id") or ""), "limite": o.get("deadline") or "", "bordereau": bool(o.get("has_label")),
             "transporteur": o.get("carrier") or "", "acheteur": o.get("buyer_login") or "",
+            "etapes": etapes or [], "prolongee": (o.get("extension") or {}).get("status") == "accepted",
+            # l'état « expired » de Scalency ne veut pas dire annulée : il s'appuie sur la deadline, parfois pas à jour
+            "a_envoyer": o.get("normalized_status") in delais.A_ENVOYER and o.get("state") not in ("cancelled", "suspended", "shipped"),
+            "produit": str((i.get("product") or {}).get("id") or ""),
             "prix_scalency": _nombre(i.get("purchase_price") or (i.get("product") or {}).get("purchase_price")),
         })
     return res
@@ -110,22 +114,8 @@ def rafraichir():
             return
         ETAT.update(en_cours=True, erreur="")
     try:
-        debut = debut_lecture()
-        limite = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(debut))
-        params, vues, complet = {"state": "all", "limit": 100}, {}, False
-        for _ in range(MAX_PAGES):
-            r = scalency.appel("GET", "/orders", params=params)
-            page = r.get("data", [])
-            for o in page:
-                if (o.get("order_date") or "") >= limite:
-                    vues[str(o.get("id"))] = o
-            if not r.get("has_more") or not r.get("next_cursor") or (page and (page[-1].get("order_date") or "") < limite):
-                complet = True
-                break
-            params["cursor"] = r["next_cursor"]
-        if not complet:
-            raise RuntimeError("trop de ventes à lire, choisis une date de départ plus récente.")
-        db.cache_set("compta_ventes", {"debut": debut, "unites": [u for o in vues.values() for u in unites_vendues(o)]})
+        if delais.relire(_lire_ventes()):      # dates pas à jour : relues par Scalency, donc on relit la liste
+            _lire_ventes()
     except scalency.ErreurScalency as e:
         ETAT["erreur"] = str(e)
     except Exception as e:  # noqa
@@ -133,6 +123,28 @@ def rafraichir():
         atelier.log_erreur("lecture des ventes (comptabilité)", e)
     finally:
         ETAT["en_cours"] = False
+
+
+def _lire_ventes() -> list:
+    debut = debut_lecture()
+    limite = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(debut))
+    params, vues, complet = {"state": "all", "limit": 100}, {}, False
+    for _ in range(MAX_PAGES):
+        r = scalency.appel("GET", "/orders", params=params)
+        page = r.get("data", [])
+        for o in page:
+            if (o.get("order_date") or "") >= limite:
+                vues[str(o.get("id"))] = o
+        if not r.get("has_more") or not r.get("next_cursor") or (page and (page[-1].get("order_date") or "") < limite):
+            complet = True
+            break
+        params["cursor"] = r["next_cursor"]
+    if not complet:
+        raise RuntimeError("trop de ventes à lire, choisis une date de départ plus récente.")
+    etapes = delais.lire_etapes()
+    unites = [u for c, o in vues.items() for u in unites_vendues(o, etapes.get(c))]
+    db.cache_set("compta_ventes", {"debut": debut, "unites": unites})
+    return unites
 
 
 def lancer_rafraichir():
@@ -221,7 +233,7 @@ def unites_achetees() -> list:
 
 def _sn(sku: str) -> str:
     """« SHEIN-sz2607… » (Vinted Auto) et « sz2607… » (annonces d'avant) désignent le même article."""
-    return re.sub(r"^SHEIN-", "", (sku or "").strip(), flags=re.I).lower()
+    return re.sub(r"^SHEIN-", "", re.sub(r"\s+", "", sku or ""), flags=re.I).lower()
 
 
 def rapprocher(vendus: list, achetes: list, manuels: dict) -> dict:

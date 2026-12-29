@@ -33,12 +33,12 @@ def _attendre_ecriture():
             time.sleep(max(1, 61 - (now - _ecritures[0])))
 
 
-def appel(methode, chemin, corps=None, params=None, essais=4, brut=False):
-    """brut : renvoie les octets reçus (bordereau PDF) au lieu du JSON."""
+def appel(methode, chemin, corps=None, params=None, essais=4, brut=False, base=None):
+    """brut : renvoie les octets reçus (bordereau PDF) au lieu du JSON. base : autre adresse que l'API publique (appel_site)."""
     cle = config.get("SCALENCY_API_KEY")
     if not cle:
         raise ErreurScalency("La clé Scalency n'est pas encore remplie (page Réglages).", "cle_absente")
-    url = BASE + chemin
+    url = (base or BASE) + chemin
     if params:
         url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})
     data = json.dumps(corps).encode() if corps is not None else None
@@ -75,6 +75,23 @@ def appel(methode, chemin, corps=None, params=None, essais=4, brut=False):
                 time.sleep(3 * (essai + 1))
                 continue
             raise ErreurScalency(f"Impossible de joindre Scalency ({e}). Vérifie ta connexion internet.", "reseau")
+
+
+def appel_site(methode, chemin, corps=None, params=None):
+    """Une route du site Scalency (page Commandes), avec la même clé : l'API publique ne donne pas les étapes d'une vente."""
+    r = appel(methode, chemin, corps, params, essais=2, base=BASE.split("/api/")[0])
+    if not isinstance(r, dict):
+        raise ErreurScalency("réponse inattendue de Scalency.")
+    return r
+
+
+def relire_commande(commande_id):
+    """Demande à Scalency de relire cette vente sur Vinted (bouton « Actualiser » de la fiche). Ne change rien sur Vinted."""
+    return appel_site("POST", f"/api/orders/{urllib.parse.quote(str(commande_id))}/refresh")
+
+
+def suivi_relecture(commande_id, tache):
+    return appel_site("GET", f"/api/orders/{urllib.parse.quote(str(commande_id))}/refresh/{urllib.parse.quote(str(tache))}")
 
 
 def tout_lire(chemin, params=None, max_pages=60):

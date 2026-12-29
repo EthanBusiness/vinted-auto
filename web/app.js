@@ -231,7 +231,7 @@ function rendreAlerteEnvoi() {
   var a = (ETAT.role === "admin" && ETAT.etat && ETAT.etat.envoi) || { prets: 0 }, h = "", age = Date.now() / 1000 - a.livraisons_lues;
   if (lireHash().page === "accueil") {
     if (a.prets) h += '<div class="alerte ' + (a.urgents ? "rouge" : "orange") + '"><b>' + (a.prets > 1 ? a.prets + L(" colis sont arrivés et pas encore envoyés", " parcels have arrived and aren't shipped yet") : L("1 colis est arrivé et pas encore envoyé", "1 parcel has arrived and isn't shipped yet")) + "</b>" +
-      (a.urgents ? L(", dont ", ", including ") + a.urgents + L(" à envoyer dans les 24 heures", " to ship within 24 hours") : "") + '. <a href="#envoi">' + L("Préparer l'envoi", "Prepare shipping") + "</a></div>";
+      (a.urgents ? L(", dont ", ", including ") + a.urgents + L(" que Scalency annule dans moins de 48 heures ou à vérifier", " that Scalency cancels within 48 hours or to check") : "") + '. <a href="#envoi">' + L("Préparer l'envoi", "Prepare shipping") + "</a></div>";
     if (a.livraisons_lues && age > 86400) h += '<div class="alerte orange">' + L("Tes livraisons Shein ont été lues ", "Your Shein deliveries were read ") + ilYa(age) + L(" : ouvre le Chrome connecté à Shein pour voir ce qui est arrivé.", ": open the Chrome signed in to Shein to see what has arrived.") + "</div>";
   }
   $("#alerteEnvoi").innerHTML = h;

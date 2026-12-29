@@ -186,19 +186,25 @@ Vinted tout seul** : tu décides.
 
 Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas encore envoyés, donc ceux que tu as chez toi.
 
-1. **Préparer les bordereaux** : un seul PDF d'étiquettes 10 × 15 cm (imprimante thermique), le plus urgent d'abord et les mêmes
-   articles à la suite. En bas de chaque bordereau : le numéro de transaction, rien d'autre.
+1. **Préparer les bordereaux** : un seul PDF d'étiquettes 10 × 15 cm (imprimante thermique), le plus urgent d'abord,
+   dans l'ordre de la page. En bas de chaque bordereau : le numéro de transaction, rien d'autre.
 2. **Commencer la session d'envoi** : un colis à l'écran, dans le même ordre que les bordereaux, avec la photo Vinted, la photo Shein,
    le SKU, la variante et le numéro de transaction. **Entrée** = colis fait, suivant. **←** = revenir. **Mettre de côté** = pas trouvé.
    Tu peux quitter et reprendre plus tard. Une vente annulée après l'impression est signalée.
 
 - **Je ne l'ai pas** / **Je l'ai** corrige la liste. À part : à vérifier dans ton stock (acheté avant la vente), en route, aucun achat trouvé
   (choisis l'achat Shein dans Comptabilité, ou clique sur « Je l'ai »).
-- Un lot de plusieurs articles attend que tout soit arrivé. Deux ventes du même article : le premier arrivé va à la plus ancienne.
+- Un lot de plusieurs articles attend que tout soit arrivé. Plusieurs ventes du même article : ce qui arrive va aux
+  ventes les plus urgentes. Un colis « Déjà emballé », « Je l'ai » ou dont le bordereau est préparé garde son article.
+- **À déposer avant** : la vraie limite, pas la date de Scalency (gardée en petit). « Dernière étape » : « J'ai expédié » est cliqué,
+  il reste 4 jours de semaine après ce clic. « Estimée » : Scalency cliquera 12 h avant sa date, puis 4 jours de semaine.
+  « À vérifier dans Vinted » : date passée sans clic connu, montrée en premier. Scalency annule 1 heure avant la limite ; en rouge sous 48 h.
+- **Ventes qui restent sans article** : pas assez d'exemplaires reçus, ou annulation proche, avec leur date d'annulation.
+- Vente sans SKU retrouvée par le produit ou le titre : « À confirmer », après les autres. Ventes d'un compte bloqué : à part.
 - Colis fait sans passer par la session : bouton **Déjà emballé**, il quitte la liste et son article n'est plus proposé pour une autre vente.
 - « Livré » vient de tes commandes Shein (relues toutes les 2 heures de 9 h à 21 h, ou avec le lien en bas de page).
 - **Alerte** : dès que des colis sont arrivés et pas encore envoyés, l'onglet Envoi passe en rouge dans le menu avec leur nombre, et un
-  bandeau l'indique sur le tableau de bord. Le bandeau passe au rouge si l'un d'eux doit partir dans les 24 heures.
+  bandeau l'indique sur le tableau de bord. Le bandeau passe au rouge si Scalency en annule un dans moins de 48 heures, ou s'il est à vérifier.
 - Rien n'est changé sur Vinted ni dans Scalency, sauf si tu cliques sur **Obtenir le bordereau** (demande faite par Scalency).
 
 ## Comptabilité (toi seul)

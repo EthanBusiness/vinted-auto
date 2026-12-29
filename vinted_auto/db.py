@@ -101,6 +101,8 @@ CREATE TABLE IF NOT EXISTS panier_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAU
 -- Onglet « Envoi » : réponse d'Ethan pour une vente (etat : ai = l'article est chez lui / pas = il ne l'a pas), et colis déjà faits
 CREATE TABLE IF NOT EXISTS envoi_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAULT '', quand REAL);
 CREATE TABLE IF NOT EXISTS envoi_faits (commande TEXT PRIMARY KEY, quand REAL);
+-- Dernière relecture demandée à Scalency pour une vente dont la date n'est pas à jour (delais.py)
+CREATE TABLE IF NOT EXISTS envoi_relectures (commande TEXT PRIMARY KEY, quand REAL);
 -- Variantes d'une fiche Shein (goods_id) lues par l'extension pour les articles qui ne viennent pas de Vinted Auto
 CREATE TABLE IF NOT EXISTS panier_fiches (goods_id TEXT PRIMARY KEY, variantes TEXT DEFAULT '[]', quand REAL);
 -- Onglet « Stock Shein » : dernière lecture de la fiche des articles en ligne (dispo.py). premiers = prix de la 1re lecture ;
