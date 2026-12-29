@@ -127,6 +127,12 @@ CREATE TABLE IF NOT EXISTS avis_shein (
     id INTEGER PRIMARY KEY AUTOINCREMENT, goods_id TEXT, variante TEXT DEFAULT '', lien TEXT, produit_id INTEGER,
     etat TEXT DEFAULT 'attente', message TEXT DEFAULT '', photos TEXT DEFAULT '[]', quand REAL, UNIQUE(goods_id, variante)
 );
+-- Articles › À vérifier : les annonces du fichier d'Ethan (averifier.py). vinted_id = l'annonce reconnue ; validee_le : 0 = à vérifier
+CREATE TABLE IF NOT EXISTS a_verifier (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, cle TEXT UNIQUE, compte TEXT, titre TEXT, sku TEXT DEFAULT '', vues INTEGER DEFAULT 0,
+    favoris INTEGER DEFAULT 0, prix REAL DEFAULT 0, categorie TEXT DEFAULT '', note TEXT DEFAULT '', vinted_id TEXT DEFAULT '',
+    validee_le REAL DEFAULT 0, ajoutee_le REAL
+);
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """

@@ -1,0 +1,223 @@
+"""Onglet « Articles », vue « À vérifier » : les annonces qu'Ethan garde après son tri (son fichier Excel), à revoir une par une.
+
+Le fichier s'importe depuis l'onglet et reste dans la base (jamais dans le code : le dépôt GitHub est public). Il ne donne pas
+le numéro Vinted : chaque ligne est rapprochée une fois de la liste « Sur Vinted » (modifier.py), puis suivie par son numéro,
+même quand l'annonce est remplacée. Valider une annonce ne fait que la cocher ici : rien n'est envoyé à Vinted.
+"""
+import io
+import re
+import time
+import unicodedata
+import zipfile
+from xml.etree import ElementTree
+
+from . import compta, config, db, modifier
+
+MAX_LIGNES = 5000
+MAX_XML = 30 * 1024 * 1024
+COLONNES = {"verifiee": "verifiee", "categorie": "categorie", "compte": "compte", "article": "titre", "titre": "titre", "sku": "sku",
+            "vues": "vues", "favoris": "favoris", "prix": "prix", "notes": "note", "note": "note"}
+
+
+def _net(t) -> str:
+    """« Boucles d’oreilles dorées » -> « boucles d oreilles dorees »."""
+    t = "".join(c for c in unicodedata.normalize("NFD", str(t or "").lower()) if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+
+
+# ---------------------------------------------------------------- lecture du fichier Excel
+
+def _xml(z: zipfile.ZipFile, nom: str):
+    if z.getinfo(nom).file_size > MAX_XML:
+        raise ValueError("Fichier trop gros.")
+    racine = ElementTree.fromstring(z.read(nom))
+    for e in racine.iter():
+        e.tag = e.tag.rsplit("}", 1)[-1]
+    return racine
+
+
+def _texte(e) -> str:
+    """Texte d'une cellule, sans les annotations phonétiques (rPh)."""
+    return "".join(t.text or "" for x in e if x.tag in ("t", "r") for t in ([x] if x.tag == "t" else x.findall("t")))
+
+
+def _colonne(ref: str) -> int:
+    n = 0
+    for c in re.match(r"[A-Z]*", ref).group():
+        n = n * 26 + ord(c) - 64
+    return n - 1
+
+
+def lire_xlsx(octets: bytes) -> list:
+    """Première feuille d'un .xlsx -> [[valeur, …], …]."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(octets)) as z:
+            noms = set(z.namelist())
+            textes = [_texte(si) for si in _xml(z, "xl/sharedStrings.xml").findall("si")] if "xl/sharedStrings.xml" in noms else []
+            premiere = _xml(z, "xl/workbook.xml").find("sheets")[0]
+            rid = next(v for k, v in premiere.attrib.items() if k.endswith("}id"))
+            cible = next(r.get("Target") for r in _xml(z, "xl/_rels/workbook.xml.rels") if r.get("Id") == rid)
+            lignes = []
+            for row in _xml(z, cible.lstrip("/") if cible.startswith("/") else "xl/" + cible).iter("row"):
+                valeurs = {}
+                for i, c in enumerate(row.findall("c")):
+                    v, typ = c.findtext("v"), c.get("t") or "n"
+                    if typ == "inlineStr":
+                        v = _texte(c.find("is"))
+                    elif typ == "s" and v is not None:
+                        v = textes[int(v)]
+                    elif typ == "b":
+                        v = v == "1"
+                    valeurs[_colonne(c.get("r")) if c.get("r") else i] = v
+                lignes.append([valeurs.get(i) for i in range(min(max(valeurs, default=-1) + 1, 100))])
+            return lignes
+    except (zipfile.BadZipFile, ElementTree.ParseError, KeyError, IndexError, StopIteration, TypeError) as e:
+        raise ValueError("Ce fichier n'est pas un tableau Excel (.xlsx) lisible.") from e
+
+
+def _nombre(v) -> float:
+    try:
+        return float(re.sub(r"[^\d.,-]", "", str(v or 0)).replace(",", ".") or 0)
+    except ValueError:
+        return 0.0
+
+
+def importer(octets: bytes) -> dict:
+    """Ajoute à la liste les annonces du fichier. Celles déjà là ne bougent pas (ce qui est validé le reste)."""
+    lignes = lire_xlsx(octets)
+    tete = next((i for i, l in enumerate(lignes[:20]) if {"compte", "titre"} <= {COLONNES.get(_net(v)) for v in l}), None)
+    if tete is None:
+        raise ValueError("Le fichier doit avoir une colonne « Compte » et une colonne « Article ».")
+    cols = [COLONNES.get(_net(v)) for v in lignes[tete]]
+    ajoutees, deja, vues = 0, 0, {}
+    for l in lignes[tete + 1:tete + 1 + MAX_LIGNES]:
+        d = {c: v for c, v in zip(cols, l) if c and v is not None}
+        titre, compte = str(d.get("titre") or "").strip(), str(d.get("compte") or "").strip()
+        if not titre or not compte:
+            continue
+        sku = str(d.get("sku") or "").strip()
+        sku = "" if sku in ("—", "-") else sku
+        nb_vues, favoris, prix = int(_nombre(d.get("vues"))), int(_nombre(d.get("favoris"))), _nombre(d.get("prix"))
+        cle = "|".join([_net(compte), _net(titre), compta._sn(sku), str(nb_vues), str(favoris), f"{prix:.2f}"])
+        vues[cle] = vues.get(cle, 0) + 1          # deux lignes identiques = deux annonces
+        cle += f"|{vues[cle]}"
+        if db.q1("SELECT 1 FROM a_verifier WHERE cle = ?", (cle,)):
+            deja += 1
+            continue
+        faite = d.get("verifiee") is True or _net(d.get("verifiee")) in ("true", "vrai", "oui", "x", "1")
+        db.ex("INSERT INTO a_verifier(cle, compte, titre, sku, vues, favoris, prix, categorie, note, validee_le, ajoutee_le) "
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              (cle, compte, titre, sku, nb_vues, favoris, prix, str(d.get("categorie") or "").strip(), str(d.get("note") or "").strip(),
+               time.time() if faite else 0, time.time()))
+        ajoutees += 1
+    if not ajoutees and not deja:
+        raise ValueError("Aucune annonce trouvée dans ce fichier.")
+    return {"ajoutees": ajoutees, "deja": deja}
+
+
+# ---------------------------------------------------------------- rapprochement avec les annonces de Vinted
+
+def _suivre(vid: str, anciennes: dict) -> str:
+    """Le numéro actuel d'une annonce : republiée par Scalency, ou remplacée depuis « Modifier »."""
+    for _ in range(40):
+        m = db.q1("SELECT vinted_id FROM annonces WHERE remplace_vinted_id = ? AND modif_etat IN ('suppression', 'faite') "
+                  "AND vinted_id != '' ORDER BY id DESC", (vid,))
+        suivant = m["vinted_id"] if m else anciennes.get(vid)
+        if not suivant or suivant == vid:
+            break
+        vid = suivant
+    return vid
+
+
+def _du_compte(nom: str, login: str) -> bool:
+    """« Inès » dans le fichier = le compte « ineshabits »."""
+    return bool(_net(nom)) and _net(nom).replace(" ", "") in _net(login).replace(" ", "")
+
+
+def _associer(lignes: list, prises: set):
+    """Donne leur numéro Vinted aux lignes du fichier qui n'en ont pas encore, des correspondances les plus sûres aux moins sûres."""
+    reste = db.q("SELECT * FROM a_verifier WHERE vinted_id = '' ORDER BY id")
+    if not reste:
+        return
+    titres = {l["id"]: _net(l["titre"]) for l in lignes}
+
+    def pareil(r, l, *champs):
+        return all(abs(float(r[c]) - float(l[c])) < 0.005 for c in champs)
+
+    def skus(r, l):
+        """1 = même SKU, -1 = SKU différents, 0 = on ne sait pas."""
+        a, b = compta._sn(r["sku"]), compta._sn(l["sku"])
+        return 0 if not a or not b else 1 if a == b else -1
+
+    regles = (
+        lambda r, l: titres[l["id"]] == _net(r["titre"]) and pareil(r, l, "vues", "favoris"),
+        # Le titre du fichier est parfois un peu reformulé : même compte, mêmes vues, favoris et prix, et rien qui se contredit
+        lambda r, l: r["vues"] >= 20 and r["favoris"] > 0 and pareil(r, l, "vues", "favoris", "prix") and skus(r, l) >= 0
+        and len(set(titres[l["id"]].split()) & set(_net(r["titre"]).split())) >= 3,
+        # Vues ou prix ont bougé depuis le fichier
+        lambda r, l: titres[l["id"]] == _net(r["titre"]) and skus(r, l) >= 0,
+    )
+    for regle in regles:
+        for r in list(reste):
+            bonnes = [l for l in lignes if l["id"] not in prises and _du_compte(r["compte"], l["compte"]) and regle(r, l)]
+            if not bonnes:
+                continue
+            l = min(bonnes, key=lambda x: (-skus(r, x), abs(x["prix"] - r["prix"]), abs(x["vues"] - r["vues"])))
+            db.ex("UPDATE a_verifier SET vinted_id = ? WHERE id = ?", (l["id"], r["id"]))
+            prises.add(l["id"])
+            reste.remove(r)
+
+
+def liste() -> dict:
+    d = modifier.liste()
+    anciennes = {i: x["par"] for c in modifier._cache().values() for i, x in (c.get("anciennes") or {}).items()}
+    par_id = {l["id"]: l for l in d["lignes"]}
+    for l in d["lignes"]:
+        for i in l["anciens_numeros"]:
+            par_id.setdefault(i, l)
+    prises = set()
+    for r in db.q("SELECT id, vinted_id FROM a_verifier WHERE vinted_id != ''"):
+        vid = _suivre(r["vinted_id"], anciennes)
+        vid = par_id[vid]["id"] if vid in par_id else vid
+        if vid != r["vinted_id"]:
+            db.ex("UPDATE a_verifier SET vinted_id = ? WHERE id = ?", (vid, r["id"]))
+        prises.add(vid)
+    _associer(d["lignes"], prises)
+    tous = db.q("SELECT login FROM comptes")
+    res = []
+    for r in db.q("SELECT * FROM a_verifier ORDER BY id"):
+        actifs = [c for c in d["comptes"] if _du_compte(r["compte"], c["login"])]
+        souci = ""
+        if r["vinted_id"] not in par_id:
+            souci = ("lecture" if any(not c["lu"] for c in actifs) else "partie" if r["vinted_id"] and actifs else "introuvable" if actifs
+                     else "compte_inactif" if any(_du_compte(r["compte"], c["login"]) for c in tous) else "compte_inconnu")
+        res.append({**{k: r[k] for k in ("id", "compte", "titre", "sku", "vues", "favoris", "prix", "categorie", "note", "validee_le")},
+                    "annonce": par_id.get(r["vinted_id"]), "souci": souci})
+    return {"lignes": res, **{k: d[k] for k in ("quand", "manquants", "en_cours", "progression", "erreur")}}
+
+
+# ---------------------------------------------------------------- routes
+
+def r_liste(h):
+    if not config.get("SCALENCY_API_KEY"):
+        return h.json({"sans_cle": True, "lignes": []})
+    modifier.relire_si_vieux()
+    h.json(liste())
+
+
+def r_importer(h):
+    h.json(importer(h.corps()))
+
+
+def r_valider(h, id_):
+    if not db.q1("SELECT 1 FROM a_verifier WHERE id = ?", (int(id_),)):
+        raise ValueError("Annonce introuvable dans la liste.")
+    db.ex("UPDATE a_verifier SET validee_le = ? WHERE id = ?", (time.time() if h.corps_json().get("validee") else 0, int(id_)))
+    h.json({"ok": True})
+
+
+ROUTES = [
+    ("GET", r"/api/a-verifier", r_liste, modifier.ADMIN),
+    ("POST", r"/api/a-verifier/importer", r_importer, modifier.ADMIN),
+    ("POST", r"/api/a-verifier/(\d+)/valider", r_valider, modifier.ADMIN),
+]

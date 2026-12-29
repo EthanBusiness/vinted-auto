@@ -925,6 +925,7 @@ function pageArticles(h) {
   if (h && h.q && (h.q.statut != null || h.q.produit)) retenirVueArticles("ici");
   else if (h && h.q && h.q.vue) retenirVueArticles(h.q.vue);
   if (pleinAcces() && vueArticles() === "vinted") return pageSurVinted(h);
+  if (pleinAcces() && vueArticles() === "verifier") return pageAVerifier();
   var cpt = (ETAT.etat && ETAT.etat.compteurs) || {};
   function n(g) { return g ? g.split(",").reduce(function (s, k) { return s + (cpt[k] || 0); }, 0) : ""; }
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Un produit = une annonce par compte.", "One product = one listing per account.") + "</p></div></div>" + (pleinAcces() ? basculeArticles("ici") : "") +

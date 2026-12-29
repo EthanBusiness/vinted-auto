@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, avis, postes
+from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, averifier, avis, postes
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -1576,6 +1576,7 @@ ROUTES += envoi.ROUTES    # onglet « Envoi » : Ethan seul
 ROUTES += dispo.ROUTES    # onglet « Stock Shein » : Ethan seul
 ROUTES += avis.ROUTES     # photos des avis Shein (choix des photos de référence)
 ROUTES += modifier.ROUTES # onglet « Articles », vue « Sur Vinted » : annonces en ligne et leur modification
+ROUTES += averifier.ROUTES # onglet « Articles », vue « À vérifier » : les annonces gardées après le tri d'Ethan
 ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'employée (vérifier, remettre, sourcer)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
