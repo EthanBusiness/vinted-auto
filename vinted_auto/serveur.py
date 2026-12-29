@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier
+from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, avis
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -76,7 +76,7 @@ def json_annonce(a: dict, detail=False) -> dict:
             "essai": a["essai"], "cout_eur": round((a["cout"] or 0) * float(db.reglage("eur_par_usd") or 0.92), 4),
             "fiche": {k: fiche.get(k) for k in ("titre", "couleur", "prix", "prix_texte", "images", "tailles", "attributs",
                                                 "categorie", "lien", "variantes", "couleurs_dispo")},
-            "photos_site": atelier.photos_du_site(fiche), "photos_choisies": fiche.get("photos_choisies") or [],
+            "photos_site": atelier.photos_du_site(fiche), "avis": avis.pour_fiche(fiche), "photos_choisies": fiche.get("photos_choisies") or [],
             "photos_max": atelier.MAX_PHOTOS_CHOISIES,
             "variante_a_choisir": atelier.variante_a_choisir(fiche, atelier.demande_du_produit(p)) if p else "",
             "prix_achat": atelier.prix_achat_produit(p) if p else 0,
@@ -950,7 +950,8 @@ def r_a_lire(h):
         produits = produits or ventes.categories_a_lire() or dispo.a_lire()
     # En-tête de l'extension 3.8 ou plus, quand elle est libre. Jamais l'employée : ce sont les achats d'Ethan.
     achats = bool(not produits and h.headers.get("X-Vinted-Achats") and h.role() == "admin" and compta.achats_a_relire_auto())
-    h.json({"produits": produits, "achats": achats})
+    # Photos d'avis demandées : à part, car une extension d'avant la 3.11 les prendrait pour des fiches
+    h.json({"produits": produits, "achats": achats, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "")})
 
 
 def r_categorie_lue(h, gid):
@@ -983,7 +984,8 @@ def r_brouillon_lire(h, pid):
     if not p:
         raise Refus("Cet article a déjà été traité.", 404)
     fiche = json.loads(p["donnees"])
-    h.json({"id": p["id"], "fiche": fiche, "taille": p["taille_demandee"], "photos": atelier.photos_du_site(fiche)})
+    h.json({"id": p["id"], "fiche": fiche, "taille": p["taille_demandee"], "photos": atelier.photos_du_site(fiche),
+            "avis": avis.pour_fiche(fiche)})
 
 
 def r_brouillon_valider(h, pid):
@@ -1557,6 +1559,7 @@ ROUTES += compta.ROUTES   # onglet « Comptabilité » : Ethan seul
 ROUTES += panier.ROUTES   # onglet « À acheter » : Ethan seul
 ROUTES += envoi.ROUTES    # onglet « Envoi » : Ethan seul
 ROUTES += dispo.ROUTES    # onglet « Stock Shein » : Ethan seul
+ROUTES += avis.ROUTES     # photos des avis Shein (choix des photos de référence)
 ROUTES += modifier.ROUTES # onglet « Articles », vue « Sur Vinted » : annonces en ligne et leur modification
 ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'employée (vérifier, remettre, sourcer)
 

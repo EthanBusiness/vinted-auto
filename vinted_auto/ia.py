@@ -584,6 +584,36 @@ def photos_de_la_variante(reference, images: list, variante: str, autres: list):
     return [i for i in ids if isinstance(i, int) and 0 <= i < len(images)]
 
 
+def trier_photos_avis(reference, images: list, produit: str, variante: str, autres: list) -> dict:
+    """Photos prises par des clients : lesquelles montrent bien l'article vendu ? -> {indice: (bonne, raison courte)}."""
+    import base64
+    bloc = lambda x: {"type": "image", "source": {"type": "base64", "media_type": x[1], "data": base64.b64encode(x[0]).decode()}}
+    contenu = [{"type": "text", "text": (
+        "PHOTOS_AVIS. Ces photos viennent d'avis de clients qui ont reçu ce produit. Elles serviront de référence pour montrer "
+        f"l'article RÉEL. Produit : {produit[:200]}." + (f" Version vendue : {variante}." if variante else "")
+        + (f" Autres versions qui existent : {'; '.join(autres)}." if autres else ""))}]
+    if reference:
+        contenu += [{"type": "text", "text": "Photo de la boutique, pour reconnaître le produit et la version (elle peut être embellie : une "
+                                             "différence de finition ou de qualité n'est PAS une raison d'écarter une photo de client) :"}, bloc(reference)]
+    for i, x in enumerate(images):
+        contenu += [{"type": "text", "text": f"Photo {i} :"}, bloc(x)]
+    contenu.append({"type": "text", "text": (
+        "Pour CHAQUE photo : bonne = true si on y voit nettement l'article lui-même, dans la version vendue, assez en entier pour savoir à "
+        "quoi il ressemble. bonne = false si elle est floue ou trop sombre, si l'article est caché, coupé ou encore emballé, si elle montre "
+        "un autre produit ou une autre version, ou si c'est une capture d'écran. raison : quelques mots en français (vide si bonne).")})
+    schema = {"type": "object", "additionalProperties": False, "required": ["photos"], "properties": {"photos": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["numero", "bonne", "raison"],
+        "properties": {"numero": {"type": "integer"}, "bonne": {"type": "boolean"}, "raison": {"type": "string"}}}}}}
+    texte, usd = _appel("tri des photos d'avis", max_tokens=4000,
+                        output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+                        messages=[{"role": "user", "content": contenu}])
+    try:
+        lignes = json.loads(texte).get("photos") or []
+    except ValueError:
+        raise ErreurIA("Réponse illisible pour le tri des photos d'avis.")
+    return {x["numero"]: (bool(x["bonne"]), str(x["raison"] or "")[:80]) for x in lignes if 0 <= x["numero"] < len(images)}
+
+
 def choisir_attributs(article: dict, attributs: list) -> dict:
     """Champs Vinted de la catégorie autres que la matière (ex : longueur de la jupe) -> {code: [ids]}."""
     liste = []

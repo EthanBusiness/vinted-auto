@@ -1,5 +1,5 @@
 // Lit les fiches Shein et Temu une par une dans des onglets en arrière-plan, puis les envoie au site.
-importScripts("extraction.js", "achats.js", "panier.js");
+importScripts("extraction.js", "achats.js", "panier.js", "avis.js");
 
 var file = [];
 var enCours = false;
@@ -99,6 +99,12 @@ async function traiter() {
   try {
     while (file.length) {
       var p = file.shift();
+      if (p.avis) {              // photos des avis, demandées par Ethan
+        await lireAvis(p);
+        delete dejaVus[p.id];
+        await pause(6000 + Math.random() * 6000);
+        continue;
+      }
       var tab = null;
       try {
         tab = await chrome.tabs.create({ url: p.lien, active: false });
@@ -151,7 +157,7 @@ async function chercherALire() {
     var r = await fetch(base + "/api/a-lire", { headers: await entetes(base, extra) });
     if (!r.ok) return;
     var j = await r.json();
-    (j.produits || []).forEach(function (p) {
+    (j.produits || []).concat(j.avis || []).forEach(function (p) {
       if (p && p.id && p.lien && !dejaVus[p.id]) { dejaVus[p.id] = 1; file.push(p); }
     });
     traiter();
@@ -181,6 +187,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender) {
   }
   if (msg && msg.type === "achats") lireAchatsDemande();      // onglet Comptabilité : lire tes commandes Shein
   if (msg && msg.type === "panier") remplirPanier();   // onglet À acheter : mettre au panier Shein
+  if (msg && msg.type === "avis") chercherALire();     // photos des avis demandées : on va les chercher tout de suite
   if (msg && msg.type === "lire") {
     (msg.produits || []).forEach(function (p) {
       if (p && p.id && p.lien && !dejaVus[p.id]) { dejaVus[p.id] = 1; file.push(p); }

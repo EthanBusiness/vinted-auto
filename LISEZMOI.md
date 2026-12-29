@@ -112,6 +112,18 @@ Cherche par SKU, titre ou numéro, filtre par compte, état ou lien Shein, puis 
 - **SKU ou lien inconnu** : colle le lien Shein de l'article quand il est demandé.
 - **Extension 3.10** : à installer pour voir toutes les photos de la fiche (30 au maximum) et celles de chaque variante.
 
+### Photos des avis clients
+
+Sous les photos du site, **Chercher les photos d'avis** (extension 3.11) ouvre un court moment les avis Shein dans ton Chrome et
+rapporte les photos des clients qui ont acheté **la même variante** (tous les avis s'il n'y a pas de variante, ou si la variante
+n'est qu'une taille de vêtement ; la même couleur s'il y en a plusieurs). L'IA vérifie chaque photo : les floues, trop petites,
+emballées ou d'une autre version sont rangées dans « Écartées », avec la raison. Tu choisis ensuite, comme pour les photos du site.
+
+- Ces photos servent de **référence à l'IA et ne sont jamais publiées** : elles appartiennent aux clients.
+- Shein renomme parfois ses variantes : les avis sous un autre nom sont dans « Autres variantes, ou ancien nom de la même ».
+- Si Shein demande de confirmer que tu es humain, fais-le dans l'onglet ouvert : la lecture reprend toute seule. L'extension ne
+  le fait jamais à ta place.
+
 ## Best-sellers : tes propres ventes
 
 Onglet **🏆 Best-sellers**. Toutes tes ventes lues dans Scalency (relues toutes seules toutes les heures, plus souvent quand

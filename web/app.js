@@ -638,7 +638,7 @@ function pageAjouter(h) {
           h += '<p class="aide" style="margin:8px 0 4px">' + (l.variante ? "" + L("Variante choisie : ", "Chosen variant: ") + "<b>" + esc(l.variante) + "</b>" : '<b style="color:var(--orange)">' + L("Clique sur la variante que tu veux vendre :", "Click the variant you want to sell:") + "</b>") + "</p>" +
             grilleVariantes(e.variantes, l.variante).replace(/data-variante=/g, 'data-pid="' + l.id + '" data-variante=');
         }
-        h += grillePhotos(e.photos, l.photos || [], l.variante);
+        h += grillePhotos(e.photos, l.photos || [], l.variante) + blocAvis(l.id, e, e.variantes, l.photos || [], l.variante);
       }
       return h + "</div>";
     }).join("");
@@ -660,10 +660,11 @@ function pageAjouter(h) {
     liens.forEach(function (l) {
       var e = etats[l.id], z = $("#lp" + l.id);
       if (e && e.statut === "lu") brancherGrillePhotos(z, e.photos, l.photos || [], l.variante, function (choix) { l.photos = choix; garder(); rendreListe(); });
+      if (e && e.statut === "lu") brancherAvis(z, l.id, e, l.variante, rendreListe);
     });
     $$("[data-pid]").forEach(function (b) { b.onclick = function () {
       var id = +b.dataset.pid;
-      liens.forEach(function (x) { if (x.id === id) { x.variante = b.dataset.variante; x.photos = photosPour(etats[id].photos, x.photos || [], x.variante); } }); garder(); rendreListe();
+      liens.forEach(function (x) { if (x.id === id) { x.variante = b.dataset.variante; x.photos = photosPour(etats[id].photos, x.photos || [], x.variante, etats[id].avis); } }); garder(); rendreListe();
       if (!liens.some(manqueVariante)) $("#res").innerHTML = "";
     }; });
   }
@@ -762,13 +763,14 @@ function pageBrouillon(id) {
       var coches = comptesCoches();
       $("#b").innerHTML = '<div class="ligne" style="align-items:flex-start;gap:16px">' + (f.images[0] ? '<img class="vignette" style="width:110px;height:146px" src="' + esc(f.images[0]) + '" referrerpolicy="no-referrer">' : "") +
         '<div class="etire"><h2>' + esc(f.titre) + '</h2><p class="aide">' + esc(f.couleur) + " · " + esc(f.prix_texte || euros(f.prix)) + "</p></div></div>" +
-        ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") + '<div style="margin-top:14px">' + grillePhotos(d.photos, photos, variante) + "</div>" +
+        ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") + '<div style="margin-top:14px">' + grillePhotos(d.photos, photos, variante) + blocAvis(id, d, f.variantes, photos, variante) + "</div>" +
         "<h3>" + L("Type d'annonce", "Listing type") + "</h3>" + choixTypes(type, true) +
         "<h3>" + L("Sur quel compte ?", "On which account?") + '</h3><div id="comptes"></div>' +
         '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">' + L("Créer les annonces", "Create the listings") + '</button></div><p id="res"></p>';
       dessinerComptes($("#comptes"), res[1], type, coches);
-      $$("[data-variante]").forEach(function (b) { b.onclick = function () { variante = b.dataset.variante; photos = photosPour(d.photos, photos, variante); rendre(); }; });
+      $$("[data-variante]").forEach(function (b) { b.onclick = function () { variante = b.dataset.variante; photos = photosPour(d.photos, photos, variante, d.avis); rendre(); }; });
       brancherGrillePhotos($("#b"), d.photos, photos, variante, function (choix) { photos = choix; rendre(); });
+      brancherAvis($("#b"), id, d, variante, rendre);
       $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; rendre(); }; });
       $("#go").onclick = function () {
         if ((f.variantes || []).length > 1 && !variante) return toast(L("Choisis d'abord la variante achetée.", "First choose the variant you bought."));
@@ -789,8 +791,10 @@ function photosEnOrdre(photos, variante) {
   return (photos || []).map(function (p, i) { return [a(p), i, p]; }).sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; }).map(function (x) { return x[2]; });
 }
 // Changer de variante retire du choix les photos propres à une autre variante
-function photosPour(photos, choisies, variante) {
+function photosPour(photos, choisies, variante, avis) {
+  var lu = lectureAvis(avis, variante), deClients = lu ? lu.memes.concat(lu.autres).map(function (p) { return p.url; }) : [];
   return choisies.filter(function (u) {
+    if (deClients.indexOf(u) >= 0) return true;
     var p = (photos || []).filter(function (x) { return x.url === u; })[0];
     return p && (!(p.variantes || []).length || p.variantes.indexOf(variante) >= 0);
   });
@@ -798,8 +802,9 @@ function photosPour(photos, choisies, variante) {
 function grillePhotos(photos, choisies, variante) {
   var liste = photosEnOrdre(photos, variante);
   if (!liste.length) return "";
+  // « Toutes » ne concerne que les photos du site : les photos d'avis déjà choisies restent
   return '<div class="choix-photos"><div class="ligne"><b class="etire">' + L("Photos sur lesquelles l'IA s'appuie", "Photos the AI relies on") + ' <span class="aide">' +
-    (choisies.length ? choisies.length + L(" sur ", " of ") + liste.length : L("aucune choisie", "none chosen")) + "</span></b>" +
+    (choisies.length ? choisies.length + L(" choisie(s)", " chosen") : L("aucune choisie", "none chosen")) + "</span></b>" +
     '<button type="button" class="petit" data-photos-toutes="1">' + (liste.length > PHOTOS_MAX ? L("Les 12 premières", "First 12") : L("Toutes", "All")) + '</button><button type="button" class="petit" data-photos-aucune="1"' + (choisies.length ? "" : " disabled") + ">" + L("Aucune", "None") + "</button></div>" +
     '<p class="aide">' + (choisies.length ? L("L'IA copiera l'article exactement comme sur ces photos, et n'en regardera aucune autre.", "The AI will copy the item exactly as on these photos, and won't look at any other.") :
       L("Clique sur celles qui montrent le vrai article. Si tu n'en choisis aucune, le logiciel trie tout seul.", "Click the ones that show the real item. If you choose none, the software sorts them itself.")) + " " +
@@ -821,8 +826,72 @@ function brancherGrillePhotos(racine, photos, choisies, variante, change) {
     }
     change(reste);
   }; });
-  $$("[data-photos-toutes]", racine).forEach(function (b) { b.onclick = function () { change(photosEnOrdre(photos, variante).slice(0, PHOTOS_MAX).map(function (p) { return p.url; })); }; });
+  $$("[data-photos-toutes]", racine).forEach(function (b) { b.onclick = function () {
+    var site = photosEnOrdre(photos, variante).map(function (p) { return p.url; });
+    change(choisies.filter(function (u) { return site.indexOf(u) < 0; }).concat(site).slice(0, PHOTOS_MAX));
+  }; });
   $$("[data-photos-aucune]", racine).forEach(function (b) { b.onclick = function () { change([]); }; });
+}
+
+// Photos des avis Shein (ce que les clients ont reçu) : cherchées sur clic, pour la variante choisie. Référence pour l'IA, jamais publiées.
+var AVIS_OUVERTS = {}, AVIS_SUIVIS = {}, AVIS_EN_COURS = ["attente", "lecture", "verification", "tri"];
+function lectureAvis(avis, variante) { return avis && avis.lectures ? avis.lectures[(avis.cles || {})[variante] || ""] : null; }
+function blocAvis(pid, cible, variantes, choisies, variante) {
+  if (!cible.avis || !cible.avis.lectures || !pleinAcces()) return "";
+  var lu = lectureAvis(cible.avis, variante), manque = (variantes || []).length > 1 && !variante, cle = (cible.avis.cles || {})[variante] || "";
+  if (manque) lu = null;
+  var actif = lu && AVIS_EN_COURS.indexOf(lu.etat) >= 0, v = versionExtension(), vieille = !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < 11));
+  function vue(p) {
+    var n = choisies.indexOf(p.url) >= 0;
+    var note = !p.meme ? p.achat || L("variante inconnue", "unknown variant") : p.bonne === false ? p.raison : p.bonne ? L("vérifiée", "checked") : L("pas vérifiée", "not checked");
+    return '<div class="photo-choix' + (n ? " actif" : "") + '"><button type="button" data-photo="' + esc(p.url) + '" aria-pressed="' + n + '"><img src="' + esc(p.url) + '" loading="lazy" referrerpolicy="no-referrer">' +
+      (n ? '<span class="coche-photo">✓</span>' : "") + '</button><a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + L("Voir en grand", "View full size") + '">↗</a><small title="' + esc(note + (p.meme && p.achat ? " · " + p.achat : "")) + '">' + esc(note) + "</small></div>";
+  }
+  function pli(nom, titre, liste) {
+    if (!liste.length) return "";
+    return '<details data-avis-pli="' + pid + nom + '"' + (AVIS_OUVERTS[pid + nom] ? " open" : "") + '><summary class="aide">' + titre + " (" + liste.length + ')</summary><div class="photos-choix">' + liste.map(vue).join("") + "</div></details>";
+  }
+  var h = '<div class="choix-photos avis-shein"><div class="ligne"><b class="etire">' + L("Photos des avis clients", "Customer review photos") + "</b>" +
+    '<button type="button" class="petit" data-avis="' + pid + '"' + (actif || manque || vieille ? " disabled" : "") + ">" + (actif ? L("Recherche en cours…", "Searching…") : lu ? L("Chercher à nouveau", "Search again") : L("Chercher les photos d'avis", "Find review photos")) + "</button></div>";
+  if (vieille) h += '<p class="aide">' + L("Il faut l'extension 3.11 : ", "Extension 3.11 is needed: ") + '<a href="#extension">' + L("la mettre à jour", "update it") + "</a>.</p>";
+  else if (manque) h += '<p class="aide">' + L("Choisis d'abord la variante.", "First choose the variant.") + "</p>";
+  else if (!lu) h += '<p class="aide">' + (cle ? L("On prend les avis de ceux qui ont acheté la même variante.", "Uses reviews from people who bought the same variant.") : L("On prend tous les avis de cet article (de la même couleur s'il y en a plusieurs).", "Uses all reviews of this item (same colour if there are several).")) + " " +
+    L("Shein s'ouvre un court moment dans un onglet. Ces photos guident l'IA et ne sont jamais publiées.", "Shein opens briefly in a tab. These photos guide the AI and are never published.") + "</p>";
+  if (lu) {
+    var texte = lu.message || (lu.etat === "attente" ? L("En attente de l'extension…", "Waiting for the extension…") : lu.etat === "lecture" ? L("Lecture des avis sur Shein…", "Reading reviews on Shein…") : lu.etat === "tri" ? L("L'IA vérifie les photos…", "The AI is checking the photos…") : "");
+    if (texte) h += lu.etat === "verification" ? '<div class="alerte orange">' + esc(texte) + "</div>" : '<p class="' + (lu.etat === "erreur" ? "erreur" : "aide") + '">' + esc(texte) + "</p>";
+    if (lu.etat !== "tri") {
+      var bonnes = lu.memes.filter(function (p) { return p.bonne !== false; });
+      if (bonnes.length) h += '<div class="photos-choix">' + bonnes.map(vue).join("") + "</div>";
+      h += pli("ecartees", L("Écartées par la vérification", "Set aside by the check"), lu.memes.filter(function (p) { return p.bonne === false; })) +
+        pli("autres", L("Autres variantes, ou ancien nom de la même", "Other variants, or an old name for this one"), lu.autres);
+    }
+  }
+  return h + "</div>";
+}
+// cible = objet de la page qui porte « avis » ; il est mis à jour, puis la page est redessinée
+function brancherAvis(racine, pid, cible, variante, redessiner) {
+  $$("[data-avis-pli]", racine).forEach(function (d) { d.ontoggle = function () { AVIS_OUVERTS[d.dataset.avisPli] = d.open; }; });
+  function suivre() {
+    var jeton = AVIS_SUIVIS[pid] = {};
+    setTimeout(function () {
+      if (AVIS_SUIVIS[pid] !== jeton || !racine.isConnected) return;
+      api("GET", "/api/produits/" + pid + "/avis").then(function (r) {
+        if (AVIS_SUIVIS[pid] !== jeton || !racine.isConnected) return;
+        var change = JSON.stringify(r.avis) !== JSON.stringify(cible.avis);
+        cible.avis = r.avis;
+        if (change) redessiner(); else suivre();
+      }).catch(suivre);
+    }, 3000);
+  }
+  var lu = lectureAvis(cible.avis, variante);
+  if (lu && AVIS_EN_COURS.indexOf(lu.etat) >= 0) suivre();
+  $$("[data-avis]", racine).forEach(function (b) { b.onclick = function () {
+    b.disabled = true;
+    api("POST", "/api/produits/" + pid + "/avis", { variante: variante || "" }).then(function (r) {
+      cible.avis = r.avis; window.postMessage({ source: "vinted-auto-site", type: "avis" }, location.origin); redessiner();
+    }).catch(function (e) { toast(e.message, 6000); b.disabled = false; });
+  }; });
 }
 
 function grilleVariantes(vs, choisie) {
@@ -1107,15 +1176,16 @@ function pageArticle(h) {
     }
     function dessiner() {
       if ($("#varGrille")) $("#varGrille").innerHTML = grilleVariantes(vs, variante);
-      $("#photosGrille").innerHTML = grillePhotos(a.photos_site, photos, variante);
+      $("#photosGrille").innerHTML = grillePhotos(a.photos_site, photos, variante) + blocAvis(a.produit_id, a, vs, photos, variante);
       var change = JSON.stringify([variante, photos.slice().sort()]) !== initial, autre = variante !== a.variante, b = "";
       ETAT.choixEnCours = change;
       if (attend) b = '<button class="principal" id="choixOk">' + L("Valider : rédiger l'annonce et créer les photos", "Confirm: write the listing and make the photos") + "</button>";
       else if (autre) b = '<div class="alerte orange">' + L("Autre variante : le texte, le prix et les photos de cet article vont se refaire.", "Different variant: this item's text, price and photos will be redone.") + '</div><button class="principal" id="choixOk">' + L("Passer à cette variante", "Switch to this variant") + "</button>";
       else if (change) b = '<button class="principal" id="choixRefaire">' + L("Refaire les photos avec ce choix", "Redo the photos with this choice") + '</button> <button id="choixOk">' + L("Enregistrer seulement", "Save only") + "</button>";
       $("#choixActions").innerHTML = b ? '<div class="ligne" style="margin:10px 0 4px">' + b + "</div>" : "";
-      $$("#varGrille [data-variante]").forEach(function (x) { x.onclick = function () { variante = x.dataset.variante; photos = photosPour(a.photos_site, photos, variante); dessiner(); }; });
+      $$("#varGrille [data-variante]").forEach(function (x) { x.onclick = function () { variante = x.dataset.variante; photos = photosPour(a.photos_site, photos, variante, a.avis); dessiner(); }; });
       brancherGrillePhotos($("#photosGrille"), a.photos_site, photos, variante, function (choix) { photos = choix; dessiner(); });
+      brancherAvis($("#photosGrille"), a.produit_id, a, variante, dessiner);
       if ($("#choixOk")) $("#choixOk").onclick = function () {
         if (vs.length && !variante) return toast(L("Choisis d'abord la variante.", "First choose the variant."));
         envoyer(false, this);

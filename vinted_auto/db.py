@@ -120,6 +120,11 @@ CREATE TABLE IF NOT EXISTS dispo_prix (
     absente_le REAL DEFAULT 0,              -- annonce plus en ligne (vendue, republiée) depuis
     auto INTEGER DEFAULT 0                  -- 1 = prix remis tout seul après une republication
 );
+-- Photos des avis Shein (avis.py), par article et variante ('' = tous les avis). etat : attente / lecture / verification / tri / fini / erreur
+CREATE TABLE IF NOT EXISTS avis_shein (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, goods_id TEXT, variante TEXT DEFAULT '', lien TEXT, produit_id INTEGER,
+    etat TEXT DEFAULT 'attente', message TEXT DEFAULT '', photos TEXT DEFAULT '[]', quand REAL, UNIQUE(goods_id, variante)
+);
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """
