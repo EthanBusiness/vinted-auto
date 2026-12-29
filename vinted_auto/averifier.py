@@ -2,16 +2,19 @@
 
 Le fichier s'importe depuis l'onglet et reste dans la base (jamais dans le code : le dépôt GitHub est public). Il ne donne pas
 le numéro Vinted : chaque ligne est rapprochée une fois de la liste « Sur Vinted » (modifier.py), puis suivie par son numéro,
-même quand l'annonce est remplacée. Valider une annonce ne fait que la cocher ici : rien n'est envoyé à Vinted.
+même quand l'annonce est remplacée. Valider une annonce ne fait que la cocher ici : rien n'est envoyé à Vinted. Le bouton
+« Remettre les validées sur Vinted » fait ensuite partir d'un coup les modifications préparées sur les annonces validées.
 """
 import io
+import json
 import re
+import threading
 import time
 import unicodedata
 import zipfile
 from xml.etree import ElementTree
 
-from . import compta, config, db, modifier
+from . import atelier, compta, config, db, modifier, scalency
 
 MAX_LIGNES = 5000
 MAX_XML = 30 * 1024 * 1024
@@ -193,7 +196,85 @@ def liste() -> dict:
                      else "compte_inactif" if any(_du_compte(r["compte"], c["login"]) for c in tous) else "compte_inconnu")
         res.append({**{k: r[k] for k in ("id", "compte", "titre", "sku", "vues", "favoris", "prix", "categorie", "note", "validee_le")},
                     "annonce": par_id.get(r["vinted_id"]), "souci": souci})
-    return {"lignes": res, **{k: d[k] for k in ("quand", "manquants", "en_cours", "progression", "erreur")}}
+    infos = {a["id"]: a["erreur"] or a["modif_info"] for a in db.q("SELECT id, erreur, modif_info FROM annonces WHERE remplace_vinted_id != ''")}
+    for r in res:
+        r["info"] = infos.get(((r["annonce"] or {}).get("modif") or {}).get("id")) or ""
+    return {"lignes": res, "envoi": ENVOI["en_cours"], **{k: d[k] for k in ("quand", "manquants", "en_cours", "progression", "erreur")}}
+
+
+# ---------------------------------------------------------------- remettre toutes les validées sur Vinted
+
+ENVOI = {"en_cours": False}
+_verrou_envoi = threading.Lock()
+
+
+def _sans_changement(a: dict) -> bool:
+    """Modification ouverte puis laissée telle quelle. Un prix changé suffit à en refaire une annonce (choix d'Ethan)."""
+    s = db.q1("SELECT * FROM annonces WHERE id = ?", (a["remplace_annonce_id"],)) if a["remplace_annonce_id"] else None
+    ancien = json.loads(a["modif_ancienne"] or "{}").get("prix")
+    return bool(s) and all(a[k] == s[k] for k in modifier.COPIES) and abs(a["prix"] - (ancien or 0)) < 0.005
+
+
+def _en_vacances(compte_id: str) -> bool:
+    """Presque tout le compte est masqué : une nouvelle annonce serait refusée ou masquée par Vinted. (Scalency laisse
+    parfois quelques annonces « actives » pendant les vacances : relevé le 29/12/2026, 8 sur une centaine.)"""
+    r = scalency.appel("GET", "/items", params={"account_id": compte_id, "status": "active", "limit": 100})
+    visibles = sum(x.get("status") == "active" for x in r.get("data", []))
+    total = len((modifier._cache().get(compte_id) or {}).get("lignes") or [])
+    return visibles < max(1, min(total / 2, 50))
+
+
+def plan() -> dict:
+    """Ce que ferait le bouton : {"remplacer", "bloquees" (avec la raison), "rien" (validées sans changement)}."""
+    p, vacances = {"remplacer": [], "bloquees": [], "rien": 0}, {}
+    for r in liste()["lignes"]:
+        if not r["validee_le"]:
+            continue
+        l = r["annonce"]
+        a = db.q1("SELECT * FROM annonces WHERE id = ?", (l["modif"]["id"],)) if l and l["modif"] else None
+        if not a or a["modif_etat"] not in ("preparation", "validee") or a["statut"] in ("programmee", "envoi", "en_file", "publiee") or _sans_changement(a):
+            p["rien"] += 1
+            continue
+        x = {"id": a["id"], "titre": l["titre"], "compte": l["compte"]}
+        if a["statut"] not in ("prete", "echec", "annulee"):
+            pb = ["modification pas terminée (variante, texte ou photos)"]
+        else:
+            pb = atelier.verifier(a)
+        if not pb:
+            if l["compte_id"] not in vacances:
+                vacances[l["compte_id"]] = _en_vacances(l["compte_id"])
+            pb = ["compte en mode vacances"] if vacances[l["compte_id"]] else []
+        p["bloquees" if pb else "remplacer"].append(dict(x, raison=", ".join(pb)) if pb else x)
+    return p
+
+
+def _envoyer(remplacer: list):
+    try:
+        for x in remplacer:
+            db.maj("annonces", x["id"], modif_etat="validee", modif_info="", modif_le=time.time())
+            db.noter("modif_lancee", x["titre"], annonce_id=x["id"])
+        # Étalées par compte, limite du chauffage, vendues entre-temps et doublons : comme « Remplacer sur Vinted »
+        atelier.publier_plusieurs([x["id"] for x in remplacer])
+    finally:
+        ENVOI["en_cours"] = False
+
+
+def tout_envoyer(ids: list) -> dict:
+    """Le clic d'Ethan. ids : les modifications montrées dans la confirmation ; rien d'autre ne part."""
+    if not _verrou_envoi.acquire(blocking=False):
+        raise ValueError("Un envoi est déjà en cours.")
+    try:
+        if ENVOI["en_cours"]:
+            raise ValueError("Un envoi est déjà en cours.")
+        p = plan()
+        remplacer = [x for x in p["remplacer"] if x["id"] in ids]
+        if not remplacer:
+            raise ValueError("Rien à envoyer pour l'instant.")
+        ENVOI["en_cours"] = True
+        atelier.lancer(_envoyer, remplacer)
+        return {"remplacer": len(remplacer)}
+    finally:
+        _verrou_envoi.release()
 
 
 # ---------------------------------------------------------------- routes
@@ -216,7 +297,18 @@ def r_valider(h, id_):
     h.json({"ok": True})
 
 
+def r_plan(h):
+    h.json(modifier._refus(plan))
+
+
+def r_envoyer(h):
+    ids = h.corps_json().get("ids")
+    h.json(modifier._refus(tout_envoyer, ids if isinstance(ids, list) else []))
+
+
 ROUTES = [
+    ("GET", r"/api/a-verifier/envoi", r_plan, modifier.ADMIN),
+    ("POST", r"/api/a-verifier/envoi", r_envoyer, modifier.ADMIN),
     ("GET", r"/api/a-verifier", r_liste, modifier.ADMIN),
     ("POST", r"/api/a-verifier/importer", r_importer, modifier.ADMIN),
     ("POST", r"/api/a-verifier/(\d+)/valider", r_valider, modifier.ADMIN),

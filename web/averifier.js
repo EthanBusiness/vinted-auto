@@ -1,9 +1,10 @@
 // Onglet « Articles », vue « À vérifier » : les annonces du fichier Excel d'Ethan, à revoir une par une puis à valider.
 // (serveur : vinted_auto/averifier.py) Valider ne change rien sur Vinted.
+// Dans « Validées », un bouton remet d'un coup sur Vinted toutes les modifications préparées.
 var FA = { voir: "reste", q: "", compte: "", categorie: "" };
 
 function pageAVerifier() {
-  var lignes = [], montrees = NB_VUES, enCours = false, signature = "";
+  var lignes = [], montrees = NB_VUES, enCours = false, envoi = false, signature = "";
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Les annonces que tu gardes. Clique sur une annonce pour la modifier, puis valide-la quand elle est bonne.", "The listings you keep. Click one to edit it, then approve it when it's good.") + '</p></div><label class="bouton" for="fichierA" tabindex="0">' + L("Importer un fichier Excel", "Import an Excel file") + '</label><input type="file" id="fichierA" accept=".xlsx" hidden></div>' +
     basculeArticles("verifier") + '<div id="corpsA"><p class="vide">…</p></div>';
 
@@ -29,7 +30,7 @@ function pageAVerifier() {
       '<div style="min-width:0"><div class="t">' + esc(v.titre) + '</div><div class="m"><b>' + euros(v.prix) + "</b> · " + esc(l.compte) + " · " + v.vues + L(" vues", " views") + " · " + v.favoris + L(" favoris", " favourites") + "</div>" +
       '<div class="m">' + (l.validee_le ? '<span class="badge b-ok">' + L("Validée", "Approved") + "</span> " : "") + (l.categorie ? '<span class="badge">' + esc(l.categorie) + "</span> " : "") + (v.sku ? '<span class="sku">' + esc(v.sku) + "</span>" : '<span class="aide">' + L("SKU inconnu", "SKU unknown") + "</span>") +
       (enModif ? ' · <span class="badge b-modif">' + L("modification en cours", "edit in progress") + "</span>" : "") + (l.souci ? ' · <span class="badge b-modif">' + souci(l) + "</span>" : "") + "</div>" +
-      (l.note ? '<div class="m">' + esc(l.note) + "</div>" : "") + '<div class="zone"></div></div>' +
+      (l.info ? '<div class="m">' + esc(l.info) + "</div>" : "") + (l.note ? '<div class="m">' + esc(l.note) + "</div>" : "") + '<div class="zone"></div></div>' +
       '<div class="ligne">' + (a ? '<button class="petit" data-modifier>' + (enModif ? L("Reprendre", "Resume") : L("Modifier", "Edit")) + '</button><button class="petit" data-prix>' + L("Prix", "Price") + "</button>" : "") +
       '<button class="petit' + (l.validee_le ? "" : " principal") + '" data-valider>' + (l.validee_le ? L("Remettre à vérifier", "Put back to check") : L("Valider", "Approve")) + "</button></div></div>";
   }
@@ -40,6 +41,8 @@ function pageAVerifier() {
       return '<button class="puce' + (FA.voir === x[0] ? " actif" : "") + '" data-voir="' + x[0] + '">' + x[1] + ' <span class="n">' + x[2] + "</span></button>";
     }).join("");
     $$("[data-voir]").forEach(function (b) { b.onclick = function () { FA.voir = b.dataset.voir; montrees = NB_VUES; dessiner(); }; });
+    $("#toutA").innerHTML = FA.voir === "validees" && faites ? '<div class="ligne" style="margin:0 0 12px"><button class="principal" id="envoyerA"' + (envoi ? " disabled" : "") + ">" + (envoi ? L("Envoi en cours…", "Sending…") : L("Remettre les validées sur Vinted", "Put approved ones back on Vinted")) + "</button></div>" : "";
+    if ($("#envoyerA")) $("#envoyerA").onclick = toutEnvoyer;
     $("#listeA").innerHTML = res.length ? res.slice(0, montrees).map(ligne).join("") + (res.length > montrees ? '<p style="text-align:center"><button id="suiteA">' + L("Afficher la suite", "Show more") + " (" + (res.length - montrees) + ")</button></p>" : "") :
       '<p class="vide">' + (faites === lignes.length && FA.voir === "reste" ? L("Tout est vérifié ✔", "Everything is checked ✔") : L("Aucune annonce ne correspond.", "No listing matches.")) + "</p>";
     if ($("#suiteA")) $("#suiteA").onclick = function () { montrees += NB_VUES; dessiner(); };
@@ -56,6 +59,24 @@ function pageAVerifier() {
       };
     });
   }
+  function toutEnvoyer() {
+    var b = this, texte = b.textContent; b.disabled = true; b.textContent = L("Vérification des comptes…", "Checking the accounts…");
+    function fini() { b.disabled = false; b.textContent = texte; }
+    api("GET", "/api/a-verifier/envoi").then(function (p) {
+      var raisons = {}; p.bloquees.forEach(function (x) { var c = x.compte + " : " + x.raison; raisons[c] = (raisons[c] || 0) + 1; });
+      var reste = Object.keys(raisons).map(function (c) { return "- " + raisons[c] + " × " + c; }).slice(0, 12).join("\n");
+      var bilan = (p.bloquees.length ? "\n\n" + p.bloquees.length + L(" pas prête(s), elles restent ici :\n", " not ready, they stay here:\n") + reste : "") +
+        (p.rien ? "\n\n" + p.rien + L(" sans changement à envoyer, ou déjà parties.", " with nothing to send, or already sent.") : "");
+      fini();
+      if (!p.remplacer.length) return alert(L("Rien à envoyer pour l'instant.", "Nothing to send for now.") + bilan);
+      if (!confirm(L("Remettre les annonces validées sur Vinted ?", "Put the approved listings back on Vinted?") + "\n" +
+        "\n" + p.remplacer.length + L(" remplacée(s) : la nouvelle est publiée, puis l'ancienne supprimée. Ses vues et favoris sont perdus.", " replaced: the new one is posted, then the old one deleted. Its views and favourites are lost.") + bilan)) return;
+      b.disabled = true;
+      return api("POST", "/api/a-verifier/envoi", { ids: p.remplacer.map(function (x) { return x.id; }) }).then(function () {
+        toast(L("C'est parti. Les annonces partent peu à peu, compte par compte.", "On its way. Listings go out gradually, account by account."), 7000); enCours = true; charger();
+      });
+    }).catch(function (e) { toast(e.message, 9000); fini(); });
+  }
   function cadre() {
     if (!lignes.length) {
       $("#corpsA").innerHTML = '<p class="vide">' + L("Importe ton fichier Excel d'annonces à garder (colonnes Compte et Article) : la liste s'affiche ici.", "Import your Excel file of listings to keep (Compte and Article columns): the list shows up here.") + "</p>";
@@ -63,7 +84,7 @@ function pageAVerifier() {
     }
     if ($("#listeA")) return;
     $("#corpsA").innerHTML = '<div class="filtres"><span id="pucesA" class="filtres" style="margin:0"></span><input id="ra" type="search" placeholder="' + L("Chercher un SKU ou un titre", "Search a SKU or a title") + '" value="' + esc(FA.q) + '">' +
-      liste("compteA", "compte", L("Tous les comptes", "All accounts")) + liste("categorieA", "categorie", L("Toutes les catégories", "All categories")) + '</div><p class="aide" id="infoA"></p><div class="liste" id="listeA"></div>';
+      liste("compteA", "compte", L("Tous les comptes", "All accounts")) + liste("categorieA", "categorie", L("Toutes les catégories", "All categories")) + '</div><p class="aide" id="infoA"></p><div id="toutA"></div><div class="liste" id="listeA"></div>';
     $("#ra").oninput = function () { FA.q = this.value; montrees = NB_VUES; dessiner(); };
     [["#compteA", "compte"], ["#categorieA", "categorie"]].forEach(function (x) { $(x[0]).onchange = function () { FA[x[1]] = this.value; montrees = NB_VUES; dessiner(); }; });
   }
@@ -71,8 +92,8 @@ function pageAVerifier() {
     return api("GET", "/api/a-verifier").then(function (r) {
       if (!$("#corpsA")) return;
       if (r.sans_cle) { $("#corpsA").innerHTML = '<p class="vide">' + L("Ajoute d'abord la clé Scalency dans Réglages.", "First add the Scalency key in Settings.") + "</p>"; return; }
-      enCours = r.en_cours;
-      var s = JSON.stringify(r.lignes);
+      enCours = r.en_cours || r.envoi; envoi = r.envoi;
+      var s = JSON.stringify([r.lignes, envoi]);
       if (s !== signature && !$("#listeA .zone input")) {
         signature = s; lignes = r.lignes;
         lignes.forEach(function (l) { l._t = sansAccent([l.titre, l.sku, l.compte, l.annonce ? [l.annonce.titre, l.annonce.sku, l.annonce.id].join(" ") : ""].join(" ")); });

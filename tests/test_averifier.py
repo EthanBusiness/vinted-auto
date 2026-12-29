@@ -137,4 +137,61 @@ averifier.r_valider(H({"validee": False}), str(i))
 assert not par_titre()["Broche & perles", 10]["validee_le"]
 ok("Valider, puis réimporter : la validation reste ; on peut la remettre à vérifier")
 
+
+# ---- remettre toutes les validées sur Vinted
+from vinted_auto import atelier, scalency  # noqa: E402
+
+atelier.lancer = lambda fn, *x: fn(*x)
+atelier.verifier = lambda x: [] if atelier.compte_publiable(db.q1("SELECT * FROM comptes WHERE id = ?", (x["compte_id"],))) else ["compte en pause"]
+publiees, actives = [], {"c1"}
+atelier.publier_plusieurs = lambda ids, *x: publiees.append(list(ids))
+scalency.appel = lambda m, c, **k: {"data": [{"status": "active"}] * (8 if k["params"]["account_id"] in actives else 2)}
+db.ex("DELETE FROM a_verifier")
+db.ex("DELETE FROM annonces")
+NOMS = ["Contenu", "Prix", "Rien", "Pas finie", "Pas validée", "Prix sans photo", "Partie", "Jamais ouverte"]
+poser("c1", *[ann(str(500 + k), "Lampe " + t, 30 + k, 1) for k, t in enumerate(NOMS)])
+poser("c2", ann("600", "Lampe en pause", 9, 1))
+averifier.importer(xlsx([TETE] + [[t != "Pas validée", "", "Inès", "Lampe " + t, None, 30 + k, 1, 20.0] for k, t in enumerate(NOMS)]
+                        + [[True, "", "Malia", "Lampe en pause", None, 9, 1, 20.0]]))
+src = db.ex("INSERT INTO annonces(produit_id, compte_id, cree, maj) VALUES (1, 'c1', 0, 0)")
+CONTENU = {"titre": "Lampe", "description": "Texte", "photo_face": "f.jpg", "photo_dos": "d.jpg"}
+db.maj("annonces", src, statut="annulee", **CONTENU)
+
+
+def modif(vid, compte="c1", statut="prete", prix=20.0, etat="preparation", **plus):
+    i = db.ex("INSERT INTO annonces(produit_id, compte_id, cree, maj) VALUES (1, ?, 0, 0)", (compte,))
+    db.maj("annonces", i, **{**CONTENU, **plus}, statut=statut, prix=prix, remplace_vinted_id=vid, remplace_annonce_id=src,
+           modif_etat=etat, modif_ancienne={"prix": 20.0})
+    return i
+
+
+contenu, prix = modif("500", photo_face="neuve.jpg", prix=25.0), modif("501", prix=22.0)
+modif("502")
+modif("503", statut="variante", photo_face="x.jpg")
+modif("504", photo_face="neuve.jpg")
+modif("505", statut="a_photographier", prix=18.0, photo_face="", photo_dos="", titre="Texte de l'IA")
+modif("506", statut="en_file", etat="validee", photo_face="neuve.jpg")
+modif("600", "c2", photo_face="neuve.jpg")
+p = averifier.plan()
+assert [x["id"] for x in p["remplacer"]] == [contenu, prix] and p["rien"] == 3, p
+assert [(db.q1("SELECT remplace_vinted_id v FROM annonces WHERE id = ?", (x["id"],))["v"], x["raison"]) for x in p["bloquees"]] == [("503", "modification pas terminée (variante, texte ou photos)"),
+                                                               ("505", "modification pas terminée (variante, texte ou photos)"),
+                                                               ("600", "compte en pause")], p
+ok("Plan : remplacées (même pour un prix), pas prêtes avec la raison ; ni non validée, ni sans changement, ni déjà partie")
+actives.clear()
+assert not averifier.plan()["remplacer"] and "vacances" in str(averifier.plan()["bloquees"])
+try:
+    averifier.tout_envoyer([contenu])
+    raise AssertionError("aurait dû être refusé")
+except ValueError:
+    pass
+assert not publiees and not averifier.ENVOI["en_cours"]
+ok("Mode vacances : rien n'est publié")
+actives.add("c1")
+assert averifier.tout_envoyer([prix]) == {"remplacer": 1}
+assert publiees == [[prix]] and not averifier.ENVOI["en_cours"]
+assert db.q1("SELECT modif_etat FROM annonces WHERE id = ?", (prix,))["modif_etat"] == "validee"
+assert db.q1("SELECT modif_etat FROM annonces WHERE id = ?", (contenu,))["modif_etat"] == "preparation"
+ok("Envoi : seulement ce qui a été confirmé")
+
 print("\n  TOUT EST OK\n")
