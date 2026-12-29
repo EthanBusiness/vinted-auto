@@ -62,17 +62,38 @@ def test_trois_photos_dans_l_ordre():
     assert atelier.photo_zoom("casse.jpg") == ""   # jamais bloquant : l'annonce part avec 2 photos
 
 
-def test_vetement_meme_cadrage_et_dos_sans_miroir():
+def test_vetement_cadre_de_pres_et_dos_sans_miroir():
     analyse = {"type": "vetement", "famille": "vetement", "presentation": "femme_du_compte", "type_article": "Trench long",
                "description_visuelle": "trench long beige"}
     face, dos = atelier.construire_prompts(analyse, FICHE, SCENE, 5)
-    assert "MÊME CADRAGE" in face and "Pas de miroir" in face and "CENTRE EXACT" in face
+    assert "REMPLIT 70 à 80 %" in face and "BEAUCOUP PLUS PRÈS" in face and "CENTRE EXACT" in face
+    assert "MÊME CADRAGE" not in face and "MÊME POINT DE VUE" not in face     # la femme en pied, l'article tout petit
+    assert "jamais dans un miroir" in face and "n'est ni agrandi ni collé" in face
     assert "ne change JAMAIS" in face and "N'invente aucun" in face
     assert "même femme que sur la scène" in face and "LOOK DU JOUR" in face
     # Photo 3 : retouche de la photo 1, de dos sur place, pas d'image inversée, sans renvoyer le fond
     assert "RETOUCHE de la 1re photo" in dos and "PAS de miroir" in dos and "pas d'image inversée" in dos
     assert "SCÈNE du compte" not in dos and "MANNEQUIN du compte" not in dos
     assert "SELFIE DANS LE MIROIR" not in face and "n'ajoute AUCUN miroir" in face   # jamais de miroir ajouté
+
+
+def test_zoom_sur_la_partie_du_corps_ou_se_porte_l_article():
+    for article, attendu in (("Guêtres en laine", "JAMBES"), ("Jambières tricotées", "JAMBES"), ("Bottines à talon", "PIEDS"),
+                             ("Robe pull", "du haut jusqu'en bas"), ("Pull col roulé", "BUSTE"), ("T-shirt court", "BUSTE"),
+                             ("Jean large", "BAS du corps"), ("Mini jupe", "TAILLE jusqu'au bas"), ("Bonnet côtelé", "TÊTE"),
+                             ("Pyjama short", "du haut jusqu'en bas"), ("Chemise de nuit", "du haut jusqu'en bas"), ("Truc inconnu", "où se porte l'article")):
+        assert attendu in atelier.zone_vetement({"type_article": article}), article
+    base = {"type": "vetement", "presentation": "femme_du_compte", "description_visuelle": "x"}
+    cas = [dict(base, famille="vetement", type_article="Guêtres en laine"),
+           dict(base, famille="chaussures", type_article="Bottines"),
+           dict(base, famille="vetement", type_article="Pull", presentation="autre_personne", porteur="un homme")]
+    for analyse in cas:
+        face, dos = atelier.construire_prompts(analyse, FICHE, SCENE, 1)
+        assert "CADRAGE SERRÉ" in face and "RAPPEL DU CADRAGE" in face and "MÊME POINT DE VUE" not in face, analyse
+        assert "même cadrage" in dos                     # la 3e photo garde le zoom de la 1re
+    # Les objets ne changent pas : leur cadrage convient à Ethan
+    objet = {"type": "objet", "famille": "maison_deco", "presentation": "objet_seul", "fond_compte": True, "type_article": "Lampe"}
+    assert "CADRAGE SERRÉ" not in atelier.construire_prompts(objet, FICHE, SCENE, 1)[0]
 
 
 def test_look_change_mais_meme_personne():

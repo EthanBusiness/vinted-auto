@@ -33,6 +33,8 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
   de regarder sur Vinted avant de la renvoyer.
 - **Photos** : interrupteur en haut de la page. « Manuel » = images et prompt à copier dans Gemini ; « API » = Gemini ou
   ChatGPT les crée tout seul.
+  Vêtements et chaussures portés : la photo est cadrée de près sur l'article (il remplit 70 à 80 % de l'image), dans le décor du
+  compte qu'on aperçoit à peine autour.
 - **Publication** : interrupteur en haut. « Manuelle » = bouton « Publier » ; « Auto » = l'annonce part dès que ses photos sont faites.
 - **Plusieurs comptes** : même produit, mais titre, description et photos différents sur chaque compte.
 - **Comptes** : état réel (lu dans Scalency toutes les 10 minutes) et identité du compte : un fond pour les vêtements
