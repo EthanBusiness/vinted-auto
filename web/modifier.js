@@ -3,10 +3,11 @@
 var FV = { q: "", compte: "", etat: "", lien: "", tri: "recentes" }, NB_VUES = 60;
 
 function vueArticles() { try { return localStorage.getItem("va_articles") || "ici"; } catch (e) { return "ici"; } }
-function retenirVueArticles(v) { try { localStorage.setItem("va_articles", v === "vinted" ? "vinted" : "ici"); } catch (e) { /* rien */ } }
+function retenirVueArticles(v) { try { localStorage.setItem("va_articles", v === "vinted" || v === "verifier" ? v : "ici"); } catch (e) { /* rien */ } }
 function basculeArticles(vue) {
   return '<div class="filtres bascule"><a class="bouton puce' + (vue === "ici" ? " actif" : "") + '" href="#articles?vue=ici">' + L("Créés dans Vinted Auto", "Made in Vinted Auto") + "</a>" +
-    '<a class="bouton puce' + (vue === "vinted" ? " actif" : "") + '" href="#articles?vue=vinted">' + L("Sur Vinted", "On Vinted") + "</a></div>";
+    '<a class="bouton puce' + (vue === "vinted" ? " actif" : "") + '" href="#articles?vue=vinted">' + L("Sur Vinted", "On Vinted") + "</a>" +
+    '<a class="bouton puce' + (vue === "verifier" ? " actif" : "") + '" href="#articles?vue=verifier">' + L("À vérifier", "To check") + "</a></div>";
 }
 function sansAccent(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
 function joursDepuis(ts) { return ts ? Math.max(0, Math.floor((Date.now() / 1000 - ts) / 86400)) : null; }
@@ -57,16 +58,7 @@ function pageSurVinted(h) {
       var ouvrir = function () { ouvrirModification(vid, $("[data-modifier]", el), zone); };
       $("[data-modifier]", el).onclick = ouvrir;
       $("img, .vignette", el).onclick = ouvrir; $(".t", el).onclick = ouvrir;
-      $("[data-prix]", el).onclick = function () {
-        zone.innerHTML = '<div class="ligne" style="margin-top:8px"><input type="number" step="0.01" min="1" style="width:110px" value="' + l.prix + '"><button class="principal petit">' + L("Changer le prix sur Vinted", "Change the price on Vinted") + '</button><span class="aide">' + L("L'annonce garde ses vues et ses favoris.", "The listing keeps its views and favourites.") + "</span></div>";
-        var champ = $("input", zone); champ.focus(); champ.select();
-        $("button", zone).onclick = function () {
-          var b = this, p = parseFloat(String(champ.value).replace(",", "."));
-          if (!(p >= 1)) return toast(L("Indique un prix d'au moins 1 €.", "Enter a price of at least €1."));
-          b.disabled = true;
-          api("POST", "/api/en-ligne/" + vid + "/prix", { prix: p }).then(function (r) { toast(L(r.message, "New price sent ✔"), 6000); l.prix = p; dessiner(); }).catch(function (e) { toast(e.message, 8000); b.disabled = false; });
-        };
-      };
+      $("[data-prix]", el).onclick = function () { formulairePrix(l, zone, dessiner); };
     });
   }
   var signature = "", enCours = false;
@@ -94,6 +86,18 @@ function pageSurVinted(h) {
   charger();
   var tic = 0;
   ETAT.minuteur = setInterval(function () { tic++; if (enCours || tic % 6 === 0) charger(); }, 5000);
+}
+
+// Change le prix de l'annonce en ligne `l`, dans `zone`.
+function formulairePrix(l, zone, redessiner) {
+  zone.innerHTML = '<div class="ligne" style="margin-top:8px"><input type="number" step="0.01" min="1" style="width:110px" value="' + l.prix + '"><button class="principal petit">' + L("Changer le prix sur Vinted", "Change the price on Vinted") + '</button><span class="aide">' + L("L'annonce garde ses vues et ses favoris.", "The listing keeps its views and favourites.") + "</span></div>";
+  var champ = $("input", zone); champ.focus(); champ.select();
+  $("button", zone).onclick = function () {
+    var b = this, p = parseFloat(String(champ.value).replace(",", "."));
+    if (!(p >= 1)) return toast(L("Indique un prix d'au moins 1 €.", "Enter a price of at least €1."));
+    b.disabled = true;
+    api("POST", "/api/en-ligne/" + l.id + "/prix", { prix: p }).then(function (r) { toast(L(r.message, "New price sent ✔"), 6000); l.prix = p; redessiner(); }).catch(function (e) { toast(e.message, 8000); b.disabled = false; });
+  };
 }
 
 // Ouvre la modification d'une annonce. Lien Shein inconnu : on le demande dans `zone`.

@@ -389,13 +389,18 @@ def deja_masquee(a: dict, sku: str) -> str:
 
 # ---------------------------------------------------------------- routes
 
+def relire_si_vieux():
+    tout = _cache()
+    lus = [tout[c["id"]]["quand"] if c["id"] in tout else 0 for c in _comptes()]
+    if time.time() - min(lus, default=0) > FRAIS and time.time() - ETAT["essai"] > 300:
+        atelier.lancer(rafraichir, FRAIS)
+
+
 def r_liste(h):
     if not config.get("SCALENCY_API_KEY"):
         return h.json({"sans_cle": True, "lignes": [], "comptes": []})
-    d = liste()
-    if (d["manquants"] or time.time() - d["quand"] > FRAIS) and time.time() - ETAT["essai"] > 300:
-        atelier.lancer(rafraichir, FRAIS)
-    h.json(d)
+    relire_si_vieux()
+    h.json(liste())
 
 
 def r_actualiser(h):

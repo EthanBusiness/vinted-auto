@@ -115,6 +115,13 @@ Cherche par SKU, titre ou numéro, filtre par compte, état ou lien Shein, puis 
 - **SKU ou lien inconnu** : colle le lien Shein de l'article quand il est demandé.
 - **Extension 3.10** : à installer pour voir toutes les photos de la fiche (30 au maximum) et celles de chaque variante.
 
+**Articles › À vérifier** : la liste des annonces que tu gardes après un tri, à revoir une par une.
+
+- **Importer un fichier Excel** (.xlsx) avec au moins les colonnes « Compte » et « Article » (et si possible SKU, Vues, Favoris,
+  Prix, Catégorie). Le compte peut être un prénom (« Inès » = ineshabits). Réimporter ajoute seulement les nouvelles lignes.
+- **Modifier** et **Prix** : les mêmes que dans « Sur Vinted ». Une annonce remplacée reste dans la liste, avec la nouvelle.
+- **Valider** : coche l'annonce, elle passe dans « Validées ». Rien n'est envoyé à Vinted.
+
 ### Photos des avis clients
 
 Sous les photos du site, **Chercher les photos d'avis** (extension 3.11) ouvre un court moment les avis Shein dans ton Chrome et
