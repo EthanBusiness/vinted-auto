@@ -185,16 +185,15 @@ class Cles:
 
 
 def modifications() -> list:
-    """Modifications (« Articles › Sur Vinted ») dont Ethan a choisi les photos, la plus récente d'abord. Une copie part de celles-là :
-    ses photos montrent le vrai article, celles prises toutes seules sur la fiche sont parfois trompeuses."""
+    """Modifications (« Articles › Sur Vinted »), la plus récente d'abord. Une copie reprend leur prix, et les photos qu'Ethan y a
+    choisies : elles montrent le vrai article, celles prises toutes seules sur la fiche sont parfois trompeuses."""
     res = []
-    for p in db.q("SELECT p.id, p.donnees, p.taille_demandee, a.remplace_vinted_id FROM produits p JOIN annonces a ON a.produit_id = p.id "
-                  "WHERE a.remplace_vinted_id != '' AND p.statut = 'lu' AND p.donnees LIKE '%photos_choisies%' "
+    for p in db.q("SELECT p.id, p.donnees, p.taille_demandee, a.remplace_vinted_id, a.prix FROM produits p JOIN annonces a ON a.produit_id = p.id "
+                  "WHERE a.remplace_vinted_id != '' AND p.statut = 'lu' "
                   "ORDER BY a.modif_le DESC, a.id DESC"):
         photos = json.loads(p["donnees"] or "{}").get("photos_choisies") or []
-        if photos:
-            res.append({"produit_id": p["id"], "photos": photos, "variante": atelier.demande_du_produit(p),
-                        "vinted_id": str(p["remplace_vinted_id"])})
+        res.append({"produit_id": p["id"], "photos": photos, "variante": atelier.demande_du_produit(p), "prix": p["prix"] or 0,
+                    "vinted_id": str(p["remplace_vinted_id"])})
     return res
 
 
@@ -278,9 +277,11 @@ def classement(jours: int = 30, compte: str = "") -> dict:
         lien = g["lien"] or (p["lien"] if p else "")
         cat = categories.get(atelier.goods_id_de(lien)) or {}
         fiches = cles.fiches(g["cle"], pid, g["skus"], g["vinted_ids"])
-        modif = next((m for m in modifs if m["produit_id"] in fiches or m["vinted_id"] in g["vinted_ids"]), None)
-        if modif:
-            fiches.add(modif["produit_id"])
+        siennes = [m for m in modifs if m["produit_id"] in fiches or m["vinted_id"] in g["vinted_ids"]]
+        fiches |= {m["produit_id"] for m in siennes}
+        modif = next((m for m in siennes if m["photos"]), None)
+        # Sans photos choisies, la copie part de la fiche d'origine : le prix ne suit que si c'est la même variante
+        prix_de = modif or next((m for m in siennes if p and m["variante"] == atelier.demande_du_produit(p)), None)
         dans_va = {}
         for i in sorted(fiches):
             for a in db.q("SELECT compte_id, statut FROM annonces WHERE produit_id = ?", (i,)):
@@ -304,7 +305,8 @@ def classement(jours: int = 30, compte: str = "") -> dict:
             "en_ligne_sur": sorted((comptes.get(i) or {}).get("login") or i for i in ids_en_ligne
                                    if not atelier.compte_mort(comptes.get(i))),
             "en_cours_sur": sorted((comptes.get(i) or {}).get("login") or i for i in en_cours),
-            "deja": sorted(deja), "modif": {k: modif[k] for k in ("produit_id", "photos", "variante")} if modif else None,
+            "deja": sorted(deja), "prix_copie": round(prix_de["prix"], 2) if prix_de and prix_de["prix"] else None,
+            "modif": {k: modif[k] for k in ("produit_id", "photos", "variante")} if modif else None,
             "libres": [{"id": c["id"], "login": c["login"]} for c in sorted(libres, key=lambda c: c["login"] or "")],
         })
     lignes.sort(key=lambda l: (-l["ventes"], -l["ca"], l["annulees"]))
@@ -478,8 +480,8 @@ def remettre(cle: str, comptes: list) -> dict:
             statut = "generation"
         n0 = db.q1("SELECT COALESCE(MAX(variation), -1) + 1 AS n FROM annonces WHERE produit_id = ?", (pid,))["n"]
         now = time.time()
-        ids = [db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, ?, ?, ?, ?)",
-                     (pid, c, statut, n0 + i, now, now)) for i, c in enumerate(nouveaux)]
+        ids = [db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, prix, prix_manuel, cree, maj) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                     (pid, c, statut, n0 + i, ligne["prix_copie"] or 0, 1 if ligne["prix_copie"] else 0, now, now)) for i, c in enumerate(nouveaux)]
         if statut == "generation":
             atelier.lancer(atelier.generer, pid, ids)
         if statut == "lecture" and p["statut"] == "erreur":

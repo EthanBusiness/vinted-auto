@@ -139,16 +139,19 @@ def modification(vieille, donnees, quand, lien=ROBE, gid="24616628"):
     i = db.ex("INSERT INTO produits(lien, goods_id, sku, statut, taille_demandee, donnees, ajoute_par, cree, maj) "
               "VALUES (?, ?, 'sz2310071691901000', 'lu', 'Rouge', ?, 'modification', ?, ?)", (lien, gid, json.dumps(donnees), now, now))
     a = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (?, 'vt-1', 'a_photographier', ?, ?)", (i, now, now))
-    db.maj("annonces", a, remplace_vinted_id=vieille, modif_etat="preparation", modif_le=quand)
+    db.maj("annonces", a, remplace_vinted_id=vieille, modif_etat="preparation", modif_le=quand, prix=24.9, prix_manuel=1)
     return i
 
 
+modification("113", dict(fiche), now - 5)
+l = ventes.classement(30)["lignes"][0]
+assert l["modif"] is None and l["prix_copie"] is None        # autre variante, sans photos choisies : ni photos, ni prix repris
 mod = modification("111", modifiee, now)
 modification("112", dict(fiche), now + 5)                 # plus récente mais sans photos choisies : ne sert pas de modèle
 for c in ("vt-61", "vt-71"):
     db.ex("INSERT INTO comptes(id, login, relie, actif, statut) VALUES (?, ?, 1, 1, 'ok')", (c, "compte_" + c))
 l = ventes.classement(30)["lignes"][0]
-assert l["modif"] == {"produit_id": mod, "photos": [ANNONCE, AVIS], "variante": "Rouge"}, l["modif"]
+assert l["modif"] == {"produit_id": mod, "photos": [ANNONCE, AVIS], "variante": "Rouge"} and l["prix_copie"] == 24.9, l
 assert [c["id"] for c in l["libres"]] == ["vt-61", "vt-71"], l["libres"]
 generes, vrai = [], atelier.lancer
 atelier.lancer = lambda fn, *a: generes.append((fn.__name__, *a))
@@ -157,7 +160,7 @@ copie = db.q1("SELECT * FROM produits WHERE id = ?", (res["produit_id"],))
 assert copie["id"] not in (pid, mod) and "2 photo(s) choisies" in res["message"], res
 assert atelier.images_article(json.loads(copie["donnees"]), atelier.demande_du_produit(copie)) == [ANNONCE, AVIS]
 a = db.q1("SELECT * FROM annonces WHERE produit_id = ?", (copie["id"],))
-assert a["compte_id"] == "vt-61" and a["statut"] == "generation" and not a["remplace_vinted_id"] and generes == [("generer", copie["id"], [a["id"]])]
+assert a["compte_id"] == "vt-61" and a["statut"] == "generation" and a["prix"] == 24.9 and a["prix_manuel"] == 1 and not a["remplace_vinted_id"] and generes == [("generer", copie["id"], [a["id"]])]
 ok("article modifié : la copie génère ses photos à partir des photos choisies dans la modification, avec la même variante")
 assert [c["id"] for c in ventes.classement(30)["lignes"][0]["libres"]] == ["vt-71"]
 try:

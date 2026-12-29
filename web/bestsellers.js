@@ -130,8 +130,9 @@ function pageBestsellers() {
 
   // Ce qui servira à générer les photos des copies : celles choisies pendant la modification, s'il y en a une
   function modele(l) {
-    if (!l.modif) return '<p class="aide" style="margin-top:10px">' + L("Pas de modification avec photos choisies : les photos partiront de la fiche de l'article.", "No edit with chosen photos: the photos will be based on the item's page.") + "</p>";
-    return '<p class="aide" style="margin-top:10px">' + L("Les photos seront générées à partir de celles que tu as choisies dans ta modification", "Photos will be generated from the ones you chose in your edit") +
+    var prix = l.prix_copie ? '<p class="aide" style="margin-top:10px">' + L("Prix repris de ta modification : ", "Price taken from your edit: ") + "<b>" + euros(l.prix_copie) + "</b></p>" : "";
+    if (!l.modif) return prix + '<p class="aide" style="margin-top:10px">' + L("Pas de modification avec photos choisies : les photos partiront de la fiche de l'article.", "No edit with chosen photos: the photos will be based on the item's page.") + "</p>";
+    return prix + '<p class="aide" style="margin-top:10px">' + L("Les photos seront générées à partir de celles que tu as choisies dans ta modification", "Photos will be generated from the ones you chose in your edit") +
       (l.modif.variante ? " (" + esc(l.modif.variante) + ")" : "") + L(" :", ":") + '</p><div class="ligne bs-modele" style="gap:6px">' + l.modif.photos.map(function (u) {
         return '<img src="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer" style="width:56px;height:72px;object-fit:cover;border-radius:8px">';
       }).join("") + "</div>";

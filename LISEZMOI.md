@@ -138,7 +138,7 @@ l'onglet est ouvert, ou avec **🔄 Actualiser**), regroupées par article, sur 
   Temu : une recherche par mots) ;
 - en option repliée, **copier ce même article sur d'autres comptes** : coche les comptes libres, l'article repart dans le circuit normal (texte et photos propres
   à chaque compte). Si tu as modifié l'article en choisissant ses photos (« Articles › Sur Vinted »), les copies partent de ces photos-là (annonce et avis)
-  et de la même variante ; elles s'affichent avant de cliquer. S'il n'est jamais passé par Vinted Auto, la fiche Shein est relue depuis le lien connu de Scalency.
+  et de la même variante, au prix de la modification ; elles s'affichent avant de cliquer. S'il n'est jamais passé par Vinted Auto, la fiche Shein est relue depuis le lien connu de Scalency.
 - un tableau des ventes par compte (clique sur un compte pour ne voir que ses ventes).
 
 Le même compte qu'une vente n'est pas proposé : la remise en vente sur le même compte, c'est le Restocker de Scalency.
