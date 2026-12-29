@@ -103,7 +103,7 @@ function pageCompta() {
     var l = r.achats.lecture, h = alerteErreur(r);
     if (r.perime) h += '<div class="alerte bleu">' + L("Lecture des ventes plus anciennes en cours : les chiffres vont changer.", "Reading older sales: the figures will change.") + "</div>";
     if (lectureActive(r)) h += '<div class="alerte bleu">' + L("Lecture de tes commandes Shein… ", "Reading your Shein orders… ") + (l.total ? l.faites + " / " + l.total : "") + "</div>";
-    else if (l.erreur) h += '<div class="alerte rouge">' + esc(l.erreur) + "</div>";
+    else if (l.erreur) h += '<div class="alerte rouge">' + esc(l.erreur) + (pcAutre() ? " " + L("À faire sur le PC des tâches automatiques.", "Do this on the PC for automatic tasks.") : "") + "</div>";
     else if (l.en_cours) h += '<div class="alerte orange">' + L("La lecture de Shein s'est arrêtée avant la fin : relance-la, elle reprendra où elle en était.", "Reading Shein stopped before the end: start it again, it will pick up where it left off.") + "</div>";
     else if (!l.finie_le) h += '<div class="alerte orange">' + L("Tes achats Shein n'ont pas encore été lus : clique sur « Lire mes achats Shein » dans le Chrome où tu es connecté à Shein.", "Your Shein orders haven't been read yet: click “Read my Shein orders” in the Chrome where you're signed in to Shein.") + "</div>";
     else if (r.achats_a_relire) h += '<div class="alerte orange">' + L("Tes achats Shein de cette période n'ont pas encore été lus : clique sur « Lire mes achats Shein ».", "Your Shein orders from this period haven't been read yet: click “Read my Shein orders”.") + "</div>";

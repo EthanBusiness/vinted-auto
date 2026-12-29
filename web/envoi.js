@@ -85,12 +85,12 @@ function pageEnvoi() {
       brancher(); return;
     }
     if (r.achats.en_cours) h += '<div class="alerte bleu">' + L("Lecture de tes commandes Shein… ", "Reading your Shein orders… ") + (r.achats.total ? r.achats.faites + " / " + r.achats.total : "") + "</div>";
-    else if (r.achats.erreur) h += '<div class="alerte rouge">' + esc(r.achats.erreur) + "</div>";
+    else if (r.achats.erreur) h += '<div class="alerte rouge">' + esc(r.achats.erreur) + (pcAutre() ? " " + L("À faire sur le PC des tâches automatiques.", "Do this on the PC for automatic tasks.") : "") + "</div>";
     if (!r.achats.finie_le) h += '<div class="alerte orange">' + L("Tes commandes Shein n'ont pas encore été lues : on ne sait pas ce qui est arrivé. Lance la lecture avec le lien en bas de page.", "Your Shein orders haven't been read yet, so we don't know what has arrived. Start reading with the link at the bottom.") + "</div>";
     if (!r.etapes.a_jour || r.etapes.erreur) {
       var vx = versionExtension(), vieille = !vx[0] || vx[0] < 3 || (vx[0] === 3 && (vx[1] || 0) < 12);
       h += '<div class="alerte orange">' + (r.etapes.a_jour ? "" : L("« J'ai expédié » n'est pas lu dans Scalency : les dates limites sont moins sûres. ", "“Shipped” isn't being read from Scalency: deadlines are less reliable. ")) +
-        (r.etapes.erreur ? esc(r.etapes.erreur) + " " : "") +
+        (r.etapes.erreur ? esc(r.etapes.erreur) + " " : "") + (pcAutre() ? L("À faire sur le PC des tâches automatiques. ", "Do this on the PC for automatic tasks. ") : "") +
         (vieille ? '<a href="#extension">' + L("Mets l'extension à jour (3.12)", "Update the extension (3.12)") + "</a>" : '<a href="https://app.scalencyai.com/" target="_blank" rel="noopener">' + L("Ouvrir Scalency", "Open Scalency") + '</a> · <a href="#" id="enEtapes">' + L("Lire maintenant", "Read now") + "</a>") + "</div>";
     }
     if (r.lot.erreur) h += '<div class="alerte rouge">' + esc(r.lot.erreur) + "</div>";

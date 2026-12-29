@@ -25,6 +25,8 @@ async function entetes(base, extra) {
   var d = await chrome.storage.local.get("jetons");
   var jeton = (d.jetons || {})[base];
   if (jeton) h["X-Vinted-Session"] = jeton;
+  var pc = ((await chrome.storage.local.get("pcs")).pcs || {})[base];
+  if (pc) h["X-Vinted-Pc"] = pc;         // numéro de ce Chrome : une tâche lancée ici s'ouvre ici, pas sur l'autre PC
   return h;
 }
 
@@ -179,6 +181,13 @@ chrome.alarms.onAlarm.addListener(function (a) { if (a.name === "a-lire") cherch
 
 chrome.runtime.onMessage.addListener(function (msg, sender) {
   if (msg && msg.site) chrome.storage.local.set({ site: msg.site });
+  if (msg && msg.type === "site" && msg.site && msg.pc) {
+    chrome.storage.local.get("pcs", function (d) {
+      var p = d.pcs || {};
+      p[msg.site] = msg.pc;
+      chrome.storage.local.set({ pcs: p });
+    });
+  }
   if (msg && msg.type === "jeton" && msg.site && msg.jeton) {
     chrome.storage.local.get("jetons", function (d) {
       var j = d.jetons || {};

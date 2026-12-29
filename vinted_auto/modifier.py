@@ -251,9 +251,9 @@ def preparer(vinted_id: str, lien: str = "") -> dict:
         return {"besoin_lien": True, "ligne": l}
     if not atelier.boutique(lien) or not atelier.goods_id_de(lien):
         raise ValueError("Colle le lien de l'article sur Shein ou Temu (il contient un numéro d'article).")
-    pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, ajoute_par, cree, maj) "
-                "VALUES (?, ?, ?, 'lecture', 'modification', ?, ?)",
-                (lien, atelier.goods_id_de(lien), l["variante"][:60], now, now))
+    pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, ajoute_par, pc, cree, maj) "
+                "VALUES (?, ?, ?, 'lecture', 'modification', ?, ?, ?)",
+                (lien, atelier.goods_id_de(lien), l["variante"][:60], db.pc_actuel(), now, now))
     aid = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (?, ?, 'lecture', ?, ?)",
                 (pid, l["compte_id"], now, now))
     db.maj("annonces", aid, **commun, remplace_annonce_id=source["id"] if source else 0)

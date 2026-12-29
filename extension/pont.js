@@ -4,7 +4,7 @@
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || !ev.data || ev.data.source !== "vinted-auto-site") return;
     if (ev.data.type === "bonjour") {
-      chrome.runtime.sendMessage({ type: "site", site: location.origin });
+      chrome.runtime.sendMessage({ type: "site", site: location.origin, pc: String(ev.data.pc || "") });
     }
     if (ev.data.type === "jeton") {
       chrome.runtime.sendMessage({ type: "jeton", jeton: String(ev.data.jeton || ""), site: location.origin });

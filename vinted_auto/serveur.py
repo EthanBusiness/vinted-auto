@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, avis
+from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, avis, postes
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -363,10 +363,11 @@ class Handler(BaseHTTPRequestHandler):
                     if role not in roles:
                         raise Refus("Réservé à l'administrateur.", 403)
                     db._local.qui = (role, 0 if (EN_LIGNE or self.est_local()) else 1)
+                    db._local.pc = postes.propre(self.headers.get("X-Vinted-Pc"))
                     try:
                         retour = fonction(self, *res.groups())
                     finally:
-                        db._local.qui = None
+                        db._local.qui = db._local.pc = None
                     if methode == "POST" and fonction.__name__ in ACTIONS_NOTEES:
                         self.noter_action(fonction.__name__, chemin, role)
                     if methode == "POST" and role in equipe.EQUIPE:
@@ -481,7 +482,7 @@ def r_etat(h):
         "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
         "volume_manquant": transfert.volume_manquant(),
         "cout_jour_eur": round(db.cout_du_jour_usd() * eur, 6), "cout_mois_eur": round(db.cout_du_mois_usd() * eur, 6),
-        "compteurs": compteurs, "envoi": a_envoyer,
+        "compteurs": compteurs, "envoi": a_envoyer, "pc_auto": postes.etat(db.pc_actuel()),
         "extension_dossier": str(EXTENSION_DOSSIER), "donnees": str(DONNEES),
         "publier_auto": db.reglage("publier_auto") == "1",
         "photos_auto": atelier.photos_auto_actives(),
@@ -943,17 +944,28 @@ def r_preparation(h):
 
 
 def r_a_lire(h):
-    produits = atelier.produits_a_lire()
+    pc = db.pc_actuel()
+    postes.passage(pc)
+    produits, auto = atelier.produits_a_lire(pc), postes.auto(pc)      # auto : ce PC fait aussi les tâches automatiques
     # L'en-tête vient de l'extension 3.5 ou plus récente, la première à lire la catégorie Shein
     if h.headers.get("X-Vinted-Extension"):
         ventes.LECTURE_CAT["vu"] = time.time()
-        produits = produits or ventes.categories_a_lire() or dispo.a_lire()
+        if auto and not produits and not atelier.lecture_ailleurs(pc):
+            produits = ventes.categories_a_lire() or dispo.a_lire()
     # En-tête de l'extension 3.8 ou plus, quand elle est libre. Jamais l'employée : ce sont les achats d'Ethan.
-    achats = bool(not produits and h.headers.get("X-Vinted-Achats") and h.role() == "admin" and compta.achats_a_relire_auto())
+    achats = bool(auto and not produits and h.headers.get("X-Vinted-Achats") and h.role() == "admin" and compta.achats_a_relire_auto())
     # Étapes des ventes dans Scalency (onglet Envoi) : dans la session d'Ethan, jamais l'employée
-    etapes = h.role() == "admin" and bool(config.get("SCALENCY_API_KEY")) and delais.a_lire_auto(h.headers.get("X-Vinted-Extension") or "")
+    etapes = auto and h.role() == "admin" and bool(config.get("SCALENCY_API_KEY")) and delais.a_lire_auto(h.headers.get("X-Vinted-Extension") or "")
     # Photos d'avis demandées : à part, car une extension d'avant la 3.11 les prendrait pour des fiches
-    h.json({"produits": produits, "achats": achats, "etapes": etapes, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "")})
+    h.json({"produits": produits, "achats": achats, "etapes": etapes, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "", pc)})
+
+
+def r_pc_auto(h):
+    try:
+        postes.choisir(db.pc_actuel(), bool(h.corps_json().get("oui")))
+    except ValueError as e:
+        raise Refus(str(e))
+    h.json(postes.etat(db.pc_actuel()))
 
 
 def r_categorie_lue(h, gid):
@@ -1515,6 +1527,7 @@ ROUTES = [
     ("POST", r"/api/suivi", r_suivi, ADMIN),
     ("POST", r"/api/importer", r_importer, ADMIN),
     ("GET", r"/api/a-lire", r_a_lire, ADMIN),
+    ("POST", r"/api/pc-auto", r_pc_auto, ("admin",)),
     ("GET", r"/api/preparation", r_preparation, TOUS),
     ("POST", r"/api/preparer", r_preparer, ADMIN),
     ("GET", r"/api/preparer", r_preparer_etat, ADMIN),
