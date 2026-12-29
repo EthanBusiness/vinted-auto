@@ -402,7 +402,7 @@ def prompt_scene(idee: str, avec_fond: str = "", personnalite: str = ""):
         lieu = LOGEMENT + " " + (personnalite or personnalite_fond()) + ". " + REALISME + " "
     demande = ("Écris un prompt pour générer LE MANNEQUIN d'un compte Vinted : UNE femme chez elle, dans SON "
                "LOGEMENT, en une seule image. Elle servira de base à toutes les photos du compte où quelqu'un apparaît : c'est "
-               "dans ce logement qu'elle sera prise en photo avec les vêtements (même cadrage que cette photo), et son poignet "
+               "dans ce logement qu'elle sera prise en photo avec les vêtements (de près, cadrée sur l'article), et son poignet "
                "ou son cou en gros plan pour un bijou, et c'est ELLE qui portera les vêtements et les bijoux. " + lieu +
                personnalite_mannequin() +
                "Elle est naturelle (pas une pose de mannequin pro, pas figée), debout, "
