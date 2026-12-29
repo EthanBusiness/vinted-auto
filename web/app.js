@@ -807,7 +807,9 @@ function grillePhotos(photos, choisies, variante) {
     (choisies.length ? choisies.length + L(" choisie(s)", " chosen") : L("aucune choisie", "none chosen")) + "</span></b>" +
     '<button type="button" class="petit" data-photos-toutes="1">' + (liste.length > PHOTOS_MAX ? L("Les 12 premières", "First 12") : L("Toutes", "All")) + '</button><button type="button" class="petit" data-photos-aucune="1"' + (choisies.length ? "" : " disabled") + ">" + L("Aucune", "None") + "</button></div>" +
     '<p class="aide">' + (choisies.length ? L("L'IA copiera l'article exactement comme sur ces photos, et n'en regardera aucune autre.", "The AI will copy the item exactly as on these photos, and won't look at any other.") :
-      L("Clique sur celles qui montrent le vrai article. Si tu n'en choisis aucune, le logiciel trie tout seul.", "Click the ones that show the real item. If you choose none, the software sorts them itself.")) + "</p>" +
+      L("Clique sur celles qui montrent le vrai article. Si tu n'en choisis aucune, le logiciel trie tout seul.", "Click the ones that show the real item. If you choose none, the software sorts them itself.")) + " " +
+      (choisies.length > 6 ? "<b>" + L("Au-delà de 6 photos, l'IA copie moins bien les détails : garde les meilleures.", "Beyond 6 photos the AI copies details less well: keep the best ones.") + "</b>" :
+        L("L'idéal : 3 à 6 photos nettes, dont une du dos.", "Best: 3 to 6 sharp photos, including one of the back.")) + "</p>" +
     '<div class="photos-choix">' + liste.map(function (p) {
       var n = choisies.indexOf(p.url), noms = p.variantes || [];
       return '<div class="photo-choix' + (n >= 0 ? " actif" : "") + '"><button type="button" data-photo="' + esc(p.url) + '" aria-pressed="' + (n >= 0) + '"><img src="' + esc(p.url) + '" loading="lazy" referrerpolicy="no-referrer">' +

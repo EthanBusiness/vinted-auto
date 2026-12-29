@@ -1018,13 +1018,15 @@ def refaire_prompts(annonce_id: int):
     if choisies:
         ligne = ("\n\nPHOTOS DE RÉFÉRENCE : les photos de l'article jointes ont été choisies une par une par le vendeur, parce "
                  "qu'elles montrent le VRAI article reçu. Reproduis l'article exactement comme sur ces photos-là, sans l'embellir "
-                 "et sans rien y ajouter ; ignore les flèches, cotes, chiffres et textes éventuellement dessinés dessus.")
+                 "et sans rien y ajouter ; ignore les flèches, cotes, chiffres et textes éventuellement dessinés dessus. Si "
+                 "l'une d'elles montre une autre couleur ou une autre taille que la variante vendue, elle ne sert que pour les "
+                 "détails communs.")
         from . import avis
         if avis.urls(fiche) & set(fiche["photos_choisies"]):
             ligne += (" Certaines ont été prises chez eux par des clients : elles servent uniquement à voir l'article réel. Ne reprends "
                       "ni leur décor, ni leur lumière, ni leur cadrage, ni les personnes, ni l'emballage.")
         face, dos = face + ligne, dos + ligne
-    db.maj("annonces", annonce_id, prompt_face=face, prompt_dos=dos)
+    db.maj("annonces", annonce_id, prompt_face=face + "\n\n" + CONTROLE_FINAL, prompt_dos=dos + "\n\n" + CONTROLE_FINAL)
 
 
 NB_IMAGES_ARTICLE = 4   # photos produit Shein jointes dans Gemini (après la scène)
@@ -1393,7 +1395,7 @@ AESTHETIC = ("STYLE : une photo simple de particulière, avec de la personnalit�
              "imperfections de vraie photo, pas un rendu lisse d'IA. MAIS on est sur Vinted : ça reste une vraie "
              "photo de particulière qui a du goût, prise chez elle au smartphone, pas une publicité ni un shooting de "
              "catalogue : pas de décor trop parfait ou trop luxueux, pas de filtre exagéré, pas de flou artificiel excessif. "
-             "Les couleurs de l'article ne sont JAMAIS modifiées par la lumière ou l'ambiance : elles restent fidèles au site. "
+             "La lumière et les ombres de la pièce tombent normalement sur l'article, mais sa couleur propre reste celle du site. "
              "Si le logement du compte est fourni, garde son style tel quel : le style joue seulement sur la lumière, le "
              "cadrage et la composition.")
 
@@ -1448,14 +1450,42 @@ LUMIERE_NATURELLE = ("LUMIÈRE : s'il y a une photo du logement jointe, reprends
                      "ombres douces mais présentes, coins de la pièce un peu plus sombres, blancs pas éclatants, couleurs "
                      "naturelles et un peu ternes comme sur une vraie photo de téléphone. Pas d'éclairage de studio, pas de "
                      "halo, pas de lumière parfaite partout.")
-FIDELITE = FIDELITE + "\n" + RIEN_INVENTE + "\n" + PAS_SHEIN + "\n" + LUMIERE_NATURELLE + \
+# L'article vit dans la pièce : la lumière agit sur lui, jamais sur ce qu'il est (retour d'Ethan du 2026-12-29).
+INTEGRE = ("L'ARTICLE EST VRAIMENT DANS LA PIÈCE, ce n'est pas un montage : il ne doit jamais avoir l'air détouré sur le site puis "
+           "collé sur un fond. Il reçoit la lumière de l'endroit où il se trouve : côté éclairé et côté dans l'ombre selon la "
+           "fenêtre ou la lampe, ombres portées par ce qui l'entoure, ombre de contact là où il touche le meuble, le sol ou la "
+           "peau, légers reflets de la pièce sur les matières brillantes. Dans une pièce sombre, il est sombre lui aussi, jamais "
+           "plus lumineux que le reste. Même grain, même netteté, même perspective et même balance des couleurs que toute la "
+           "photo, sans contour net ni liseré. La lumière change seulement la façon dont on PERÇOIT l'article, jamais ce qu'il "
+           "EST : sa forme, sa taille, son motif, sa matière, ses détails et sa couleur propre restent les mêmes (un rouge à "
+           "l'ombre reste ce rouge-là, simplement moins éclairé, jamais un bordeaux ni un orange).")
+
+# Rappel mis tout à la fin des prompts : c'est la consigne que l'IA lit en dernier (demande d'Ethan du 2026-12-29).
+CONTROLE_FINAL = ("CONTRÔLE FINAL, AVANT DE RENDRE L'IMAGE : compare l'article de ton image avec les photos de l'article jointes, "
+                  "point par point : 1) silhouette, coupe et proportions ; 2) longueur et taille réelles ; 3) couleur propre et nuance, à lumière égale (les ombres de "
+                  "la pièce sont normales) ; "
+                  "4) motif, son échelle et sa position ; 5) matière, épaisseur, brillance et transparence ; 6) nombre et place de "
+                  "chaque détail (boutons, coutures, poches, pieds, niveaux, anses, pierres…) ; 7) rien en plus, rien en moins. Au "
+                  "moindre écart, corrige l'ARTICLE, jamais l'inverse. Si une consigne de pose, de style, de décor ou de lumière "
+                  "oblige à changer l'article lui-même, abandonne cette consigne : l'article passe toujours avant la beauté de la photo. "
+                  "Ses défauts et sa simplicité restent visibles : ne le rends ni plus luxueux, ni plus épais, ni plus ample, ni "
+                  "mieux fini qu'il ne l'est. Enfin, vérifie qu'il est éclairé comme le reste de la pièce : il doit sembler photographié "
+                  "sur place, jamais collé.")
+FIDELITE = FIDELITE + "\n" + RIEN_INVENTE + "\n" + PAS_SHEIN + "\n" + LUMIERE_NATURELLE + "\n" + INTEGRE + \
     "\nN'ajoute AUCUN miroir et aucun reflet : la photo est prise directement, jamais à travers un miroir."
 
 PHOTO3 = ("C'est la 3e photo de l'annonce : une RETOUCHE de la 1re photo (jointe en dernier). Garde EXACTEMENT la 1re "
           "photo : même cadrage, même point de vue, même meuble, mêmes objets autour au même endroit (même tasse, même "
           "plante, mêmes motifs, mêmes couleurs), même lumière, et s'il y a une personne, la même personne avec la même "
           "coiffure et la même tenue. N'invente rien, ne change rien d'autre. SEUL CHANGEMENT : le produit montré sous un "
-          "AUTRE ANGLE, décrit ci-dessous. Ce n'est PAS un gros plan (un zoom de la 1re photo existe déjà).")
+          "AUTRE ANGLE, décrit ci-dessous. Ce n'est PAS un gros plan (un zoom de la 1re photo existe déjà).\n"
+          "C'EST LE MÊME OBJET, quelques secondes plus tard : la personne l'a seulement tourné ou déplacé, ou a changé de point de "
+          "vue. Pars de l'objet tel qu'il est sur la 1re photo et fais-le pivoter, ne le redessine pas de zéro : même taille dans "
+          "la pièce, même éclairage, mêmes ombres (qui suivent son nouvel angle).\n"
+          "Les photos de l'article servent à VÉRIFIER et à connaître le côté qu'on découvre : si la 1re photo s'est trompée sur un "
+          "détail (couleur, motif, forme, nombre d'éléments), corrige seulement ce détail d'après elles. Si aucune photo de "
+          "l'article ne montre le côté demandé ci-dessous, ne l'invente pas : montre le produit de trois quarts, tourné juste "
+          "assez pour changer de vue, en restant sur les côtés que les photos montrent.")
 
 
 # Images de la photo 3 : seulement le produit et la photo 1 (le fond n'est plus joint, voir creer_photos_auto)
@@ -1585,7 +1615,7 @@ def _prompts_autre(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         f"QUI LE PORTE : {porteur}, {attitude}. Attitude naturelle et vivante, jamais figée ni raide, pas de pose de "
         "mannequin ; pour une personne, mains et doigts anatomiquement corrects ; pour un animal, posture réaliste et "
         "détendue. Le produit est porté à la bonne taille, il tombe de façon réaliste et n'est jamais caché.",
-        "Le produit est net, bien éclairé et occupe une grande partie de l'image. " + CENTRE +
+        "Le produit est net, éclairé comme le reste de la pièce et occupe une grande partie de l'image. " + CENTRE +
         " Photo verticale 3:4 prise au smartphone.",
         FIDELITE,
         RENDU,
@@ -1659,7 +1689,7 @@ def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict, graine: int = 
         "par IA.",
         ("Le visage est coupé ou hors champ (on peut voir la coiffure) ; " if bijou else
          "Le visage n'est jamais visible (caché par le téléphone, coupé ou hors champ) ; ") +
-        "le produit est net, bien éclairé, et occupe une grande partie de l'image. " + CENTRE +
+        "le produit est net, éclairé comme le reste de la pièce, et occupe une grande partie de l'image. " + CENTRE +
         " Photo verticale 3:4 prise au smartphone, le logement autour légèrement flou.",
         f"Le produit : {produit}",
         FIDELITE,
@@ -1712,7 +1742,7 @@ def _prompts_bijou(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
         "Crée UNE photo réaliste pour une annonce Vinted : le bijou PORTÉ, en gros plan, chez elle.",
         *entete, personne, look,
         "CADRAGE : on ne voit PAS la femme en entier, seulement " + zone + ", avec un peu de son logement flou derrière "
-        "(un bout de canapé, de meuble ou de fenêtre). Le bijou est net, bien éclairé, AU CENTRE EXACT de l'image et occupe "
+        "(un bout de canapé, de meuble ou de fenêtre). Le bijou est net, éclairé comme le reste de la pièce, AU CENTRE EXACT de l'image et occupe "
         "une bonne partie de la photo, à sa taille réelle par rapport à la peau et aux doigts. Photo verticale 3:4 prise au "
         "smartphone, comme une vraie personne qui prend son bijou en photo : geste naturel (main posée sur la cuisse, sur "
         "un accoudoir, doigts qui touchent le collier), mains et doigts anatomiquement corrects, peau naturelle avec son "
@@ -1755,8 +1785,9 @@ def _prompts_vetement(analyse: dict, fiche: dict, compte: dict, graine: int = 0)
             pose = (PHOTO3 + "\nSEUL CHANGEMENT : elle s'est retournée SUR PLACE et montre son DOS à l'objectif : même "
                     "endroit, même décor derrière elle, même cadrage, PAS de miroir et pas d'image inversée. Pose : "
                     + _pose(POSES_DOS, graine) + ". Cheveux ramenés devant "
-                    "l'épaule s'ils cachent le dos de l'article. Sers-toi de la photo de dos de l'article si elle est "
-                    "jointe ; sinon, déduis le dos logiquement sans inventer de détail.\n" + NATUREL)
+                    "l'épaule s'ils cachent le dos de l'article. Sers-toi de la photo de dos de l'article. S'il n'y en a "
+                    "AUCUNE parmi les images jointes, n'invente pas le dos : elle reste au même endroit mais se tient de trois "
+                    "quarts ou de profil, pour montrer seulement ce qu'on connaît de l'article.\n" + NATUREL)
         if vue == "face":
             images = ["Les images jointes peuvent être dans n'importe quel ordre :", *pieces,
                       "- S'il y a un tableau des tailles ou une image avec du texte, ignore-la.", personne, look]
@@ -1775,6 +1806,7 @@ def _prompts_vetement(analyse: dict, fiche: dict, compte: dict, graine: int = 0)
             "correspond pas aux photos, ce sont TOUJOURS les photos qui ont raison. L'article doit être entièrement visible, "
             "ni caché par les cheveux, ni par le téléphone, ni par un sac ou une veste.",
             RIEN_INVENTE,
+            INTEGRE,
             "Rendu : vraie photo prise à l'iPhone, lumière naturelle douce, légère imperfection naturelle, pas de rendu studio ni "
             "retouché, sans texte, sans logo, sans filigrane ajoutés.",
             AESTHETIC,
@@ -1835,7 +1867,34 @@ PHOTOS_EN_COURS = set()             # annonces dont les photos automatiques sont
 
 SUITE_DOS = ("\nLA DERNIÈRE IMAGE JOINTE est la 1re photo de cette annonce : c'est la base à RETOUCHER. Tout y reste "
              "identique (décor, objets, lumière, personne, coiffure, tenue, cadrage) ; seul le produit change d'angle comme "
-             "demandé ci-dessus. Les autres images jointes ne servent qu'à reproduire fidèlement le produit.")
+             "demandé ci-dessus. Les autres images jointes servent à vérifier que le produit reste fidèle.")
+
+
+def _nos(liste: list) -> str:
+    return (f"IMAGE {liste[0]}" if len(liste) == 1 else f"IMAGES {liste[0]} à {liste[-1]}")
+
+
+def prompt_api(prompt: str, roles: list, consigne: str = "") -> str:
+    """Prompt envoyé à l'API : là, l'ordre des images est sûr, donc chaque image est désignée par son numéro et son rôle
+    (conseil d'OpenAI et de Google). roles = "logement", "article" ou "photo1", dans l'ordre d'envoi. Le contrôle final
+    est toujours la dernière chose lue, même pour une annonce préparée avant cette version."""
+    prompt = prompt.replace(CONTROLE_FINAL, "").rstrip()
+    prompt = prompt.replace("Les images jointes peuvent être dans n'importe quel ordre :", "Les images jointes :") \
+        .replace(" Elles peuvent être dans n'importe quel ordre.", "").replace(", dans n'importe quel ordre.", ".")
+    par_role = {}
+    for i, role in enumerate(roles, 1):
+        par_role.setdefault(role, []).append(i)
+    lignes = ["RÔLE DE CHAQUE IMAGE, dans l'ordre d'envoi :"]
+    if par_role.get("logement"):
+        lignes.append(f"- {_nos(par_role['logement'])} : le logement et / ou la personne du compte. Rien ici ne décrit l'article à vendre : "
+                      "un vêtement ou un objet visible dessus n'est PAS l'article.")
+    if par_role.get("article"):
+        lignes.append(f"- {_nos(par_role['article'])} : L'ARTICLE À VENDRE, à suivre pour sa forme, sa couleur, son motif, sa "
+                      "matière et ses détails, jamais pour son éclairage ni son fond.")
+    if par_role.get("photo1"):
+        lignes.append(f"- {_nos(par_role['photo1'])} : la 1re photo de l'annonce, BASE À RETOUCHER : même scène, même lumière, et le même "
+                      "objet, simplement tourné.")
+    return prompt + consigne + "\n\n" + "\n".join(lignes) + "\n\n" + CONTROLE_FINAL
 
 
 def moteur_photos():
@@ -1899,7 +1958,9 @@ def creer_photos_auto(annonce_id: int):
             _, fichiers = paquet.contenu(annonce_id, "tout", strict=True)
             images = [(o, gemini.type_image(o)) for _, o in fichiers]
             # Photo 3 = retouche de la photo 1 : on n'envoie plus le fond (sinon l'IA recompose un autre décor)
+            roles = ["article" if "article" in nom else "logement" for nom, _ in fichiers]
             produit = [(o, gemini.type_image(o)) for nom, o in fichiers if "article" in nom] or images
+            roles3 = (["article"] * len(produit) if "article" in roles else roles) + ["photo1"]
             consigne = ""
             if a.get("consigne_photos"):
                 consigne = ("\nCORRECTION DEMANDÉE (une 1re version a été refusée à la vérification) : " + a["consigne_photos"] +
@@ -1908,11 +1969,12 @@ def creer_photos_auto(annonce_id: int):
             if a["photo_face"] and (IMAGES / a["photo_face"]).is_file():
                 face = (IMAGES / a["photo_face"]).read_bytes()
             else:
-                face = moteur.generer_image(a["prompt_face"] + consigne, images, modele)
+                face = moteur.generer_image(prompt_api(a["prompt_face"], roles, consigne), images, modele)
                 cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "face", face, _ext(face))
             if not a["photo_dos"]:
-                dos = moteur.generer_image(a["prompt_dos"] + consigne + SUITE_DOS, produit + [(face, gemini.type_image(face))], modele)
+                dos = moteur.generer_image(prompt_api(a["prompt_dos"], roles3, consigne + SUITE_DOS),
+                                           produit + [(face, gemini.type_image(face))], modele)
                 cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "dos", dos, _ext(dos))
             db.ajouter_cout(cout, f"photos {nom_moteur} annonce {annonce_id}")
