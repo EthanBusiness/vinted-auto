@@ -68,7 +68,7 @@ def pdf(l, h):
 
 
 faux_services.COMMANDES[:] = [
-    vente(1, 9, "SHEIN-sh1", limite=8, vinted="501"), vente(2, 5, "SHEIN-sh1", limite=2),        # même statue, une seule livrée : la 1 est plus ancienne
+    vente(1, 5, "SHEIN-sh1", limite=2, vinted="501"), vente(2, 9, "SHEIN-sh1", limite=8),        # même statue, une seule livrée : la 1 est plus urgente, pas la plus ancienne
     vente(3, 6, "SHEIN-sh3", limite=4), vente(4, 6, "SHEIN-sh4", limite=3),                      # deux articles livrés
     vente(5, 4, "SHEIN-sh3", limite=9),                                                          # même article que la 3, livré aussi
     vente(6, 6, limite=1, articles=[("SHEIN-sh5", "Haut"), ("SHEIN-sh6", "Bas")]),               # lot : un livré, un en route
@@ -99,10 +99,11 @@ def noms(liste):
 
 
 r = envoi.colis()
-assert noms(r["prets"]) in (["4", "3", "5", "12", "13", "1"], ["4", "3", "5", "13", "12", "1"]), noms(r["prets"])
-ok("livré et pas envoyé = à envoyer ; le plus urgent d'abord, le même article à la suite ; envoyé et annulé absents")
+assert noms(r["prets"]) == ["1", "4", "3", "12", "13", "5"], noms(r["prets"])
+ok("livré et pas envoyé = à envoyer ; le plus urgent d'abord ; envoyé et annulé absents")
 assert "2" in noms(r["en_route"]) and "6" in noms(r["en_route"])
-ok("une statue livrée pour deux ventes : elle va à la vente la plus ancienne ; un lot attend que tout soit arrivé")
+assert "2" in noms(r["manquants"])
+ok("une statue livrée pour deux ventes : elle va à la vente la plus urgente, l'autre est signalée sans article ; un lot attend que tout soit arrivé")
 assert noms(r["douteux"]) == ["7"] and sorted(noms(r["inconnus"])) == ["8", "9"]
 ok("achat plus vieux que la vente, sans SKU, Temu : à part, jamais supposés chez toi")
 assert {l["id"] for l in panier.besoins()["acheter"]} >= {"ag-8#0"} and not any(l["id"] == "ag-1#0" for l in panier.besoins()["acheter"])

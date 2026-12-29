@@ -90,8 +90,21 @@ function toast(msg, ms) {
   clearTimeout(t._m); t._m = setTimeout(function () { t.classList.remove("vu"); }, ms || 3500);
 }
 
+// Numéro de ce Chrome, donné aussi à l'extension (3.13) : une fiche lancée ici s'ouvre ici, pas sur l'autre PC.
+// Gardé par la page : il survit quand on réinstalle l'extension.
+function numeroPc() {
+  var v = versionExtension();
+  if (!(v[0] > 3 || (v[0] === 3 && v[1] >= 13))) return "";
+  try {
+    var n = localStorage.getItem("pc");
+    if (!n) { n = Array.from(crypto.getRandomValues(new Uint8Array(12)), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); localStorage.setItem("pc", n); }
+    return n;
+  } catch (e) { return ""; }
+}
+
 function api(methode, chemin, corps, brut) {
   var opts = { method: methode, headers: { "X-Vinted-Auto": "1" }, credentials: "same-origin" };
+  var pc = numeroPc(); if (pc) opts.headers["X-Vinted-Pc"] = pc;
   if (brut) { opts.body = brut; opts.headers["Content-Type"] = brut.type || "application/octet-stream"; }
   else if (corps !== undefined) { opts.body = JSON.stringify(corps); opts.headers["Content-Type"] = "application/json"; }
   return fetch(chemin, opts).then(function (r) {
@@ -231,7 +244,7 @@ function rendreAlerteEnvoi() {
   var a = (ETAT.role === "admin" && ETAT.etat && ETAT.etat.envoi) || { prets: 0 }, h = "", age = Date.now() / 1000 - a.livraisons_lues;
   if (lireHash().page === "accueil") {
     if (a.prets) h += '<div class="alerte ' + (a.urgents ? "rouge" : "orange") + '"><b>' + (a.prets > 1 ? a.prets + L(" colis sont arrivés et pas encore envoyés", " parcels have arrived and aren't shipped yet") : L("1 colis est arrivé et pas encore envoyé", "1 parcel has arrived and isn't shipped yet")) + "</b>" +
-      (a.urgents ? L(", dont ", ", including ") + a.urgents + L(" à envoyer dans les 24 heures", " to ship within 24 hours") : "") + '. <a href="#envoi">' + L("Préparer l'envoi", "Prepare shipping") + "</a></div>";
+      (a.urgents ? L(", dont ", ", including ") + a.urgents + L(" que Scalency annule dans moins de 48 heures ou à vérifier", " that Scalency cancels within 48 hours or to check") : "") + '. <a href="#envoi">' + L("Préparer l'envoi", "Prepare shipping") + "</a></div>";
     if (a.livraisons_lues && age > 86400) h += '<div class="alerte orange">' + L("Tes livraisons Shein ont été lues ", "Your Shein deliveries were read ") + ilYa(age) + L(" : ouvre le Chrome connecté à Shein pour voir ce qui est arrivé.", ": open the Chrome signed in to Shein to see what has arrived.") + "</div>";
   }
   $("#alerteEnvoi").innerHTML = h;
@@ -547,7 +560,7 @@ function voyantPreparation(p) {
   if (p.variante) lignes.push('<a href="#articles?statut=variante">' + p.variante + L(" variante(s) à choisir", " variant(s) to choose") + "</a>");
   if (p.photos_a_faire && !p.photos_auto) lignes.push('<a href="#photos">' + p.photos_a_faire + L(" à photographier à la main", " to photograph by hand") + "</a>");
   var h = '<div class="alerte ' + (p.lecteur_actif || !enAttente ? "bleu" : "orange") + '">' + lignes.join(" &nbsp;·&nbsp; ");
-  if (!p.lecteur_actif && enAttente) h += '<br><span class="aide">' + L("Shein bloque la lecture depuis le serveur : ce sont les Chrome avec l'extension Vinted Auto qui lisent les fiches. Laisse Chrome ouvert sur MONEYMAKER (ou sur un PC allumé) : la lecture reprend toute seule, même site fermé.", "Shein blocks reading from the server: Chrome browsers with the Vinted Auto extension read the pages. Keep Chrome open on MONEYMAKER (or any PC that's on): reading resumes by itself, even with the site closed.") + "</span>";
+  if (!p.lecteur_actif && enAttente) h += '<br><span class="aide">' + L("Shein bloque la lecture depuis le serveur : ce sont les Chrome avec l'extension Vinted Auto qui lisent les fiches. Laisse Chrome ouvert sur ton mini PC (ou sur un PC allumé) : la lecture reprend toute seule, même site fermé.", "Shein blocks reading from the server: Chrome browsers with the Vinted Auto extension read the pages. Keep Chrome open on your mini PC (or any PC that's on): reading resumes by itself, even with the site closed.") + "</span>";
   if (p.bloques_shein) h += '<br><span class="erreur">' + p.bloques_shein + L(" lien(s) bloqué(s) par la vérification Shein : résous le puzzle dans l'onglet Shein ouvert sur le PC qui lit, ou ", " link(s) blocked by Shein's check: solve the puzzle in the Shein tab open on the reading PC, or ") + '<a href="#articles?statut=echec">' + L("relis-les", "read them again") + "</a>.</span>";
   if (p.erreurs_lecture) h += '<br><span class="aide">' + p.erreurs_lecture + L(" lien(s) illisible(s) : ", " unreadable link(s): ") + '<a href="#articles?statut=echec">' + L("voir", "see") + "</a>.</span>";
   return h + "</div>";
@@ -600,7 +613,7 @@ function pageAjouter(h) {
     '<div class="carte"><h2><span class="etape-num">3</span>' + L("Sur quel compte ?", "On which account?") + '</h2><div id="comptes">…</div></div>' +
     '<div class="ligne"><button class="principal gros" id="go">' + L("Lancer", "Start") + ' <span id="goNb"></span></button>' +
     (ext && extensionAncienne() ? '<span class="erreur">' + L("Extension à mettre à jour : ", "Extension needs updating: ") + '<a href="#extension">' + L("comment faire", "how to") + "</a>" + "</span>" :
-      ext ? '<span class="aide ok">✔ ' + L("Extension Shein / Temu prête dans ce Chrome", "Shein / Temu extension ready in this Chrome") + "</span>" : '<span class="aide">' + L("Pas d'extension dans ce navigateur : la lecture se fera sur un autre PC qui l'a (MONEYMAKER). ", "No extension in this browser: reading will happen on another PC that has it (MONEYMAKER). ") + '<a href="#extension">' + L("L'installer ici", "Install it here") + "</a></span>") +
+      ext ? '<span class="aide ok">✔ ' + L("Extension Shein / Temu prête dans ce Chrome", "Shein / Temu extension ready in this Chrome") + "</span>" : '<span class="aide">' + L("Pas d'extension dans ce navigateur : la lecture se fera sur un autre PC qui l'a (ton mini PC). ", "No extension in this browser: reading will happen on another PC that has it (your mini PC). ") + '<a href="#extension">' + L("L'installer ici", "Install it here") + "</a></span>") +
     '</div><p id="res"></p>' +
     '<p class="aide astuce">' + L("Astuce : ", "Tip: ") +
     L("Sur une fiche Shein ou Temu, choisis la taille / couleur puis clique sur l'icône de l'extension Vinted Auto (en haut à droite de Chrome) : la fiche arrive ici avec la variante déjà choisie.", "On a Shein or Temu page, choose the size / colour then click the Vinted Auto extension icon (top right of Chrome): the page arrives here with the variant already chosen.") + "</p>";
@@ -1794,12 +1807,32 @@ function pageExtensionADistance() {
     "<li>" + L("Reviens ici et appuie sur <b>F5</b>.", "Come back here and press <b>F5</b>.") + "</li></ol>" +
     '<p class="aide">' + L("Ne supprime pas ce dossier ensuite : Chrome s'en sert.", "Don't delete this folder afterwards: Chrome uses it.") + "</p></div>";
   $("#cpu").onclick = function () { copier("chrome://extensions", L("Adresse", "Address")); };
+  if (ETAT.role === "admin") { $("#page").insertAdjacentHTML("beforeend", '<div class="carte" id="pcAuto"></div>'); cartePcAuto(); }
+}
+
+// Plusieurs PC avec l'extension : lequel fait les tâches automatiques (Ethan : son mini PC, toujours allumé)
+function pcAutre() { var p = (ETAT.etat && ETAT.etat.pc_auto) || {}; return !!p.choisi && !p.ici; }
+function cartePcAuto() {
+  var p = (ETAT.etat && ETAT.etat.pc_auto) || {}, s = p.vu_il_y_a;
+  var quand = s == null ? L("pas encore vu", "not seen yet") : s < 120 ? L("actif en ce moment", "active now") :
+    L("vu pour la dernière fois il y a ", "last seen ") + (s < 7200 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h") + L("", " ago");
+  var h = "<h2>" + L("PC des tâches automatiques", "PC for automatic tasks") + "</h2>";
+  if (p.ici) h += '<div class="alerte vert">✔ ' + L("C'est ce PC. Laisse-le allumé, avec Chrome ouvert et connecté à Shein et à Scalency.", "It's this PC. Keep it on, with Chrome open and signed in to Shein and Scalency.") + "</div>";
+  else if (p.choisi) h += '<div class="alerte ' + (s != null && s < 600 ? "vert" : "orange") + '">' + L("C'est un autre PC : ", "It's another PC: ") + quand + ".</div>";
+  else h += "<p>" + L("Aucun PC choisi : le premier Chrome ouvert avec l'extension fait le travail.", "No PC chosen: the first open Chrome with the extension does the work.") + "</p>";
+  h += '<p class="aide">' + L("Le PC choisi lit tout seul tes commandes Shein, le stock Shein, les catégories et les étapes des ventes. Ce que tu lances depuis un autre PC s'ouvre sur cet autre PC. S'il ne répond plus depuis 10 minutes, un autre Chrome ouvert prend le relais.", "The chosen PC reads your Shein orders, Shein stock, categories and sale steps by itself. What you start from another PC opens on that other PC. If it hasn't answered for 10 minutes, another open Chrome takes over.") + "</p>";
+  if (numeroPc()) h += '<button id="pcOui"' + (p.ici ? "" : ' class="principal"') + ">" + (p.ici ? L("Ne plus utiliser ce PC", "Stop using this PC") : L("Ce PC fait les tâches automatiques", "This PC does the automatic tasks")) + "</button>";
+  else h += '<p class="aide">' + L("Pour choisir ce PC : installe l'extension 3.13 ci-dessus, puis recharge la page.", "To choose this PC: install extension 3.13 above, then reload the page.") + "</p>";
+  $("#pcAuto").innerHTML = h;
+  if ($("#pcOui")) $("#pcOui").onclick = function () {
+    api("POST", "/api/pc-auto", { oui: !p.ici }).then(function (r) { ETAT.etat.pc_auto = r; cartePcAuto(); }).catch(function (e) { toast(e.message, 6000); });
+  };
 }
 
 // ------------------------------------------------------------ démarrage
 function demarrer() {
   return rafraichirEtat().then(function () {
-    window.postMessage({ source: "vinted-auto-site", type: "bonjour" }, location.origin);
+    window.postMessage({ source: "vinted-auto-site", type: "bonjour", pc: numeroPc() }, location.origin);
     donnerJetonExtension();
     if (pleinAcces()) chargerComptes().catch(function () { /* rien */ });
     naviguer(); relancerLectures();

@@ -10,7 +10,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from . import atelier, db, ia
+from . import atelier, db, ia, postes
 
 MAX_MEMES = 16               # photos de la bonne variante, regardées par l'IA
 MAX_AUTRES = 16              # autres variantes (ou ancien nom de la même) : montrées à part, sans tri
@@ -47,6 +47,8 @@ def pour_fiche(fiche: dict) -> dict:
         age = time.time() - a["quand"]
         if etat in ("lecture", "verification") and age > SANS_NOUVELLES:
             etat, message = "erreur", "Chrome n'a pas répondu : relance la recherche."
+        elif etat == "attente" and age > 90 and a["pc"] and not postes.present(a["pc"]):
+            message = "Ça attend le PC où tu l'as demandé : ouvre Chrome dessus. Sinon, relance la recherche depuis ce PC."
         elif etat == "attente" and age > 90 and time.time() - VU["quand"] > 120:
             message = "Aucun Chrome ouvert n'a l'extension 3.11 : installe-la, la recherche partira toute seule."
         lectures[a["variante"]] = {"etat": etat, "message": message,
@@ -74,21 +76,21 @@ def demander(produit_id: int, variante: str = "") -> dict:
     actuelle = (pour_fiche(fiche)["lectures"].get(c) or {}).get("etat")
     if actuelle not in ("lecture", "verification", "tri"):
         # Les photos déjà trouvées restent : une nouvelle recherche ratée ne les fait pas perdre
-        db.ex("INSERT INTO avis_shein(goods_id, variante, lien, produit_id, etat, quand) VALUES (?, ?, ?, ?, 'attente', ?) "
+        db.ex("INSERT INTO avis_shein(goods_id, variante, lien, produit_id, etat, quand, pc) VALUES (?, ?, ?, ?, 'attente', ?, ?) "
               "ON CONFLICT(goods_id, variante) DO UPDATE SET lien = excluded.lien, produit_id = excluded.produit_id, "
-              "etat = 'attente', message = '', quand = excluded.quand",
-              (fiche["goods_id"], c, fiche.get("lien") or p["lien"], produit_id, time.time()))
+              "etat = 'attente', message = '', quand = excluded.quand, pc = excluded.pc",
+              (fiche["goods_id"], c, fiche.get("lien") or p["lien"], produit_id, time.time(), db.pc_actuel()))
     return pour_fiche(fiche)
 
 
-def a_lire(version: str) -> list:
+def a_lire(version: str, pc: str = "") -> list:
     """Prochaine recherche pour une extension 3.11 ou plus (une à la fois : Shein bloque quand on va trop vite)."""
     n = [int(x) for x in re.findall(r"\d+", version)[:2]]
     if n < [3, 11]:
         return []
     VU["quand"] = time.time()
     with _verrou:
-        a = db.q1("SELECT * FROM avis_shein WHERE etat = 'attente' ORDER BY quand LIMIT 1")
+        a = next((x for x in db.q("SELECT * FROM avis_shein WHERE etat = 'attente' ORDER BY quand") if postes.avis_pour(x["pc"] or "", pc)), None)
         if not a:
             return []
         _etat(a["id"], "lecture")

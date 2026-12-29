@@ -58,13 +58,13 @@ et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Me
 
 ## Ajouter plein de liens et laisser tourner
 
-1. **Nouvelle annonce** : colle un lien et appuie sur **Entrée**. La fiche est lue (par l'extension de ce Chrome, sinon par MONEYMAKER en 30 s environ), puis ses variantes s'affichent avec leur photo et leur prix : clique sur celle que tu vends (et change de couleur si besoin). Pendant la lecture, colle déjà le lien suivant. La liste reste si tu fermes la page.
+1. **Nouvelle annonce** : colle un lien et appuie sur **Entrée**. La fiche est lue (par l'extension de ce Chrome, sinon par ton mini PC en 30 s environ), puis ses variantes s'affichent avec leur photo et leur prix : clique sur celle que tu vends (et change de couleur si besoin). Pendant la lecture, colle déjà le lien suivant. La liste reste si tu fermes la page.
 2. Choisis **toi-même le ou les comptes** : rien n'est coché d'avance. Sous chaque compte, une barre montre où en est son objectif du jour (vide = tout reste à faire, verte = terminé). Les comptes les moins avancés sont en premier. Un compte bloqué, en pause ou éteint ne peut pas être coché.
 3. Clique aussi sur **les photos qui montrent le vrai article** (toutes celles du site sont proposées, 12 au maximum) : l'IA ne
    s'appuie que sur celles-là. Si tu n'en choisis aucune, le tri automatique s'en charge. L'idéal : 3 à 6 photos nettes, dont une du dos (sans photo du dos, la 3e photo reste de trois quarts, pour ne rien inventer). Le logiciel ne choisit jamais une variante au hasard : « Lancer » est bloqué tant qu'une variante manque (encadré orange).
 4. Clique sur **Lancer**, puis ferme le site si tu veux : texte, prix et photos API (si « Photos automatiques » est coché dans Réglages) se font sur le serveur, et les annonces arrivent dans « Ma journée » pour être vérifiées. Si le serveur redémarre, les photos reprennent toutes seules.
 
-**Limite Shein** : Shein bloque la lecture depuis le serveur. Ce sont les Chrome avec l'extension Vinted Auto qui lisent les fiches (5 par 5). Garde Chrome ouvert sur MONEYMAKER : il lit tout seul, même site fermé. Le voyant « Lecteur Shein » (Nouvelle annonce et Ma journée) dit si un Chrome lit en ce moment, combien de liens attendent, et si Shein demande son puzzle : il faut alors le résoudre dans l'onglet Shein ouvert sur ce PC.
+**Limite Shein** : Shein bloque la lecture depuis le serveur. Ce sont les Chrome avec l'extension Vinted Auto qui lisent les fiches (5 par 5). Garde Chrome ouvert sur ton mini PC : il lit tout seul, même site fermé. Le voyant « Lecteur Shein » (Nouvelle annonce et Ma journée) dit si un Chrome lit en ce moment, combien de liens attendent, et si Shein demande son puzzle : il faut alors le résoudre dans l'onglet Shein ouvert sur ce PC.
 
 ## Ma journée : la liste de tâches de ton employée
 
@@ -186,19 +186,28 @@ Vinted tout seul** : tu décides.
 
 Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas encore envoyés, donc ceux que tu as chez toi.
 
-1. **Préparer les bordereaux** : un seul PDF d'étiquettes 10 × 15 cm (imprimante thermique), le plus urgent d'abord et les mêmes
-   articles à la suite. En bas de chaque bordereau : le numéro de transaction, rien d'autre.
+1. **Préparer les bordereaux** : un seul PDF d'étiquettes 10 × 15 cm (imprimante thermique), le plus urgent d'abord,
+   dans l'ordre de la page. En bas de chaque bordereau : le numéro de transaction, rien d'autre.
 2. **Commencer la session d'envoi** : un colis à l'écran, dans le même ordre que les bordereaux, avec la photo Vinted, la photo Shein,
    le SKU, la variante et le numéro de transaction. **Entrée** = colis fait, suivant. **←** = revenir. **Mettre de côté** = pas trouvé.
    Tu peux quitter et reprendre plus tard. Une vente annulée après l'impression est signalée.
 
 - **Je ne l'ai pas** / **Je l'ai** corrige la liste. À part : à vérifier dans ton stock (acheté avant la vente), en route, aucun achat trouvé
   (choisis l'achat Shein dans Comptabilité, ou clique sur « Je l'ai »).
-- Un lot de plusieurs articles attend que tout soit arrivé. Deux ventes du même article : le premier arrivé va à la plus ancienne.
+- Un lot de plusieurs articles attend que tout soit arrivé. Plusieurs ventes du même article : ce qui arrive va aux
+  ventes les plus urgentes. Un colis « Déjà emballé », « Je l'ai » ou dont le bordereau est préparé garde son article.
+- **À déposer avant** : la vraie limite, pas la date de Scalency (gardée en petit). « Dernière étape » : « J'ai expédié » est cliqué,
+  il reste 4 jours de semaine après ce clic. « Estimée » : Scalency cliquera 12 h avant sa date, puis 4 jours de semaine.
+  « À vérifier dans Vinted » : date passée sans clic connu, montrée en premier. Scalency annule 1 heure avant la limite ; en rouge sous 48 h.
+- **« J'ai expédié »** est lu dans Scalency par l'extension 3.12, toutes les 30 minutes, dans le Chrome où tu es connecté à
+  app.scalencyai.com (la clé Scalency n'y donne pas accès). Seuls le numéro de vente, l'étape et sa date sont lus. Une date passée sans
+  clic connu : l'extension demande à Scalency de relire la vente (10 à la fois, une fois toutes les 2 heures). Pas lu : la page le dit.
+- **Ventes qui restent sans article** : pas assez d'exemplaires reçus, ou annulation proche, avec leur date d'annulation.
+- Vente sans SKU retrouvée par le produit ou le titre : « À confirmer », après les autres. Ventes d'un compte bloqué : à part.
 - Colis fait sans passer par la session : bouton **Déjà emballé**, il quitte la liste et son article n'est plus proposé pour une autre vente.
 - « Livré » vient de tes commandes Shein (relues toutes les 2 heures de 9 h à 21 h, ou avec le lien en bas de page).
 - **Alerte** : dès que des colis sont arrivés et pas encore envoyés, l'onglet Envoi passe en rouge dans le menu avec leur nombre, et un
-  bandeau l'indique sur le tableau de bord. Le bandeau passe au rouge si l'un d'eux doit partir dans les 24 heures.
+  bandeau l'indique sur le tableau de bord. Le bandeau passe au rouge si Scalency en annule un dans moins de 48 heures, ou s'il est à vérifier.
 - Rien n'est changé sur Vinted ni dans Scalency, sauf si tu cliques sur **Obtenir le bordereau** (demande faite par Scalency).
 
 ## Comptabilité (toi seul)
@@ -243,6 +252,23 @@ comptes et annonces, et chaque modification envoyée sur GitHub arrive toute seu
 5. Arrête Vinted Auto sur le PC (et décoche le démarrage automatique) : un seul site doit publier.
 6. Sur chaque PC : ouvre l'adresse en ligne › page Extension › télécharge et installe l'extension.
 
+### Portable et mini PC
+
+Le site fait seul, sans aucun PC : ventes (toutes les heures), comptes, suivi des publications, chauffage, textes et photos de l'IA.
+Ce qui passe par Shein, Temu ou la session Scalency demande un Chrome ouvert avec l'extension : fiches collées, commandes
+Shein, stock Shein, catégories, photos d'avis, « J'ai expédié ». Pour le confier au mini PC, toujours allumé :
+
+1. Sur le mini PC, dans Chrome : ouvre l'adresse en ligne (`….up.railway.app`), connecte-toi, page Extension, installe l'extension (3.13).
+2. En bas de cette page : **Ce PC fait les tâches automatiques**.
+3. Dans ce même Chrome : connecte-toi à fr.shein.com et à app.scalencyai.com.
+4. Windows : mise en veille sur **Jamais**, et un raccourci de Chrome dans le dossier `shell:startup`. Laisse une fenêtre de Chrome ouverte.
+5. Sur le portable : mets aussi l'extension en 3.13 et recharge le site. Ne clique pas sur le bouton.
+
+- Une fiche ou des photos d'avis lancées sur le portable s'ouvrent sur le portable, jamais en double. Portable fermé depuis 2 minutes :
+  le mini PC finit les fiches. Les photos d'avis attendent le portable (l'onglet s'ouvre devant, avec parfois un puzzle).
+- Lancé depuis un téléphone : c'est le mini PC. Mini PC muet depuis 10 minutes : un autre Chrome ouvert prend le relais.
+- Remplir le panier Shein se fait toujours dans le Chrome où tu cliques.
+
 L'employée se connecte avec son mot de passe (Réglages › Accès de ton employée) : elle a tout le site sauf les
 Réglages. Les profils Vinted et Scalency Plugin restent sur le mini-PC, ils ne dépendent pas de Vinted Auto.
 
@@ -267,6 +293,7 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de l'onglet Stock Shein : `python tests/test_dispo.py` (règles) et `node tests/test_dispo.js` (extension et faux Shein).
 - Test du mode chauffage (limite par jour, redémarrage, pas de doublon) : `python tests/test_chauffage.py`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
+- Test du portable et du mini PC (deux Chrome avec la vraie extension) : `node tests/test_deux_pc.js`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - Test du ménage des photos en ligne (Supabase) : `python tests/test_menage.py`.
 - En ligne : `Dockerfile` + `railway.json` ; `VINTED_AUTO_EN_LIGNE=1` (ou Railway détecté), données dans `VINTED_AUTO_DONNEES=/data`.

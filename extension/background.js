@@ -1,5 +1,5 @@
 // Lit les fiches Shein et Temu une par une dans des onglets en arrière-plan, puis les envoie au site.
-importScripts("extraction.js", "achats.js", "panier.js", "avis.js");
+importScripts("extraction.js", "achats.js", "panier.js", "avis.js", "scalency.js");
 
 var file = [];
 var enCours = false;
@@ -25,6 +25,8 @@ async function entetes(base, extra) {
   var d = await chrome.storage.local.get("jetons");
   var jeton = (d.jetons || {})[base];
   if (jeton) h["X-Vinted-Session"] = jeton;
+  var pc = ((await chrome.storage.local.get("pcs")).pcs || {})[base];
+  if (pc) h["X-Vinted-Pc"] = pc;         // numéro de ce Chrome : une tâche lancée ici s'ouvre ici, pas sur l'autre PC
   return h;
 }
 
@@ -161,6 +163,7 @@ async function chercherALire() {
       if (p && p.id && p.lien && !dejaVus[p.id]) { dejaVus[p.id] = 1; file.push(p); }
     });
     traiter();
+    if (j.etapes) lireScalency();        // « J'ai expédié » de tes ventes en cours, pour l'onglet Envoi
     if (j.achats) lireAchats(true);      // relecture automatique de tes commandes Shein, plusieurs fois par jour
   } catch (e) { /* site fermé : on réessaiera */ }
 }
@@ -178,6 +181,13 @@ chrome.alarms.onAlarm.addListener(function (a) { if (a.name === "a-lire") cherch
 
 chrome.runtime.onMessage.addListener(function (msg, sender) {
   if (msg && msg.site) chrome.storage.local.set({ site: msg.site });
+  if (msg && msg.type === "site" && msg.site && msg.pc) {
+    chrome.storage.local.get("pcs", function (d) {
+      var p = d.pcs || {};
+      p[msg.site] = msg.pc;
+      chrome.storage.local.set({ pcs: p });
+    });
+  }
   if (msg && msg.type === "jeton" && msg.site && msg.jeton) {
     chrome.storage.local.get("jetons", function (d) {
       var j = d.jetons || {};
@@ -187,6 +197,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender) {
   }
   if (msg && msg.type === "achats") lireAchatsDemande();      // onglet Comptabilité : lire tes commandes Shein
   if (msg && msg.type === "panier") remplirPanier();   // onglet À acheter : mettre au panier Shein
+  if (msg && msg.type === "scalency") lireScalency();  // onglet Envoi : lire les étapes maintenant
   if (msg && msg.type === "avis") chercherALire();     // photos des avis demandées : on va les chercher tout de suite
   if (msg && msg.type === "lire") {
     (msg.produits || []).forEach(function (p) {

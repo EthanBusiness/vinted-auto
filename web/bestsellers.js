@@ -100,7 +100,7 @@ function pageBestsellers() {
     var k = r.categories || {};
     if (k.reste) h += '<div class="alerte ' + (k.extension && !k.bloque ? "bleu" : "orange") + '">' +
       L("Catégories Shein lues : ", "Shein categories read: ") + "<b>" + k.lues + " / " + (k.lues + k.reste) + "</b>. " +
-      (!k.extension ? L("La lecture attend un Chrome ouvert avec l'extension à jour (MONEYMAKER) : ", "Reading is waiting for an open Chrome with the up-to-date extension (MONEYMAKER): ") + '<a href="#extension">' + L("installer la dernière version", "install the latest version") + "</a>." :
+      (!k.extension ? L("La lecture attend un Chrome ouvert avec l'extension à jour (ton mini PC) : ", "Reading is waiting for an open Chrome with the up-to-date extension (your mini PC): ") + '<a href="#extension">' + L("installer la dernière version", "install the latest version") + "</a>." :
         k.bloque ? L("Shein demande une vérification, la lecture reprendra toute seule dans 30 minutes au plus.", "Shein is asking for a verification, reading will resume by itself within 30 minutes.") :
         L("La lecture avance toute seule. En attendant, le bouton des autres articles ouvre leur fiche.", "Reading goes on by itself. Meanwhile, the other items' button opens their item page.")) + "</div>";
 

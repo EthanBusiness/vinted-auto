@@ -101,6 +101,8 @@ CREATE TABLE IF NOT EXISTS panier_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAU
 -- Onglet « Envoi » : réponse d'Ethan pour une vente (etat : ai = l'article est chez lui / pas = il ne l'a pas), et colis déjà faits
 CREATE TABLE IF NOT EXISTS envoi_choix (vente TEXT PRIMARY KEY, etat TEXT DEFAULT '', quand REAL);
 CREATE TABLE IF NOT EXISTS envoi_faits (commande TEXT PRIMARY KEY, quand REAL);
+-- Dernière relecture demandée à Scalency pour une vente dont la date n'est pas à jour (delais.py)
+CREATE TABLE IF NOT EXISTS envoi_relectures (commande TEXT PRIMARY KEY, quand REAL);
 -- Variantes d'une fiche Shein (goods_id) lues par l'extension pour les articles qui ne viennent pas de Vinted Auto
 CREATE TABLE IF NOT EXISTS panier_fiches (goods_id TEXT PRIMARY KEY, variantes TEXT DEFAULT '[]', quand REAL);
 -- Onglet « Stock Shein » : dernière lecture de la fiche des articles en ligne (dispo.py). premiers = prix de la 1re lecture ;
@@ -156,6 +158,7 @@ REGLAGES_DEFAUT = {
     "compta_depuis": "2026-09-01",   # onglet Comptabilité : date de départ des comptes (« Tout »)
     "compta_lire_depuis": "",    # plus ancien encore, si Ethan a regardé une période d'avant
     "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
+    "pc_auto": "{}",             # PC choisi pour les tâches automatiques de l'extension (JSON, postes.py)
     "panier_etat": "{}",         # onglet « À acheter » : où en est le remplissage du panier Shein (JSON)
     "envoi_session": "{}",       # onglet « Envoi » : dernier lot de bordereaux, dans l'ordre d'impression (JSON)
     "menage_photos": "0",        # 1 = chaque jour, supprimer de Supabase les photos qui ne servent plus (vinted_auto/menage.py)
@@ -208,7 +211,9 @@ COLONNES_AJOUTEES = {
                  "prix_achat_manuel": "REAL DEFAULT 0",   # prix d'achat corrigé à la main (0 = celui de la variante)
                  # 1 = si plusieurs variantes et aucune précisée, le logiciel en choisit une tout seul (ajout en masse)
                  "variante_auto": "INTEGER DEFAULT 0",
-                 "variante_auto_faite": "TEXT DEFAULT ''"},  # variante choisie toute seule (montrée à la vérification)
+                 "variante_auto_faite": "TEXT DEFAULT ''",   # variante choisie toute seule (montrée à la vérification)
+                 "pc": "TEXT DEFAULT ''"},               # PC d'où la lecture est lancée (postes.py)
+    "avis_shein": {"pc": "TEXT DEFAULT ''"},            # PC d'où les photos d'avis sont demandées (postes.py)
 }
 COLONNES_AJOUTEES["comptes"].update({
     # État réel du compte, lu dans Scalency : ok / pause / bloque / eteint / non_relie
@@ -288,6 +293,11 @@ def qui_actuel():
     return getattr(_local, "qui", None) or ("auto", 0)
 
 
+def pc_actuel() -> str:
+    """Numéro du Chrome d'où vient la requête en cours (extension 3.13), sinon ''."""
+    return getattr(_local, "pc", None) or ""
+
+
 def noter(quoi, detail="", annonce_id=None, produit_id=None, qui=None):
     """Ajoute une ligne au journal du tableau de bord. Jamais bloquant."""
     try:
@@ -321,6 +331,8 @@ def maj(table, id_, **champs):
             # (les photos ajoutées à la main sont notées par le site, avec qui l'a fait)
             if champs.get("photo_" + cote) and champs["photo_" + cote] != avant.get("photo_" + cote) and qui_actuel()[0] == "auto":
                 noter("photo", cote, annonce_id=id_, produit_id=avant.get("produit_id"))
+    if table == "produits" and champs.get("statut") == "lecture":
+        champs.setdefault("pc", pc_actuel())
     champs["maj"] = time.time() if table in ("produits", "annonces") else None
     if champs["maj"] is None:
         champs.pop("maj")

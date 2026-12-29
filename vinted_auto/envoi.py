@@ -12,10 +12,10 @@ import json
 import re
 import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-from . import atelier, compta, config, db, panier, scalency
+from . import atelier, compta, config, db, delais, panier, scalency
 
 PDF = config.DONNEES / "bordereaux.pdf"      # le dernier lot seulement (il contient des adresses d'acheteurs)
 ETAT = {"en_cours": False, "faits": 0, "total": 0, "erreur": ""}
@@ -27,40 +27,91 @@ _verrou = threading.Lock()
 def _unites() -> dict | None:
     c = db.q1("SELECT valeur FROM cache WHERE cle = 'compta_ventes'")
     unites = json.loads(c["valeur"])["unites"] if c else None
-    if unites is None or any("commande" not in u for u in unites):      # lecture faite par une version d'avant
+    if unites is None or any("a_envoyer" not in u for u in unites):      # lecture faite par une version d'avant
         return None
-    return {u["id"]: u for u in unites}
+    etapes = delais.etapes_connues()
+    return {u["id"]: dict(u, etapes=etapes.get(u["commande"])) for u in unites}
 
 
 def _livre(achat) -> bool:
     return bool(achat) and achat["etat"] in compta.LIVRE
 
 
-def repartir_les_arrivages(lignes: list, choix: dict, emballees: set):
+def par_ressemblance(lignes: list, unites: dict):
+    """Vente sans SKU : elle prend l'article d'une autre vente du même produit Scalency, sinon du même titre, s'il n'y en a qu'un
+    possible. Rien de sûr : l["confirmer"], elle passe après les ventes reconnues par SKU et c'est Ethan qui valide."""
+    manuelles = {m["vente"] for m in db.q("SELECT vente FROM compta_manuel WHERE achat != ''")} | \
+                {x["vente"] for x in db.q("SELECT vente FROM panier_choix WHERE lien != ''")}
+    gid_de = {l["sn"]: l["gid"] for l in lignes if l["sn"] and l["gid"]}
+    par_produit, par_titre = defaultdict(set), defaultdict(set)
+    for u in unites.values():
+        sn = compta._sn(u["sku"])
+        if sn and not sn.startswith("temu-"):
+            par_produit[u["produit"]].add(sn)
+            par_titre[atelier._norm(u["titre"])].add(sn)
+    for l in lignes:
+        l["confirmer"] = not l["sn"] and l["id"] not in manuelles and not l["temu"]
+        if l["confirmer"] and not l["gid"] and not l["parti"]:
+            u = unites[l["id"]]
+            trouves = (par_produit.get(u["produit"]) if u["produit"] else None) or par_titre.get(atelier._norm(l["titre"])) or ()
+            if len(trouves) == 1:
+                l["sn"] = next(iter(trouves))
+                l["gid"] = gid_de.get(l["sn"], "")
+
+
+def repartir_les_arrivages(lignes: list, choix: dict, gardees: set):
     """Plusieurs ventes du même article dans la même variante, pas encore tout arrivé : ce qui est livré sert la vente la plus
-    ancienne d'abord, comme dans Comptabilité (décision d'Ethan, 2026-12-23). Avant elle passent les colis dont on sait qu'ils ont
-    déjà pris un article : partis, emballés, ou « Je l'ai ».
+    urgente d'abord (delais.priorite, décision d'Ethan du 2026-12-29 ; avant, c'était la plus ancienne). Avant elle passent les
+    colis qui ont déjà pris un article et le gardent : partis, emballés, bordereau préparé dans la session, ou « Je l'ai ».
     Note aussi l["doute"] : l'achat est plus vieux que la vente à laquelle il a été rapproché."""
     # ventes dont Ethan a choisi lui-même l'achat dans Comptabilité : on n'y touche pas, et il n'y a pas de doute
     choisies = {m["vente"] for m in db.q("SELECT vente FROM compta_manuel WHERE achat != ''")}
     douteux = {l["achat"]["id"] for l in lignes if l["id"] not in choisies and panier.avant_vente(l)}
 
     def rang(l):
-        return (0 if l["parti"] or l["commande"] in emballees else 1 if choix.get(l["id"]) == "ai" else 2, l["date"])
+        r = 0 if l["parti"] or l["commande"] in gardees else 1 if choix.get(l["id"]) == "ai" else \
+            5 if l["banni"] else 4 if l["delai"]["morte"] else 3 if l["confirmer"] else 2
+        return r, delais.priorite(l["delai"], l["date"])
     piles = defaultdict(list)
     for l in lignes:
         if l["achat"] and l["id"] not in choisies:
             a = l["achat"]
             piles[(a["goods_id"], atelier._norm(a["variante"]))].append(l)
+    versions = Counter(gid for gid, _ in piles)
     for (gid, _), pile in piles.items():
         achats = sorted((l["achat"] for l in pile), key=lambda a: (not _livre(a), a["id"] in douteux, a["date"]))
-        sans = [l for l in lignes if gid and not l["achat"] and not l["regle"] and l["gid"] == gid and panier._meme_variante(achats[0], l["variante"])]
+        skus = {compta._sn(s) for a in achats for s in a["skus"]}
+
+        def va_avec(l):
+            if not ((gid and l["gid"] == gid) or (l["sn"] and l["sn"] in skus)):
+                return False
+            # variante de la vente inconnue : le SKU suffit quand l'article n'a été acheté que dans une seule version
+            return panier._meme_variante(achats[0], l["variante"]) or (not l["variante"] and versions[gid] == 1)
+        sans = [l for l in lignes if not l["achat"] and not l["regle"] and va_avec(l)]
         for l in pile:
             l["achat"] = None
         for l, a in zip(sorted(pile + sans, key=rang), achats):
             l["achat"] = a
     for l in lignes:
         l["doute"] = bool(l["achat"]) and l["achat"]["id"] in douteux
+
+
+def completer_sans_sku(lignes: list, unites: dict):
+    """Exemplaires que le rapprochement n'a donnés à aucune vente : proposés aux ventes « à confirmer », la plus urgente d'abord."""
+    attente = [l for l in lignes if l["confirmer"] and not l["achat"] and not l["regle"] and not l["parti"] and not l["banni"]
+               and not l["delai"]["morte"] and (l["sn"] or l["gid"])]
+    if not attente:
+        return
+    achetes = compta.unites_achetees()
+    liens = compta.rapprocher(list(unites.values()), achetes, {m["vente"]: m for m in db.q("SELECT * FROM compta_manuel")})
+    pris = {r["achat"]["id"] for v, r in liens.items() if r["achat"] and unites[v]["famille"] != "annulee"}      # vente annulée : l'article est resté là
+    libres = sorted((a for a in achetes if a["suivi"] == "garde" and a["id"] not in pris), key=lambda a: (not _livre(a), a["date"]))
+    for l in sorted(attente, key=lambda l: delais.priorite(l["delai"], l["date"])):
+        a = next((a for a in libres if (a["goods_id"] and a["goods_id"] == l["gid"] or l["sn"] in [compta._sn(s) for s in a["skus"]])
+                  and (not l["variante"] or panier._meme_variante(a, l["variante"]))), None)
+        if a:
+            libres.remove(a)
+            l["achat"] = a
 
 
 def situation(l: dict, choix: str) -> str:
@@ -70,21 +121,41 @@ def situation(l: dict, choix: str) -> str:
     if choix == "pas":
         return "pas"
     if l["achat"]:
-        return "en_route" if not _livre(l["achat"]) else "douteux" if l["doute"] else "ici"
+        return "en_route" if not _livre(l["achat"]) else "douteux" if l["doute"] or l["confirmer"] else "ici"
     return "inconnu"
 
 
-def colis() -> dict | None:
-    """{"prets", "douteux", "en_route", "inconnus", "faits"} : un colis par commande Vinted. None si les ventes sont à lire."""
+def _bannis() -> set:
+    return {(c["login"] or "").lower() for c in db.q("SELECT login FROM comptes WHERE statut = 'bloque'")}
+
+
+REGLE = 2      # les sessions préparées avant la règle d'urgence (sans ce numéro) ne figent pas leur ancienne attribution
+
+
+def gardees_par_la_session() -> set:
+    s = session()
+    if s.get("regle") != REGLE:
+        return set()
+    return {c["commande"] for c in s["colis"] if s["etats"].get(c["commande"]) != "cote"}
+
+
+def colis(maintenant: float | None = None) -> dict | None:
+    """{"prets", "douteux", "en_route", "inconnus", "faits", "bannis", "manquants"} : un colis par commande Vinted, le plus urgent
+    d'abord. « manquants » reprend les ventes sans article reçu qui pressent. None si les ventes sont à lire."""
     unites = _unites()
     faits = {x["commande"]: x["quand"] for x in db.q("SELECT * FROM envoi_faits")}
     lignes = panier.ventes_a_preparer(set(faits)) if unites is not None else None
     if lignes is None:
         return None
+    bannis = _bannis()
     for l in lignes:
-        l["commande"] = unites[l["id"]]["commande"]
+        u = unites[l["id"]]
+        l.update(commande=u["commande"], sn=compta._sn(u["sku"]), delai=delais.delai(u, maintenant), banni=u["compte"].lower() in bannis)
     choix = {x["vente"]: x["etat"] for x in db.q("SELECT * FROM envoi_choix")}
-    repartir_les_arrivages(lignes, choix, set(faits))
+    par_ressemblance(lignes, unites)
+    repartir_les_arrivages(lignes, choix, set(faits) | gardees_par_la_session())
+    completer_sans_sku(lignes, unites)
+    recus = Counter(_article(l) for l in lignes if _livre(l["achat"]) and not l["parti"])
     lignes = [l for l in lignes if not l["parti"]]
     for l in lignes:      # « Je ne l'ai pas » vaut pour l'article déjà livré : si le sien est en route, le colis reviendra à son arrivée
         if choix.get(l["id"]) == "pas" and l["achat"] and not _livre(l["achat"]):
@@ -94,56 +165,50 @@ def colis() -> dict | None:
     for l in lignes:
         u, a = unites[l["id"]], l["achat"]
         c = par_commande.setdefault(u["commande"], {
-            "commande": u["commande"], "articles": [], **{k: u[k] for k in ("transaction", "limite", "bordereau", "transporteur", "acheteur", "compte", "date")}})
+            "commande": u["commande"], "articles": [], "banni": l["banni"], **l["delai"],
+            **{k: u[k] for k in ("transaction", "limite", "bordereau", "transporteur", "acheteur", "compte", "date")}})
         c["articles"].append({
             "vente": l["id"], "titre": l["titre"], "sku": re.sub(r"^SHEIN-", "", u["sku"], flags=re.I) or (a["skus"][0] if a and a["skus"] else ""),
             "variante": (a["variante"] if a else "") or l["variante"], "photo_vinted": l["photo"], "photo_shein": _photo_shein(a, l),
             "vinted_id": u["vinted_id"], "gid": l["gid"] or (a["goods_id"] if a else ""), "situation": situation(l, choix.get(l["id"], "")),
+            "confirmer": l["confirmer"] and bool(a) and choix.get(l["id"]) != "ai", "recus": recus[_article(l)],
             "choix": choix.get(l["id"], ""), "commande_shein": a["commande"] if a else "", "achete_le": a["date"] if a else None})
-    res = {"prets": [], "douteux": [], "en_route": [], "inconnus": [], "faits": []}
+    res = {k: [] for k in ("prets", "douteux", "en_route", "inconnus", "faits", "bannis", "manquants")}
     for c in par_commande.values():
         s = {a["situation"] for a in c["articles"]}
         if c["commande"] in faits:
             res["faits"].append(dict(c, fait_le=faits[c["commande"]]))
-        elif s == {"ici"}:
-            res["prets"].append(c)
-        elif "en_route" in s:
-            res["en_route"].append(c)
-        elif "douteux" in s:
-            res["douteux"].append(c)
-        else:
-            res["inconnus"].append(c)
-    res["prets"] = en_ordre(res["prets"])
-    for k in ("douteux", "en_route", "inconnus"):
-        res[k].sort(key=lambda c: c["limite"] or "9")
+            continue
+        if c["banni"]:
+            res["bannis"].append(c)
+            continue
+        ou = "prets" if s == {"ici"} else "en_route" if "en_route" in s else "douteux" if "douteux" in s else "inconnus"
+        res[ou].append(c)
+        # il en est arrivé d'autres exemplaires, pris par des ventes plus urgentes, ou l'annulation approche
+        if ou in ("en_route", "inconnus") and (c["urgent"] or any(a["recus"] and a["situation"] != "ici" for a in c["articles"])):
+            res["manquants"].append(c)
+    for k in ("prets", "douteux", "en_route", "inconnus", "bannis", "manquants"):
+        res[k].sort(key=lambda c: (delais.priorite(c, c["date"]), c["commande"]))
     res["faits"].sort(key=lambda c: -c["fait_le"])
     return res
+
+
+def _article(l: dict) -> str:
+    return l["sn"] or l["gid"] or l["id"]
 
 
 _alerte = {"quand": 0.0, "valeur": None}
 
 
 def alerte() -> dict:
-    """Pour le bandeau et le menu, sur toutes les pages : colis arrivés pas encore envoyés, dont ceux à envoyer dans les 24 heures.
+    """Pour le bandeau et le menu, sur toutes les pages : colis arrivés pas encore envoyés, dont ceux que Scalency annule dans les 48 heures.
     Recalculé au plus une fois par minute (le site le demande souvent), ou tout de suite après un choix d'Ethan."""
     if _alerte["valeur"] is None or time.time() - _alerte["quand"] > 60:
         quand = time.time()
         prets = (colis() or {}).get("prets", [])
-        demain = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(quand + 86400))
-        _alerte.update(quand=quand, valeur={"prets": len(prets), "urgents": sum(1 for c in prets if c["limite"] and c["limite"] < demain)})
+        _alerte.update(quand=quand, valeur={"prets": len(prets), "urgents": sum(1 for c in prets if c["urgent"])})
     lecture = json.loads(db.reglage("compta_lecture") or "{}")
     return dict(_alerte["valeur"], livraisons_lues=lecture.get("finie_le") or 0)
-
-
-def en_ordre(prets: list) -> list:
-    """L'ordre des bordereaux : le plus urgent d'abord, et les colis du même article à la suite (un seul passage au stock)."""
-    def article(c):
-        a = c["articles"][0]
-        return (a["gid"] or a["sku"] or c["commande"], atelier._norm(a["variante"])) if len(c["articles"]) == 1 else (c["commande"], "")
-    urgence = {}
-    for c in prets:
-        urgence[article(c)] = min(urgence.get(article(c), "9"), c["limite"] or "9")
-    return sorted(prets, key=lambda c: (urgence[article(c)], article(c), c["limite"] or "9", c["commande"]))
 
 
 def _photo_shein(achat, l) -> str:
@@ -250,7 +315,7 @@ def preparer(liste: list):
         tmp = PDF.with_suffix(".tmp")
         tmp.write_bytes(octets)
         tmp.replace(PDF)
-        _enregistrer({"id": int(time.time() * 1000), "colis": [c for c, _ in bons], "etats": {}, "rates": rates, "position": 0})
+        _enregistrer({"id": int(time.time() * 1000), "colis": [c for c, _ in bons], "etats": {}, "rates": rates, "position": 0, "regle": REGLE})
     except Exception as e:  # noqa
         ETAT["erreur"] = str(e)
         if not isinstance(e, ValueError):
@@ -266,7 +331,7 @@ def session_a_jour() -> dict | None:
         return None
     familles, envoyees = {}, set()
     for u in (_unites() or {}).values():
-        familles[u["commande"]] = u["famille"]
+        familles[u["commande"]] = "" if u["a_envoyer"] else u["famille"]      # date dépassée pour Scalency : pas un litige
         if u["envoyee"]:
             envoyees.add(u["commande"])
     for c in s["colis"]:
@@ -287,7 +352,7 @@ def r_envoi(h):
         if not compta.ETAT["erreur"] or h.params.get("relire"):
             compta.lancer_rafraichir()
     lecture = json.loads(db.reglage("compta_lecture") or "{}")
-    base = {"en_cours": compta.ETAT["en_cours"], "erreur": compta.ETAT["erreur"], "lot": dict(ETAT), "session": session_a_jour(),
+    base = {"en_cours": compta.ETAT["en_cours"], "erreur": compta.ETAT["erreur"], "etapes": delais.etat_lecture(), "lot": dict(ETAT), "session": session_a_jour(),
             "achats": {"finie_le": lecture.get("finie_le"), "erreur": lecture.get("erreur") or "", "faites": lecture.get("faites") or 0, "total": lecture.get("total") or 0,
                        "en_cours": bool(lecture.get("en_cours")) and time.time() - lecture.get("maj", 0) < panier.SILENCE}}
     if b is None:
@@ -376,12 +441,27 @@ def r_fait(h):
     h.json({"ok": True, "etats": s.get("etats", {})})
 
 
+def r_etapes(h):
+    """Étapes des ventes en cours lues par l'extension dans la session Scalency d'Ethan. Réponse : les ventes à faire relire."""
+    d = h.corps_json()
+    if d.get("erreur"):
+        delais.noter_erreur(str(d["erreur"]))
+        return h.json({"ok": True, "relire": []})
+    delais.recevoir(d.get("etapes"))
+    _alerte["valeur"] = None
+    if d.get("relues"):      # Scalency vient de relire des ventes sur Vinted : leurs dates ont pu changer
+        compta.lancer_rafraichir()
+        return h.json({"ok": True, "relire": []})
+    h.json({"ok": True, "relire": delais.a_relire((_unites() or {}).values())})
+
+
 PATRON = ("admin",)          # adresses des acheteurs et achats d'Ethan : jamais l'employée
 ROUTES = [
     ("GET", r"/api/envoi", r_envoi, PATRON),
     ("GET", r"/api/envoi/bordereaux.pdf", r_pdf, PATRON),
     ("POST", r"/api/envoi/bordereaux", r_bordereaux, PATRON),
     ("POST", r"/api/envoi/demander", r_demander, PATRON),
+    ("POST", r"/api/envoi/etapes", r_etapes, PATRON),
     ("POST", r"/api/envoi/choix", r_choix, PATRON),
     ("POST", r"/api/envoi/fait", r_fait, PATRON),
 ]

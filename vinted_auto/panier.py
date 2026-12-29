@@ -105,13 +105,14 @@ def ventes_a_preparer(emballees: set | None = None) -> list | None:
     for v in vendus:
         if (manuels.get(v["id"]) or {}).get("ecartee"):
             continue
-        parti = not (v["famille"] == "en_cours" and v.get("a_preparer"))
+        # Envoi : tout ce qui n'est ni annulé ni parti, même quand Scalency dit la date dépassée (delais.py)
+        parti = not (v["a_envoyer"] if emballees is not None else v["famille"] == "en_cours" and v.get("a_preparer"))
         if parti:
             if emballees is None or v["famille"] not in ("en_cours", "encaissee"):
                 continue
             a = (liens.get(v["id"]) or {}).get("achat")
-            # partie alors que « son » achat n'est pas livré : elle a forcément pris l'article d'une autre vente
-            if v["commande"] not in emballees and not (v["envoyee"] and a and a["etat"] not in compta.LIVRE):
+            # partie alors qu'elle n'a pas d'achat, ou que « son » achat n'est pas livré : elle a pris l'article d'une autre vente
+            if v["commande"] not in emballees and not (v["envoyee"] and (a["etat"] not in compta.LIVRE if a else v["id"] not in liens)):
                 continue
         ch = choix.get(v["id"]) or {}
         lien = ch.get("lien") or v["lien"]

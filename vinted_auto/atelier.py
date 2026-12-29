@@ -8,7 +8,7 @@ import traceback
 import urllib.parse
 from datetime import datetime
 
-from . import chauffage, db, ia, photos, scalency
+from . import chauffage, db, ia, photos, postes, scalency
 from .config import IMAGES
 from .vinted import (choisir_taille, couleurs_ids, lire_prix, matieres_ids, prix_vente, taille_lettre, taille_par_defaut)
 
@@ -171,9 +171,9 @@ def importer(texte, comptes: list, tailles=None, type_produit: str = "", variant
             taille = str(tailles[i]).strip()[:20]
         manuel = type_produit in TYPES
         pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, type_produit, type_manuel, ajoute_par, "
-                    "variante_auto, cree, maj) VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?, ?, ?)",
+                    "variante_auto, pc, cree, maj) VALUES (?, ?, ?, 'lecture', ?, ?, ?, ?, ?, ?, ?)",
                     (lien_propre(lien), goods_id_de(lien_propre(lien)), taille, type_produit if manuel else "", 1 if manuel else 0,
-                     db.qui_actuel()[0], 1 if variante_auto else 0, now, now))
+                     db.qui_actuel()[0], 1 if variante_auto else 0, db.pc_actuel(), now, now))
         for n, c in enumerate(comptes):
             db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, 'lecture', ?, ?, ?)",
                   (pid, c, n, now, now))
@@ -215,21 +215,28 @@ _verrou_distrib = threading.Lock()
 LECTEUR = {"vu": 0.0}     # dernier passage d'une extension Chrome (lecteur Shein / Temu) sur le site
 
 
-def produits_a_lire():
-    """Fiches à lire par l'extension. Chaque fiche n'est donnée qu'à une extension à la fois (3 minutes pour la lire)."""
+def produits_a_lire(pc=""):
+    """Fiches à lire par l'extension de ce PC. Chaque fiche n'est donnée qu'à une extension à la fois (3 minutes pour la lire)."""
     maintenant = time.time()
     LECTEUR["vu"] = maintenant
     res = []
     with _verrou_distrib:
-        for p in db.q("SELECT id, lien FROM produits WHERE statut = 'lecture' ORDER BY id"):
+        for p in db.q("SELECT id, lien, pc FROM produits WHERE statut = 'lecture' ORDER BY id"):
             # 5 fiches à la fois par extension : avec 100 liens collés d'un coup, chaque fiche est lue dans ses
             # 3 minutes, et un 2e Chrome allumé (autre PC) ne relit pas les mêmes en double
             if len(res) >= 5:
                 break
+            if not postes.fiche_pour(p.pop("pc") or "", pc):
+                continue
             if maintenant - _DISTRIBUES.get(p["id"], 0) > 180:
                 _DISTRIBUES[p["id"]] = maintenant
                 res.append(p)
     return res
+
+
+def lecture_ailleurs(pc: str) -> bool:
+    """Un autre PC lit en ce moment des fiches lancées par Ethan : les tâches automatiques attendent (Shein bloque quand on va trop vite)."""
+    return any(r["pc"] != pc and postes.present(r["pc"]) for r in db.q("SELECT DISTINCT pc FROM produits WHERE statut = 'lecture' AND pc <> ''"))
 
 
 SQL_BLOQUE_VERIF = "statut = 'erreur' AND (erreur LIKE '%vérification%' OR erreur LIKE '%connecte%')"
@@ -597,7 +604,7 @@ def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_p
 
 
 # ---------------------------------------------------------------- Nouvelle annonce : liens préparés un par un
-# Coller un lien + Entrée = un « brouillon » en lecture : l'extension lit la fiche (dans ce Chrome ou sur MONEYMAKER),
+# Coller un lien + Entrée = un « brouillon » en lecture : l'extension lit la fiche (dans ce Chrome ou sur le mini PC),
 # la page montre les variantes, on choisit la sienne, puis « Lancer » crée les annonces sur CETTE variante.
 
 def preparer_liens(texte: str) -> list:
@@ -613,8 +620,9 @@ def preparer_liens(texte: str) -> list:
     res, now = [], time.time()
     for lien, taille in lignes:
         propre = lien_propre(lien)
-        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, brouillon, ajoute_par, cree, maj) "
-                    "VALUES (?, ?, ?, 'lecture', 1, ?, ?, ?)", (propre, goods_id_de(propre), taille, db.qui_actuel()[0], now, now))
+        pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, brouillon, ajoute_par, pc, cree, maj) "
+                    "VALUES (?, ?, ?, 'lecture', 1, ?, ?, ?, ?)",
+                    (propre, goods_id_de(propre), taille, db.qui_actuel()[0], db.pc_actuel(), now, now))
         res.append({"id": pid, "lien": propre})
     return res
 
