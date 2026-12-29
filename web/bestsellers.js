@@ -128,6 +128,15 @@ function pageBestsellers() {
     });
   }
 
+  // Ce qui servira à générer les photos des copies : celles choisies pendant la modification, s'il y en a une
+  function modele(l) {
+    if (!l.modif) return '<p class="aide" style="margin-top:10px">' + L("Pas de modification avec photos choisies : les photos partiront de la fiche de l'article.", "No edit with chosen photos: the photos will be based on the item's page.") + "</p>";
+    return '<p class="aide" style="margin-top:10px">' + L("Les photos seront générées à partir de celles que tu as choisies dans ta modification", "Photos will be generated from the ones you chose in your edit") +
+      (l.modif.variante ? " (" + esc(l.modif.variante) + ")" : "") + L(" :", ":") + '</p><div class="ligne bs-modele" style="gap:6px">' + l.modif.photos.map(function (u) {
+        return '<img src="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer" style="width:56px;height:72px;object-fit:cover;border-radius:8px">';
+      }).join("") + "</div>";
+  }
+
   function ligne(l) {
     var ouvert = BEST.ouvert === l.cle;
     var info = [l.ventes + " " + L("vente(s)", "sale(s)"), euros(l.ca), L("moy. ", "avg ") + euros(l.prix_moyen)];
@@ -149,7 +158,7 @@ function pageBestsellers() {
         '<div class="ligne" style="margin:10px 0">' + boutonCategorie(l, "bouton principal") + (l.categorie ? '<span class="aide">' + esc(l.categorie) + "</span>" : "") +
         '<a class="bouton" href="#ajouter" data-niche="' + esc(l.cle) + '">' + L("Ajouter celui que j'ai trouvé", "Add the one I found") + "</a></div>" +
         // En option seulement : le même article sur plusieurs comptes se fait concurrence à lui-même
-        (l.libres.length ? '<details><summary class="aide">' + L("Option : copier ce même article sur d'autres comptes", "Option: copy this same item to other accounts") + '</summary><div class="comptes-choix" style="margin-top:10px">' + l.libres.map(function (c) {
+        (l.libres.length ? '<details><summary class="aide">' + L("Option : copier ce même article sur d'autres comptes", "Option: copy this same item to other accounts") + '</summary>' + modele(l) + '<div class="comptes-choix" style="margin-top:10px">' + l.libres.map(function (c) {
           return '<label class="compte-case"><input type="checkbox" class="bs-cc" value="' + esc(c.id) + '"><span>' + esc(c.login) + "</span></label>";
         }).join("") + '</div><div class="ligne" style="margin-top:10px"><button class="principal" data-remettre="' + esc(l.cle) + '">' + L("Mettre sur ces comptes", "Post on these accounts") + '</button><span class="aide">' +
           L("Une nouvelle annonce par compte (texte et photos propres au compte), comme une nouvelle annonce normale.", "One new listing per account (its own text and photos), like a normal new listing.") + "</span></div></details>" :

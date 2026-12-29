@@ -129,9 +129,11 @@ class Cles:
         self.produit_par_sku = {}
         self.produit_par_vinted = {}
         self.gid_du_produit = {}
-        for p in db.q("SELECT id, lien, goods_id, sku FROM produits WHERE brouillon = 0"):
+        self.sku_du_produit = {}
+        for p in db.q("SELECT id, lien, goods_id, sku FROM produits WHERE brouillon = 0 ORDER BY id"):
             gid = p["goods_id"] or atelier.goods_id_de(p["lien"] or "")
             sku = atelier.sku_de(p)
+            self.sku_du_produit[p["id"]] = sku
             if gid:
                 self.gid_du_produit[p["id"]] = gid
                 self.produit_par_gid.setdefault(gid, p["id"])
@@ -170,6 +172,30 @@ class Cles:
             if v in self.produit_par_vinted:
                 return self.produit_par_vinted[v]
         return None
+
+
+    def fiches(self, cle, pid=None, skus=(), vinted_ids=()) -> set:
+        """Toutes les fiches Vinted Auto de cet article : l'originale, ses modifications, ses copies."""
+        res = {pid} if pid else set()
+        res |= {self.produit_par_vinted[v] for v in vinted_ids if v in self.produit_par_vinted}
+        for i, sku in self.sku_du_produit.items():
+            if sku in skus or (cle.startswith("g") and self.gid_du_produit.get(i) == cle[1:]):
+                res.add(i)
+        return res
+
+
+def modifications() -> list:
+    """Modifications (« Articles › Sur Vinted ») dont Ethan a choisi les photos, la plus récente d'abord. Une copie part de celles-là :
+    ses photos montrent le vrai article, celles prises toutes seules sur la fiche sont parfois trompeuses."""
+    res = []
+    for p in db.q("SELECT p.id, p.donnees, p.taille_demandee, a.remplace_vinted_id FROM produits p JOIN annonces a ON a.produit_id = p.id "
+                  "WHERE a.remplace_vinted_id != '' AND p.statut = 'lu' AND p.donnees LIKE '%photos_choisies%' "
+                  "ORDER BY a.modif_le DESC, a.id DESC"):
+        photos = json.loads(p["donnees"] or "{}").get("photos_choisies") or []
+        if photos:
+            res.append({"produit_id": p["id"], "photos": photos, "variante": atelier.demande_du_produit(p),
+                        "vinted_id": str(p["remplace_vinted_id"])})
+    return res
 
 
 def _iso_limite(jours: int) -> str:
@@ -238,6 +264,7 @@ def classement(jours: int = 30, compte: str = "") -> dict:
 
     categories = {r["goods_id"]: r for r in db.q("SELECT goods_id, cat_id, nom FROM categories_shein WHERE cat_id != ''")}
     publiables = [c for c in comptes.values() if atelier.compte_publiable(c)]
+    modifs = modifications()
     lignes = []
     for g in groupes.values():
         if not g["ventes"] and not g["annulees"]:
@@ -250,10 +277,15 @@ def classement(jours: int = 30, compte: str = "") -> dict:
         prix_moyen = g["ca"] / g["ventes"] if g["ventes"] else 0.0
         lien = g["lien"] or (p["lien"] if p else "")
         cat = categories.get(atelier.goods_id_de(lien)) or {}
+        fiches = cles.fiches(g["cle"], pid, g["skus"], g["vinted_ids"])
+        modif = next((m for m in modifs if m["produit_id"] in fiches or m["vinted_id"] in g["vinted_ids"]), None)
+        if modif:
+            fiches.add(modif["produit_id"])
         dans_va = {}
-        if p:
-            for a in db.q("SELECT compte_id, statut FROM annonces WHERE produit_id = ?", (p["id"],)):
-                dans_va[a["compte_id"]] = a["statut"]
+        for i in sorted(fiches):
+            for a in db.q("SELECT compte_id, statut FROM annonces WHERE produit_id = ?", (i,)):
+                if a["statut"] not in MORTES or a["compte_id"] not in dans_va:
+                    dans_va[a["compte_id"]] = a["statut"]
         ids_en_ligne = en_ligne_par_cle.get(g["cle"], set())
         en_cours = {i for i, st in dans_va.items() if st != "publiee" and st not in MORTES}
         # Un compte qui a déjà une annonce Vinted Auto de ce produit (même vendue) n'est pas proposé :
@@ -272,6 +304,7 @@ def classement(jours: int = 30, compte: str = "") -> dict:
             "en_ligne_sur": sorted((comptes.get(i) or {}).get("login") or i for i in ids_en_ligne
                                    if not atelier.compte_mort(comptes.get(i))),
             "en_cours_sur": sorted((comptes.get(i) or {}).get("login") or i for i in en_cours),
+            "deja": sorted(deja), "modif": {k: modif[k] for k in ("produit_id", "photos", "variante")} if modif else None,
             "libres": [{"id": c["id"], "login": c["login"]} for c in sorted(libres, key=lambda c: c["login"] or "")],
         })
     lignes.sort(key=lambda l: (-l["ventes"], -l["ca"], l["annulees"]))
@@ -409,6 +442,14 @@ def idees_niche(debut_jour: float, limite: int = 6) -> dict:
 
 # ---------------------------------------------------------------- option : remettre le même article sur d'autres comptes
 
+def _copie_de_modification(pid: int) -> int:
+    """Fiche à part pour les copies : même variante, mêmes photos choisies. Toucher ensuite à la modification ne change pas les copies."""
+    now = time.time()
+    return db.ex("INSERT INTO produits(lien, goods_id, sku, statut, taille_demandee, donnees, analyse, type_produit, type_manuel, "
+                 "prix_achat_manuel, ajoute_par, cree, maj) SELECT lien, goods_id, sku, 'lu', taille_demandee, donnees, analyse, "
+                 "type_produit, type_manuel, prix_achat_manuel, 'remise', ?, ? FROM produits WHERE id = ?", (now, now, pid))
+
+
 def remettre(cle: str, comptes: list) -> dict:
     """Met l'article sur d'autres comptes : nouvelles annonces du même produit (texte et photos propres à chaque compte)."""
     if not comptes:
@@ -421,12 +462,12 @@ def remettre(cle: str, comptes: list) -> dict:
         raise ValueError("Article introuvable dans tes ventes.")
     comptes = atelier.comptes_publiables(comptes)
     pid = ligne["produit_id"]
+    nouveaux = [c for c in comptes if c not in ligne["deja"]]
+    if not nouveaux:
+        raise ValueError("Cet article a déjà une annonce sur ces comptes (regarde dans Articles).")
+    if ligne["modif"]:
+        pid = _copie_de_modification(ligne["modif"]["produit_id"])
     if pid and db.q1("SELECT id FROM produits WHERE id = ?", (pid,)):
-        deja = {a["compte_id"] for a in db.q("SELECT compte_id, statut FROM annonces WHERE produit_id = ?", (pid,))
-                if a["statut"] not in MORTES}
-        nouveaux = [c for c in comptes if c not in deja]
-        if not nouveaux:
-            raise ValueError("Ce produit a déjà une annonce dans Vinted Auto sur ces comptes (regarde dans Articles).")
         p = db.q1("SELECT * FROM produits WHERE id = ?", (pid,))
         fiche = json.loads(p["donnees"] or "{}")
         if p["statut"] != "lu":
@@ -445,15 +486,16 @@ def remettre(cle: str, comptes: list) -> dict:
             db.maj("produits", pid, statut="lecture", erreur="")
         produits = [{"id": pid, "lien": p["lien"]}] if statut == "lecture" else []
         return {"produit_id": pid, "nombre": len(ids), "produits": produits,
-                "message": f"{len(ids)} annonce(s) en préparation." + (" Choisis la variante dans Articles." if statut == "variante" else "")}
+                "message": f"{len(ids)} annonce(s) en préparation" +
+                           (f", avec les {len(ligne['modif']['photos'])} photo(s) choisies dans ta modification." if ligne["modif"] else ".") + (" Choisis la variante dans Articles." if statut == "variante" else "")}
     lien = ligne.get("lien") or ""
     if not atelier.boutique(lien):
         raise ValueError("Scalency ne connaît pas le lien Shein ou Temu de cet article : ajoute-le à la main dans « Nouvelle annonce ».")
-    produits = atelier.importer(lien, comptes)
+    produits = atelier.importer(lien, nouveaux)
     for pr in produits:       # une remise n'est pas du sourcing (compté à part dans « Ma journée »)
         db.maj("produits", pr["id"], ajoute_par="remise")
-    return {"produit_id": produits[0]["id"] if produits else None, "nombre": len(comptes), "produits": produits,
-            "message": f"Fiche en lecture, puis {len(comptes)} annonce(s) seront préparées."}
+    return {"produit_id": produits[0]["id"] if produits else None, "nombre": len(nouveaux), "produits": produits,
+            "message": f"Fiche en lecture, puis {len(nouveaux)} annonce(s) seront préparées."}
 
 
 # ---------------------------------------------------------------- routes du site
