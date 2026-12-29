@@ -827,8 +827,8 @@ def generer(produit_id: int, annonce_ids=None):
                 status_id=int(regl.get("etat_id") or 2), package_size_id=int(regl.get("colis_id") or 1),
                 cout=round(usd / len(annonces), 6), erreur=a_choisir,
             )
-            if a.get("remplace_vinted_id"):
-                champs.pop("prix")          # modification : le prix actuel sur Vinted reste, sauf si Ethan le change
+            if a.get("remplace_vinted_id") or (a.get("prix_manuel") and a["prix"]):
+                champs.pop("prix")          # modification ou copie d'une modification : son prix reste, la règle ne l'écrase pas
             db.maj("annonces", a["id"], **champs)
             appliquer_taille(a["id"], taille, details)
             remplir_attributs(a["id"], details)

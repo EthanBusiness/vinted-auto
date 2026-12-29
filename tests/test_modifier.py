@@ -213,4 +213,16 @@ assert lire(aid2)["statut"] == "a_photographier"
 db.maj("annonces", aid2, statut="prete", photo_face="x.jpg", photo_dos="y.jpg")
 refuse(modifier.remplacer, aid2, mot="ne peut pas publier")
 ok("Compte en pause : la modification se prépare, mais ne part pas")
+# ---- copie d'une modification sur un autre compte : la rédaction garde son prix et ses photos choisies
+from vinted_auto import ventes  # noqa: E402
+cp = ventes._copie_de_modification(pid)
+normale, copie = [db.ex("INSERT INTO annonces(produit_id, compte_id, statut, prix, prix_manuel, cree, maj) VALUES (?, 'vt-1', 'generation', ?, ?, 0, 0)",
+                        (cp, p, m)) for p, m in ((0, 0), (27.5, 1))]
+atelier.generer(cp, [normale, copie])
+assert lire(copie)["prix"] == 27.5 and lire(copie)["titre"] and "choisies une par une" in lire(copie)["prompt_face"], lire(copie)
+assert lire(normale)["prix"] not in (0, 27.5)
+atelier.recalculer_prix()
+assert lire(copie)["prix"] == 27.5
+ok("Copie d'une modification : prix de la modification gardé après la rédaction et si la règle de prix change")
+
 print("\n  TOUT EST OK\n")
