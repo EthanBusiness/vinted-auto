@@ -31,7 +31,7 @@ function extraireFicheShein() {
     var couleurImgs = uniques((img.skcImages || []).map(original));
     var images = couleurImgs.concat((img.spuImages || []).map(original));
     if (!images.length && pi.goods_img) images.push(original(pi.goods_img));
-    images = uniques(images).slice(0, 12);
+    images = uniques(images).slice(0, 30);
 
     // Couleur affichée
     var couleur = "";
@@ -98,6 +98,13 @@ function extraireFicheShein() {
         if (x && typeof x === "object") x = x.origin_image || x.image_url || x.url || x.src || "";
         return x ? original(x) : "";
       };
+      // Toutes les photos de cette variante : sur le site, on choisit celles qui montrent le vrai article
+      var imagesDe = function (code) {
+        return uniques([].concat(skuImgs[code] || []).map(function (x) {
+          if (x && typeof x === "object") x = x.origin_image || x.image_url || x.url || x.src || "";
+          return x ? original(x) : "";
+        })).slice(0, 8);
+      };
       // Dimensions de chaque valeur (« Longueur : 40 cm, Hauteur : 40 cm ») : c'est souvent ce qui distingue A, B, C
       var mesuresDe = {};
       ((((m.saleAttr || {}).multiLevelSaleAttribute || {}).skc_sale_attr) || []).forEach(function (a) {
@@ -113,7 +120,7 @@ function extraireFicheShein() {
         var noms = (k.sku_sale_attr || []).map(function (x) { return x.attr_value_name || x.attr_value_name_en || ""; }).filter(Boolean);
         var mes = (k.sku_sale_attr || []).map(function (x) { return mesuresDe[String(x.attr_value_id)] || ""; }).filter(Boolean);
         variantes.push({ nom: noms.join(" / "), prix: prixDe(k), stock: k.stock, id: String(k.sku_code || ""),
-          image: imageDe(k.sku_code), mesures: mes.join(" ; ") });
+          image: imageDe(k.sku_code), images: imagesDe(k.sku_code), mesures: mes.join(" ; ") });
       });
     } catch (e) { /* rien */ }
     // Les autres couleurs : chez Shein chaque couleur a sa propre page (ses photos, son prix)
@@ -300,7 +307,7 @@ function extraireFicheTemu() {
     if (meta("product:price:amount")) prix.push(meta("product:price:amount") + " €");
     descriptions.push(meta("og:description"), meta("description"));
 
-    images = uniques(images.filter(estPhoto)).slice(0, 12);
+    images = uniques(images.filter(estPhoto)).slice(0, 30);
     var titre = (titres.filter(function (t) { return t && t.length > 5; })[0] || document.title || "")
       .replace(/\s*[-|]\s*Temu.*$/i, "").trim();
     if (!titre || !images.length) {

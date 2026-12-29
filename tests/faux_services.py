@@ -267,13 +267,15 @@ class H(BaseHTTPRequestHandler):
                 cid = int(p.rsplit("/", 1)[1])
                 return self.rep(200, dict(DETAIL_LAMPE if cid == 1934 else DETAIL, id=cid))
             if re.fullmatch(r"/items/\w+", p):
-                it = ITEMS_LUS.get(p.split("/")[2])
+                vid = p.split("/")[2]
+                it = ITEMS_LUS.get(vid) or next((x for l in ITEMS_EXISTANTS.values() for x in l if x["id"] == vid), None)
                 return self.rep(200, it) if it else self.rep(404, {"error": {"code": "introuvable", "message": "Annonce inconnue."}})
             if p == "/items":
                 if not q.get("account_id"):     # toutes les annonces (en ligne) de tous les comptes
                     tout = [a for l in ITEMS_EXISTANTS.values() for a in l if a.get("status") == q.get("status", a.get("status"))]
                     return self.rep(200, {"data": tout, "has_more": False, "next_cursor": None})
-                return self.rep(200, {"data": ITEMS_EXISTANTS.get(q.get("account_id"), []), "has_more": False, "next_cursor": None})
+                du_compte = [a for a in ITEMS_EXISTANTS.get(q["account_id"], []) if a.get("status") == q.get("status", a.get("status"))]
+                return self.rep(200, {"data": du_compte, "has_more": False, "next_cursor": None})
             if p == "/orders":
                 o = int(q.get("cursor") or 0)
                 JOURNAL["orders_pages"] = JOURNAL.get("orders_pages", 0) + 1
@@ -374,6 +376,14 @@ class H(BaseHTTPRequestHandler):
             noms = json.loads(self.corps())["prefixes"]
             faits = [n for n in noms if FICHIERS.pop("vinted-photos/" + n, None) is not None]
             return self.rep(200, [{"name": n} for n in faits])
+        m = re.fullmatch(r"/api/pub/public_api/v1/items/(\d+)", urlparse(self.path).path)
+        if m:                           # suppression d'une annonce sur Vinted
+            JOURNAL.setdefault("supprimees", []).append(m.group(1))
+            for l in ITEMS_EXISTANTS.values():
+                for x in l:
+                    if x["id"] == m.group(1):
+                        x["status"] = "deleted"
+            return self.rep(202, {"status": "queued", "job": {"id": 9999}})
         self.rep(404, {"error": {"code": "introuvable", "message": "?"}})
 
 
