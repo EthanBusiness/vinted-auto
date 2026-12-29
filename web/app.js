@@ -343,7 +343,9 @@ var EVENEMENTS = {
   photos_auto: ["✨", "Photos auto lancées", "Auto photos started", "var(--accent2)"],
   photos_validees: ["👍", "Photos validées", "Photos approved", "var(--vert)"],
   photos_refaites: ["🔁", "Photos refaites", "Photos redone", "var(--orange)"],
-  variante_choisie: ["🎯", "Variante choisie", "Variant chosen", "var(--orange)"],
+  modif_lancee: ["✏️", "Modification envoyée sur Vinted", "Edit sent to Vinted", "var(--orange)"],
+  modif_faite: ["♻️", "Ancienne annonce remplacée", "Old listing replaced", "var(--vert)"],
+  variante_choisie: ["🎯", "Variante ou photos choisies", "Variant or photos chosen", "var(--orange)"],
   annonce_modifiee: ["✏️", "Annonce modifiée", "Listing edited", "var(--doux)"],
   texte_refait: ["📝", "Texte refait", "Text rewritten", "var(--doux)"],
   retiree_file: ["↩️", "Retirée de la file", "Removed from queue", "var(--doux)"],
@@ -585,12 +587,12 @@ function pageAjouter(h) {
   var type = "";
   var liens = [];
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Nouvelles annonces", "New listings") + '</h1><p class="sous-titre">' +
-    L("Colle tes liens, choisis la variante de chacun, puis les comptes, et clique sur Lancer : tu peux ensuite fermer le site, tout continue sur le serveur.", "Paste your links, pick each one's variant, then the accounts, and click Start: you can then close the site, everything carries on on the server.") + "</p></div></div>" +
+    L("Colle tes liens, choisis la variante et les photos de chacun, puis les comptes, et clique sur Lancer : tu peux ensuite fermer le site, tout continue sur le serveur.", "Paste your links, pick each one's variant and photos, then the accounts, and click Start: you can then close the site, everything carries on on the server.") + "</p></div></div>" +
     (h.q.erreur ? '<div class="alerte rouge">' + esc(h.q.erreur) + "</div>" : "") +
     '<div id="voyant"></div>' +
     '<div class="carte"><h2><span class="etape-num">1</span>' + L("Liens Shein ou Temu", "Shein or Temu links") + ' <span class="badge sans" id="nbLiens">0</span></h2>' +
     '<div class="ligne"><input id="lien" autocomplete="off" style="flex:1;min-width:0;width:auto" placeholder="' + L("Colle un lien puis appuie sur Entrée", "Paste a link then press Enter") + '"><button id="ajLien">＋ ' + L("Ajouter", "Add") + "</button></div>" +
-    '<p class="aide">' + L("Colle un lien et appuie sur Entrée : la fiche est lue, puis tu cliques sur la variante que tu veux vendre (taille, modèle, couleur). Pendant la lecture, tu peux déjà coller le lien suivant.", "Paste a link and press Enter: the page is read, then you click the variant you want to sell (size, model, colour). While it reads, you can already paste the next link.") + "</p>" +
+    '<p class="aide">' + L("Colle un lien et appuie sur Entrée : la fiche est lue, puis tu cliques sur la variante que tu veux vendre (taille, modèle, couleur) et sur les photos qui montrent le vrai article. Pendant la lecture, tu peux déjà coller le lien suivant.", "Paste a link and press Enter: the page is read, then you click the variant you want to sell (size, model, colour) and the photos that show the real item. While it reads, you can already paste the next link.") + "</p>" +
     '<div id="listeLiens" class="liste-liens"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">2</span>' + L("Type d'annonce", "Listing type") + "</h2>" + choixTypes("", true) +
     '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p>" + '<div id="choixNiche"></div></div>' +
@@ -605,7 +607,7 @@ function pageAjouter(h) {
   // Liens préparés : [{id, lien, variante}] gardés dans ce navigateur (la liste revient si on ferme la page)
   try { liens = JSON.parse(localStorage.getItem("ajout_liens") || "[]").filter(function (l) { return l && l.id; }); } catch (e) { liens = []; }
   var etats = {}, signature = "";
-  function garder() { localStorage.setItem("ajout_liens", JSON.stringify(liens.map(function (l) { return { id: l.id, lien: l.lien, variante: l.variante || "" }; }))); }
+  function garder() { localStorage.setItem("ajout_liens", JSON.stringify(liens.map(function (l) { return { id: l.id, lien: l.lien, variante: l.variante || "", photos: l.photos || [] }; }))); }
   function court(u) { u = String(u || "").replace(/^https?:\/\/(www\.|fr\.|m\.)?/i, ""); return u.length > 80 ? u.slice(0, 77) + "…" : u; }
   function manqueVariante(l) { var e = etats[l.id]; return e && e.statut === "lu" && (e.variantes || []).length > 1 && !l.variante; }
   function rendreListe() {
@@ -636,6 +638,7 @@ function pageAjouter(h) {
           h += '<p class="aide" style="margin:8px 0 4px">' + (l.variante ? "" + L("Variante choisie : ", "Chosen variant: ") + "<b>" + esc(l.variante) + "</b>" : '<b style="color:var(--orange)">' + L("Clique sur la variante que tu veux vendre :", "Click the variant you want to sell:") + "</b>") + "</p>" +
             grilleVariantes(e.variantes, l.variante).replace(/data-variante=/g, 'data-pid="' + l.id + '" data-variante=');
         }
+        h += grillePhotos(e.photos, l.photos || [], l.variante);
       }
       return h + "</div>";
     }).join("");
@@ -650,13 +653,17 @@ function pageAjouter(h) {
     $$("[data-couleur]").forEach(function (b) { b.onclick = function () {
       var id = +b.dataset.couleur;
       api("POST", "/api/preparer/" + id + "/couleur", { lien: b.dataset.lien }).then(function () {
-        liens.forEach(function (x) { if (x.id === id) { x.lien = b.dataset.lien; x.variante = ""; } }); garder();
+        liens.forEach(function (x) { if (x.id === id) { x.lien = b.dataset.lien; x.variante = ""; x.photos = []; } }); garder();
         etats[id] = { statut: "lecture" }; rendreListe(); envoyerAExtension([{ id: id, lien: b.dataset.lien }]);
       }).catch(function (e) { toast(e.message); });
     }; });
+    liens.forEach(function (l) {
+      var e = etats[l.id], z = $("#lp" + l.id);
+      if (e && e.statut === "lu") brancherGrillePhotos(z, e.photos, l.photos || [], l.variante, function (choix) { l.photos = choix; garder(); rendreListe(); });
+    });
     $$("[data-pid]").forEach(function (b) { b.onclick = function () {
       var id = +b.dataset.pid;
-      liens.forEach(function (x) { if (x.id === id) x.variante = b.dataset.variante; }); garder(); rendreListe();
+      liens.forEach(function (x) { if (x.id === id) { x.variante = b.dataset.variante; x.photos = photosPour(etats[id].photos, x.photos || [], x.variante); } }); garder(); rendreListe();
       if (!liens.some(manqueVariante)) $("#res").innerHTML = "";
     }; });
   }
@@ -729,7 +736,7 @@ function pageAjouter(h) {
       var el = $("#lp" + manque[0].id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "" }; }), type: type, niche: niche, comptes: comptesCoches() };
+    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "", photos: l.photos || [] }; }), type: type, niche: niche, comptes: comptesCoches() };
     if (!corps.comptes.length) {
       $("#res").innerHTML = '<span class="erreur">' + L("Choisis au moins un compte.", "Choose at least one account.") + "</span>";
       return;
@@ -739,7 +746,7 @@ function pageAjouter(h) {
       liens = []; garder();
       toast(r.produits.length + L(" produit(s) lancé(s), ", " product(s) started, ") + r.annonces + L(" annonce(s) à créer. Tu peux fermer le site : tout continue sur le serveur.", " listing(s) to create. You can close the site: everything carries on on the server.") +
         (r.en_lecture ? " " + r.en_lecture + L(" pas encore lu(s) : sa variante sera à choisir dans Articles.", " not read yet: its variant will have to be chosen in Items.") : ""), 9000);
-      location.hash = r.produits.length === 1 ? "#articles?produit=" + r.produits[0].id : "#articles";
+      location.hash = r.produits.length === 1 ? "#articles?produit=" + r.produits[0].id : "#articles?vue=ici";
     }).catch(function (e) { $("#res").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; b.disabled = false; });
   };
 }
@@ -748,30 +755,72 @@ function pageAjouter(h) {
 function pageBrouillon(id) {
   $("#page").innerHTML = '<div class="entete"><h1 class="etire">' + L("Nouvel article", "New item") + '</h1></div><div id="b" class="carte">…</div>';
   Promise.all([api("GET", "/api/brouillons/" + id), chargerComptes()]).then(function (res) {
-    var d = res[0], f = d.fiche, type = "", variante = f.variante_choisie || "", niche = "";
+    var d = res[0], f = d.fiche, type = "", variante = f.variante_choisie || "", niche = "", photos = [];
     $("#b").insertAdjacentHTML("beforebegin", '<div class="carte" id="choixNiche" style="padding-top:8px"></div>');
     choixNiche($("#choixNiche"), function (cle) { niche = cle; });
     function rendre() {
       var coches = comptesCoches();
       $("#b").innerHTML = '<div class="ligne" style="align-items:flex-start;gap:16px">' + (f.images[0] ? '<img class="vignette" style="width:110px;height:146px" src="' + esc(f.images[0]) + '" referrerpolicy="no-referrer">' : "") +
         '<div class="etire"><h2>' + esc(f.titre) + '</h2><p class="aide">' + esc(f.couleur) + " · " + esc(f.prix_texte || euros(f.prix)) + "</p></div></div>" +
-        ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") +
+        ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") + '<div style="margin-top:14px">' + grillePhotos(d.photos, photos, variante) + "</div>" +
         "<h3>" + L("Type d'annonce", "Listing type") + "</h3>" + choixTypes(type, true) +
         "<h3>" + L("Sur quel compte ?", "On which account?") + '</h3><div id="comptes"></div>' +
         '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">' + L("Créer les annonces", "Create the listings") + '</button></div><p id="res"></p>';
       dessinerComptes($("#comptes"), res[1], type, coches);
-      $$("[data-variante]").forEach(function (b) { b.onclick = function () { variante = b.dataset.variante; rendre(); }; });
+      $$("[data-variante]").forEach(function (b) { b.onclick = function () { variante = b.dataset.variante; photos = photosPour(d.photos, photos, variante); rendre(); }; });
+      brancherGrillePhotos($("#b"), d.photos, photos, variante, function (choix) { photos = choix; rendre(); });
       $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; rendre(); }; });
       $("#go").onclick = function () {
         if ((f.variantes || []).length > 1 && !variante) return toast(L("Choisis d'abord la variante achetée.", "First choose the variant you bought."));
         if (!comptesCoches().length) return toast(L("Choisis au moins un compte.", "Choose at least one account."));
-        api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type, niche: niche }).then(function () {
-          toast(L("C'est parti : les annonces sont en cours de rédaction.", "Off we go: the listings are being written.")); location.hash = "#articles";
+        api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type, niche: niche, photos: photos }).then(function () {
+          toast(L("C'est parti : les annonces sont en cours de rédaction.", "Off we go: the listings are being written.")); location.hash = "#articles?vue=ici";
         }).catch(function (e) { $("#res").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; });
       };
     }
     rendre();
   }).catch(function (e) { $("#b").innerHTML = '<p class="erreur">' + esc(e.message) + '</p><a href="#articles">' + L("Retour aux articles", "Back to items") + "</a>"; });
+}
+
+// Photos du site sur lesquelles l'IA s'appuie : photos = [{url, variantes}], choisies = [url]. Rien de choisi = tri automatique.
+var PHOTOS_MAX = 12;
+function photosEnOrdre(photos, variante) {
+  var a = function (p) { return (p.variantes || []).indexOf(variante) >= 0 ? 0 : 1; };
+  return (photos || []).map(function (p, i) { return [a(p), i, p]; }).sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; }).map(function (x) { return x[2]; });
+}
+// Changer de variante retire du choix les photos propres à une autre variante
+function photosPour(photos, choisies, variante) {
+  return choisies.filter(function (u) {
+    var p = (photos || []).filter(function (x) { return x.url === u; })[0];
+    return p && (!(p.variantes || []).length || p.variantes.indexOf(variante) >= 0);
+  });
+}
+function grillePhotos(photos, choisies, variante) {
+  var liste = photosEnOrdre(photos, variante);
+  if (!liste.length) return "";
+  return '<div class="choix-photos"><div class="ligne"><b class="etire">' + L("Photos sur lesquelles l'IA s'appuie", "Photos the AI relies on") + ' <span class="aide">' +
+    (choisies.length ? choisies.length + L(" sur ", " of ") + liste.length : L("aucune choisie", "none chosen")) + "</span></b>" +
+    '<button type="button" class="petit" data-photos-toutes="1">' + (liste.length > PHOTOS_MAX ? L("Les 12 premières", "First 12") : L("Toutes", "All")) + '</button><button type="button" class="petit" data-photos-aucune="1"' + (choisies.length ? "" : " disabled") + ">" + L("Aucune", "None") + "</button></div>" +
+    '<p class="aide">' + (choisies.length ? L("L'IA copiera l'article exactement comme sur ces photos, et n'en regardera aucune autre.", "The AI will copy the item exactly as on these photos, and won't look at any other.") :
+      L("Clique sur celles qui montrent le vrai article. Si tu n'en choisis aucune, le logiciel trie tout seul.", "Click the ones that show the real item. If you choose none, the software sorts them itself.")) + "</p>" +
+    '<div class="photos-choix">' + liste.map(function (p) {
+      var n = choisies.indexOf(p.url), noms = p.variantes || [];
+      return '<div class="photo-choix' + (n >= 0 ? " actif" : "") + '"><button type="button" data-photo="' + esc(p.url) + '" aria-pressed="' + (n >= 0) + '"><img src="' + esc(p.url) + '" loading="lazy" referrerpolicy="no-referrer">' +
+        (n >= 0 ? '<span class="coche-photo">✓</span>' : "") + "</button>" + '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + L("Voir en grand", "View full size") + '">↗</a>' +
+        (noms.length ? '<small title="' + esc(noms.join(", ")) + '">' + esc(noms.length > 2 ? noms.length + L(" variantes", " variants") : noms.join(", ")) + "</small>" : "") + "</div>";
+    }).join("") + "</div></div>";
+}
+function brancherGrillePhotos(racine, photos, choisies, variante, change) {
+  $$("[data-photo]", racine).forEach(function (b) { b.onclick = function () {
+    var u = b.dataset.photo, reste = choisies.filter(function (x) { return x !== u; });
+    if (reste.length === choisies.length) {
+      if (choisies.length >= PHOTOS_MAX) return toast(L("12 photos au plus : l'IA n'en accepte pas davantage.", "12 photos at most: the AI doesn't accept more."));
+      reste.push(u);
+    }
+    change(reste);
+  }; });
+  $$("[data-photos-toutes]", racine).forEach(function (b) { b.onclick = function () { change(photosEnOrdre(photos, variante).slice(0, PHOTOS_MAX).map(function (p) { return p.url; })); }; });
+  $$("[data-photos-aucune]", racine).forEach(function (b) { b.onclick = function () { change([]); }; });
 }
 
 function grilleVariantes(vs, choisie) {
@@ -788,16 +837,19 @@ function pageArticles(h) {
   if (h && h.q && h.q.statut != null) FILTRES.statut = h.q.statut;
   var seulProduit = h && h.q && h.q.produit;
   var groupes = [["", L("Tout", "All")], ["variante", etape("variante")], ["lecture,generation", L("En préparation", "In progress")], ["a_photographier", etape("a_photographier")], ["prete", etape("prete")], ["programmee", etape("programmee")], ["en_file,envoi", etape("en_file")], ["publiee", etape("publiee")], ["echec", etape("echec")]];
+  if (h && h.q && (h.q.statut != null || h.q.produit)) retenirVueArticles("ici");
+  else if (h && h.q && h.q.vue) retenirVueArticles(h.q.vue);
+  if (pleinAcces() && vueArticles() === "vinted") return pageSurVinted(h);
   var cpt = (ETAT.etat && ETAT.etat.compteurs) || {};
   function n(g) { return g ? g.split(",").reduce(function (s, k) { return s + (cpt[k] || 0); }, 0) : ""; }
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Un produit = une annonce par compte.", "One product = one listing per account.") + "</p></div></div>" +
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Un produit = une annonce par compte.", "One product = one listing per account.") + "</p></div></div>" + (pleinAcces() ? basculeArticles("ici") : "") +
     '<div class="filtres">' + groupes.map(function (g) { var x = n(g[0]); return '<button class="puce ' + (FILTRES.statut === g[0] ? "actif" : "") + '" data-s="' + g[0] + '">' + esc(g[1]) + (x ? ' <span class="n">' + x + "</span>" : "") + "</button>"; }).join("") +
     '<select id="fc" style="width:auto"><option value="">' + L("Tous les comptes", "All accounts") + "</option></select></div>" +
     '<div class="barre-actions ligne"><button class="petit" id="toutCocher">' + L("Tout cocher", "Select all") + '</button><button class="petit" id="pub">' + L("Publier la sélection", "Publish selection") + "</button>" +
     '<button class="petit" id="relancer">' + L("Relancer les échecs", "Retry failures") + (cpt.echec ? " (" + cpt.echec + ")" : "") + "</button>" +
     '<button class="petit danger" id="supprSel">' + L("Supprimer la sélection", "Delete selection") + '</button><span class="aide etire" id="sel"></span></div>' +
     '<div class="liste" id="liste"><p class="vide">…</p></div>';
-  $$(".puce").forEach(function (b) { b.onclick = function () { FILTRES.statut = b.dataset.s; location.hash = "#articles"; pageArticles({ q: {} }); }; });
+  $$("[data-s]").forEach(function (b) { b.onclick = function () { FILTRES.statut = b.dataset.s; location.hash = "#articles"; pageArticles({ q: {} }); }; });
   chargerComptes().then(function () {
     $("#fc").innerHTML += ETAT.comptes.filter(function (c) { return c.relie; }).map(function (c) { return '<option value="' + esc(c.id) + '"' + (FILTRES.compte === c.id ? " selected" : "") + ">" + esc(c.login) + "</option>"; }).join("");
   });
@@ -824,7 +876,7 @@ function pageArticles(h) {
           '<div style="min-width:0"><div class="t">' + esc(a.titre) + '</div><div class="m">' + badgeType(a.type) + (a.variante ? " · " + esc(a.variante) : "") + (a.prix ? " · " + euros(a.prix) : "") + "</div>" +
           (attente ? '<div class="alerte orange" style="margin:6px 0 0;padding:6px 10px">' + L("Choisis la variante achetée", "Choose the variant you bought") + ' <a href="#article/' + a.id + '">' + L("→ choisir", "→ choose") + "</a></div>" : "") +
           (err && !attente ? '<div class="erreur">' + esc(err.erreur) + "</div>" : "") +
-          '<div class="annonces-mini">' + p.annonces.map(function (x) { return '<a href="#article/' + x.id + '" title="' + esc(x.compte) + '">' + esc(x.compte) + " " + badge(x.statut) + "</a>"; }).join("") + "</div></div>" +
+          '<div class="annonces-mini">' + p.annonces.map(function (x) { return '<a href="#article/' + x.id + '" title="' + esc(x.compte) + '">' + esc(x.compte) + " " + badge(x.statut) + (x.modif ? ' <span class="badge b-modif">' + L("modification", "edit") + "</span>" : "") + "</a>"; }).join("") + "</div></div>" +
           '<div class="ligne"><a class="bouton petit" href="#article/' + a.id + '">' + L("Ouvrir", "Open") + '</a><button class="petit danger" data-suppr="' + p.id + '" title="' + esc(L("Supprimer ce produit", "Delete this product")) + '">🗑️</button></div></div>';
       }).join("");
       $$(".coche").forEach(function (c) { c.onchange = function () { if (c.checked) coches[c.dataset.p] = 1; else delete coches[c.dataset.p]; majSel(); }; });
@@ -898,12 +950,14 @@ function calculPrix(achat) {
     " → " + L("arrondi au ,90 au-dessus", "rounded up to ,90");
 }
 function pageArticle(h) {
+  ETAT.choixEnCours = false;
   $("#page").innerHTML = '<p><a href="#articles">← ' + L("Articles", "Items") + '</a></p><div id="a"><p class="vide">…</p></div>';
   var id = h.id;
   function charger() { return api("GET", "/api/annonces/" + id).then(rendre).catch(function (e) { if ($("#a")) $("#a").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; }); }
   function rendre(a) {
     if (!$("#a") || lireHash().id !== String(id)) return;
     ETAT.annonce = a;
+    ETAT.choixEnCours = false;
     var f = a.fiche || {};
     var envoyee = ["envoi", "en_file", "publiee"].indexOf(a.statut) >= 0;
     var enCours = a.statut === "lecture" || a.statut === "generation";
@@ -914,6 +968,7 @@ function pageArticle(h) {
       (a.lien ? ' · <a href="' + esc(a.lien) + '" target="_blank" rel="noopener">' + L("Fiche produit ↗", "Product page ↗") + "</a>" : "") + (a.cout_eur ? " · " + L("coût IA ", "AI cost ") + eurosPrecis(a.cout_eur) : "") + "</p></div>" +
       '<button class="danger petit" id="supprProduit">' + L("Supprimer le produit", "Delete the product") + "</button></div>" +
       (autres.length ? '<div class="annonces-mini" style="margin:-6px 0 16px"><span class="aide">' + L("Même produit sur :", "Same product on:") + "</span>" + autres.map(function (x) { return '<a href="#article/' + x.id + '">' + esc(x.compte) + " " + badge(x.statut) + "</a>"; }).join("") + "</div>" : "");
+    if (a.modif) html += bandeauModif(a);
     if (a.statut === "bloquee") {
       var dispo = (ETAT.comptes || []).filter(function (c) { return c.publiable && c.id !== a.compte_id && !autres.some(function (x) { return x.compte === c.login; }); });
       html += '<div class="alerte rouge">' + esc(a.erreur) + (dispo.length ? '<div class="ligne" style="margin-top:8px"><select id="nvCompte" style="width:auto">' + dispo.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.login) + "</option>"; }).join("") + '</select><button class="principal petit" id="deplacer">' + L("Déplacer vers ce compte", "Move to this account") + "</button></div>" : "") + "</div>";
@@ -936,8 +991,9 @@ function pageArticle(h) {
     if ((f.variantes || []).length > 1) {
       produit += "<h3>" + L("Variante achetée", "Variant bought") + (a.statut === "variante" ? ' <span class="badge b-variante">' + L("à choisir", "to choose") + "</span>" : "") + "</h3>" +
         (a.statut === "variante" ? '<div class="alerte orange">' + L("Choisis la taille / le modèle que tu as acheté : les photos, le prix et le texte se feront sur cette variante.", "Choose the size / model you bought: photos, price and text will use this variant.") + "</div>" : "") +
-        (envoyee ? "<p><b>" + esc(a.variante) + "</b></p>" : grilleVariantes(f.variantes, a.variante));
+        (envoyee || enCours ? "<p><b>" + esc(a.variante) + "</b></p>" : '<div id="varGrille"></div>');
     }
+    if (!envoyee && !enCours) produit += '<div id="photosGrille"></div><div id="choixActions"></div>';
     produit += "<h3>" + L("Type d'annonce", "Listing type") + "</h3>" + (envoyee ? badgeType(a.type) : choixTypes(a.type, false)) +
       '<p class="aide">' + (a.type_manuel ? L("Choisi à la main.", "Chosen by hand.") : L("Détecté automatiquement (", "Detected automatically (") + esc(a.famille_libelle || "") + L(") : change-le si besoin.", "): change it if needed.")) + "</p>" +
       "<h3>" + L("Prix d'achat", "Purchase price") + '</h3><div class="ligne"><input id="achat" type="number" step="0.01" min="0" style="width:130px" value="' + esc(a.prix_achat || "") + '"' + (envoyee ? " disabled" : "") + ">" +
@@ -967,20 +1023,12 @@ function pageArticle(h) {
       droite = blocPhotos(a) + '<div class="carte"><h2>' + L("Publication", "Publishing") + "</h2>" + actions(a) + '<p id="msg" class="aide">' + esc(a.essai || "") + "</p></div>";
     }
     html += '<div class="col-art"><div>' + produit + form + "</div><div>" + droite +
-      '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Photos du site", "Shop photos") + '</h2><button class="petit" id="copierLiens">' + L("Copier les liens", "Copy the links") + '</button></div><div class="photos-shein" style="margin-top:10px">' +
-      (f.images || []).map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer"></a>'; }).join("") + "</div></div>" +
+      (envoyee ? '<div class="carte"><h2>' + L("Photos du site", "Shop photos") + '</h2><div class="photos-shein" style="margin-top:10px">' +
+      (a.photos_choisies.length ? a.photos_choisies : f.images || []).map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer"></a>'; }).join("") + "</div></div>" : "") +
       "</div></div>";
     $("#a").innerHTML = html;
     brancherHaut(a);
-    $("#copierLiens").onclick = function () { copier((f.images || []).join("\n"), L("Liens des photos", "Photo links")); };
-    $$("[data-variante]").forEach(function (b) {
-      b.onclick = function () {
-        if (b.dataset.variante === a.variante && a.statut !== "variante") return;
-        $$("[data-variante]").forEach(function (x) { x.disabled = true; });
-        api("POST", "/api/annonces/" + id + "/variante", { nom: b.dataset.variante }).then(function () { toast(L("Variante enregistrée ✔ Photos, prix et texte suivent.", "Variant saved ✔ Photos, price and text follow.")); charger(); })
-          .catch(function (e) { toast(e.message, 6000); charger(); });
-      };
-    });
+    brancherChoix(a);
     $$("[data-couleur]").forEach(function (r) {
       r.onchange = function () {
         if (!confirm(L("Passer à cette couleur ? La page de cette couleur va être relue (photos et prix) et les annonces refaites.", "Switch to this colour? This colour's page will be read again (photos and price) and the listings redone."))) { charger(); return; }
@@ -1043,6 +1091,37 @@ function pageArticle(h) {
       api("POST", "/api/annonces/" + id + "/regenerer").then(function () { toast(L("Réécriture en cours…", "Rewriting…")); charger(); }).catch(function (e) { toast(e.message); });
     };
   }
+  // Variante et photos du site : choisies ensemble, puis enregistrées d'un clic (rien ne se refait avant)
+  function brancherChoix(a) {
+    if (!$("#photosGrille")) return;
+    var vs = (a.fiche.variantes || []).length > 1 ? a.fiche.variantes : [], attend = a.statut === "variante";
+    var variante = a.variante, photos = (a.photos_choisies || []).slice(), initial = JSON.stringify([variante, photos.slice().sort()]);
+    ETAT.choixEnCours = false;
+    function envoyer(refaire, bouton) {
+      bouton.disabled = true;
+      api("POST", "/api/annonces/" + id + "/choix", { variante: variante, photos: photos, refaire: refaire }).then(function () {
+        toast(attend ? L("C'est parti : le texte puis les photos se font sur ce choix.", "Off we go: text then photos use this choice.") : L("Choix enregistré ✔", "Choice saved ✔")); charger();
+      }).catch(function (e) { toast(e.message, 7000); bouton.disabled = false; });
+    }
+    function dessiner() {
+      if ($("#varGrille")) $("#varGrille").innerHTML = grilleVariantes(vs, variante);
+      $("#photosGrille").innerHTML = grillePhotos(a.photos_site, photos, variante);
+      var change = JSON.stringify([variante, photos.slice().sort()]) !== initial, autre = variante !== a.variante, b = "";
+      ETAT.choixEnCours = change;
+      if (attend) b = '<button class="principal" id="choixOk">' + L("Valider : rédiger l'annonce et créer les photos", "Confirm: write the listing and make the photos") + "</button>";
+      else if (autre) b = '<div class="alerte orange">' + L("Autre variante : le texte, le prix et les photos de cet article vont se refaire.", "Different variant: this item's text, price and photos will be redone.") + '</div><button class="principal" id="choixOk">' + L("Passer à cette variante", "Switch to this variant") + "</button>";
+      else if (change) b = '<button class="principal" id="choixRefaire">' + L("Refaire les photos avec ce choix", "Redo the photos with this choice") + '</button> <button id="choixOk">' + L("Enregistrer seulement", "Save only") + "</button>";
+      $("#choixActions").innerHTML = b ? '<div class="ligne" style="margin:10px 0 4px">' + b + "</div>" : "";
+      $$("#varGrille [data-variante]").forEach(function (x) { x.onclick = function () { variante = x.dataset.variante; photos = photosPour(a.photos_site, photos, variante); dessiner(); }; });
+      brancherGrillePhotos($("#photosGrille"), a.photos_site, photos, variante, function (choix) { photos = choix; dessiner(); });
+      if ($("#choixOk")) $("#choixOk").onclick = function () {
+        if (vs.length && !variante) return toast(L("Choisis d'abord la variante.", "First choose the variant."));
+        envoyer(false, this);
+      };
+      if ($("#choixRefaire")) $("#choixRefaire").onclick = function () { envoyer(true, this); };
+    }
+    dessiner();
+  }
   function brancherHaut(a) {
     $("#supprProduit").onclick = function () {
       if (!confirm(L("Supprimer ce produit et ses annonces sur tous les comptes de la liste ?\nLes annonces en file Scalency en sont retirées. Rien n'est supprimé sur Vinted.", "Delete this product and its listings on every account from the list?\nListings in the Scalency queue are removed from it. Nothing is deleted on Vinted."))) return;
@@ -1064,7 +1143,7 @@ function pageArticle(h) {
   ETAT.minuteur = setInterval(function () {
     var actif = document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].indexOf(document.activeElement.tagName) >= 0;
     var st = ETAT.annonce && ETAT.annonce.statut;
-    if (!actif && ["lecture", "generation", "programmee", "envoi", "en_file"].indexOf(st) >= 0) charger();
+    if (!actif && !ETAT.choixEnCours && ["lecture", "generation", "programmee", "envoi", "en_file"].indexOf(st) >= 0) charger();
   }, 5000);
 }
 
@@ -1076,6 +1155,13 @@ function texteAttente(x) {
 
 function actions(a) {
   var b = "";
+  if (a.modif && ["a_photographier", "prete", "echec", "annulee"].indexOf(a.statut) >= 0) {
+    return '<div class="alerte orange">' + L("Vinted Auto met en ligne la nouvelle annonce, puis supprime l'ancienne une fois la nouvelle visible. Les vues et les favoris de l'ancienne sont perdus.", "Vinted Auto posts the new listing, then deletes the old one once the new one is visible. The old listing's views and favourites are lost.") + "</div>" +
+      '<div class="ligne">' + (a.statut === "a_photographier" ? '<p class="aide">' + L("Il faut d'abord les photos.", "The photos are needed first.") + "</p>" : '<button class="principal gros" id="remplacer">' + L("Remplacer sur Vinted", "Replace on Vinted") + '</button> <button id="essai">' + L("Essai à blanc", "Dry run") + "</button> ") +
+      (a.statut === "echec" && /Doublon/.test(a.erreur) ? '<button id="forcer">' + L("Publier quand même (ce n'est pas un doublon)", "Publish anyway (it's not a duplicate)") + "</button> " : "") +
+      (a.statut === "echec" && /^À vérifier sur Vinted/.test(a.erreur) ? '<button id="forcer">' + L("La nouvelle n'est pas sur Vinted : la renvoyer", "The new one is not on Vinted: send it again") + "</button> " : "") +
+      '<button class="danger fantome" id="supprimer">' + L("Abandonner la modification", "Drop this change") + "</button></div>";
+  }
   if (a.attend_verif || a.verif === "signalee") {
     b += '<div class="alerte orange" style="flex-basis:100%">' + (a.verif === "signalee" ? "" + L("Signalée par ton employée : ", "Flagged by your employee: ") + esc(a.verif_note) : "" + L("Pas encore vérifiée : elle ne partira pas sur Vinted avant le « C'est bon ».", "Not checked yet: it won't go to Vinted before “Looks good”.")) +
       ' <button class="petit" id="verifOk">' + L("C'est bon", "Looks good") + "</button></div>";
@@ -1086,6 +1172,7 @@ function actions(a) {
   if (a.statut === "a_photographier") b += '<p class="aide">' + L("Il faut d'abord les photos.", "The photos are needed first.") + (ETAT.etat && ETAT.etat.publier_auto ? " " + L("Publication automatique activée : l'annonce partira toute seule.", "Automatic publishing is on: the listing will go by itself.") : "") + "</p>";
   if (a.statut === "programmee") b += '<button class="danger" id="annuler" data-attente="1">' + L("Retirer de l'attente", "Take off hold") + "</button> ";
   if (a.statut === "en_file") b += '<button class="danger" id="annuler">' + L("Retirer de la file d'attente", "Remove from the queue") + "</button> ";
+  if (a.statut === "publiee" && a.vinted_id) b += '<button class="principal" id="modifier">' + L("Modifier cette annonce", "Edit this listing") + "</button> ";
   if (a.statut === "publiee") b += '<button class="danger" id="retirerVinted">' + L("Supprimer l'annonce de Vinted", "Delete the listing from Vinted") + "</button> ";
   if (["envoi", "en_file"].indexOf(a.statut) < 0) b += '<button class="danger fantome" id="supprimer">' + L("Retirer ce compte", "Remove this account") + "</button>";
   if (a.statut === "echec" && /^À vérifier sur Vinted/.test(a.erreur)) b += '<div class="sep"></div><button id="forcer">' + L("Elle n'est pas sur Vinted : la renvoyer", "It's not on Vinted: send it again") + "</button>";
@@ -1098,6 +1185,12 @@ function brancherActions(a, recharger) {
   if ($("#verifOk")) $("#verifOk").onclick = function () {
     api("POST", "/api/verif/" + id, { decision: "ok" }).then(function (r) { toast(r.message, 5000); rafraichirEtat(); recharger(); }).catch(function (e) { toast(e.message, 6000); });
   };
+  if ($("#remplacer")) $("#remplacer").onclick = function () {
+    if (!confirm(L("Remplacer l'annonce sur Vinted ?\n\nLa nouvelle est publiée sur ", "Replace the listing on Vinted?\n\nThe new one is posted on ") + a.compte + L(", puis l'ancienne est supprimée. Ses vues et ses favoris sont perdus.", ", then the old one is deleted. Its views and favourites are lost."))) return;
+    var b = this; b.disabled = true;
+    api("POST", "/api/annonces/" + id + "/remplacer").then(function (r) { toast(L(r.message, "Done ✔ Follow its status here."), 7000); setTimeout(recharger, 1500); }).catch(function (e) { toast(e.message, 9000); b.disabled = false; });
+  };
+  if ($("#modifier")) $("#modifier").onclick = function () { ouvrirModification(a.vinted_id, this); };
   if ($("#essai")) $("#essai").onclick = function () {
     $("#msg").textContent = L("Essai en cours…", "Dry run in progress…");
     api("POST", "/api/annonces/" + id + "/essai").then(function (r) { $("#msg").textContent = r.message; }).catch(function (e) { $("#msg").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; });
@@ -1119,7 +1212,7 @@ function brancherActions(a, recharger) {
     api("POST", "/api/annonces/" + id + "/retirer-vinted").then(function (r) { toast(r.message || "✔", 7000); recharger(); }).catch(function (e) { toast(e.message, 8000); });
   };
   if ($("#supprimer")) $("#supprimer").onclick = function () {
-    if (!confirm(L("Retirer l'annonce de ce compte de la liste ? (rien n'est supprimé sur Vinted)", "Remove this account's listing from the list? (nothing is deleted on Vinted)"))) return;
+    if (a.modif && a.modif.etat !== "faite" ? !confirm(L("Abandonner cette modification ? L'annonce sur Vinted ne change pas.", "Drop this change? The listing on Vinted stays as it is.")) : !confirm(L("Retirer l'annonce de ce compte de la liste ? (rien n'est supprimé sur Vinted)", "Remove this account's listing from the list? (nothing is deleted on Vinted)"))) return;
     api("POST", "/api/annonces/" + id + "/supprimer").then(function () { location.hash = "#articles"; }).catch(function (e) { toast(e.message); });
   };
 }

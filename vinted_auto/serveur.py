@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi
+from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -61,6 +61,8 @@ def json_annonce(a: dict, detail=False) -> dict:
         "compte_statut": c.get("statut") or "", "compte_publiable": atelier.compte_publiable(c),
         "variante": (atelier.variante_de(fiche, atelier.demande_du_produit(p)) or {}).get("nom", "") if p else "",
         "nb_variantes": len(fiche.get("variantes") or []),
+        "modif": {"vinted_id": a["remplace_vinted_id"], "etat": a["modif_etat"], "info": a["modif_info"],
+                  "ancienne": json.loads(a["modif_ancienne"] or "{}")} if a["remplace_vinted_id"] else None,
     }
     if detail:
         analyse = json.loads(p.get("analyse") or "{}")
@@ -74,6 +76,8 @@ def json_annonce(a: dict, detail=False) -> dict:
             "essai": a["essai"], "cout_eur": round((a["cout"] or 0) * float(db.reglage("eur_par_usd") or 0.92), 4),
             "fiche": {k: fiche.get(k) for k in ("titre", "couleur", "prix", "prix_texte", "images", "tailles", "attributs",
                                                 "categorie", "lien", "variantes", "couleurs_dispo")},
+            "photos_site": atelier.photos_du_site(fiche), "photos_choisies": fiche.get("photos_choisies") or [],
+            "photos_max": atelier.MAX_PHOTOS_CHOISIES,
             "variante_a_choisir": atelier.variante_a_choisir(fiche, atelier.demande_du_produit(p)) if p else "",
             "prix_achat": atelier.prix_achat_produit(p) if p else 0,
             "prix_achat_manuel": bool(p.get("prix_achat_manuel")) if p else False,
@@ -195,6 +199,10 @@ def boucle_ventes(stop: threading.Event, intervalle=600):
             actualiser_ventes()
         except Exception as e:  # noqa
             atelier.log_erreur("actualisation des ventes", e)
+        try:
+            modifier.rafraichir(modifier.FRAIS)
+        except Exception as e:  # noqa
+            atelier.log_erreur("lecture des annonces sur Vinted", e)
 
 
 # ------------------------------------------------------------------ serveur HTTP
@@ -716,6 +724,23 @@ def r_variante(h, id_):
     h.json(json_annonce(_annonce(id_), detail=True))
 
 
+def r_choix(h, id_):
+    """Variante et photos du site choisies ensemble. refaire : les photos de CETTE annonce sont recréées avec ce choix."""
+    a, d = _annonce(id_), h.corps_json()
+    if a["statut"] in ("envoi", "en_file", "programmee", "publiee"):
+        raise Refus("Cette annonce est déjà envoyée : on ne peut plus changer la variante ni les photos.")
+    atelier.valider_choix(a["produit_id"], str(d.get("variante") or "").strip(), d.get("photos") or [])
+    a = _annonce(id_)
+    if d.get("refaire") and a["titre_base"] and a["statut"] in ("prete", "echec", "annulee", "a_photographier"):
+        if a["id"] in atelier.PHOTOS_EN_COURS:
+            raise Refus("Choix enregistré, mais des photos sont déjà en cours : attends qu'elles soient finies pour les refaire.")
+        atelier.refaire_photos(a["id"])
+        if atelier.photos_auto_actives():
+            atelier.ESSAIS_PHOTOS.pop(a["id"], None)
+            atelier.programmer_photos(a["id"])
+    h.json(json_annonce(_annonce(id_), detail=True))
+
+
 def r_regenerer(h, id_):
     a = _annonce(id_)
     if a["statut"] in ("envoi", "en_file", "publiee"):
@@ -737,6 +762,9 @@ def r_publier(h):
     ids = [int(i) for i in d.get("ids") or []]
     if not ids:
         raise Refus("Aucune annonce choisie.")
+    ids = [i for i in ids if not db.q1("SELECT 1 FROM annonces WHERE id = ? AND remplace_vinted_id != '' AND modif_etat != 'validee'", (i,))]
+    if not ids:
+        raise Refus("Ce sont des modifications d'annonces en ligne : ouvre-les et clique sur « Remplacer sur Vinted ».")
     attente = [i for i in ids if (a := db.q1("SELECT * FROM annonces WHERE id = ?", (i,))) and atelier.attend_verification(a)]
     if attente and len(attente) == len(ids):
         raise Refus("Pas encore vérifiée : valide-la d'abord dans « Vérification » (ou clique « C'est bon » ici)."
@@ -827,6 +855,8 @@ def r_supprimer(h, id_):
     a = _annonce(id_)
     if a["statut"] in ("envoi", "en_file"):
         raise Refus("Annule d'abord la publication en cours.")
+    if atelier.attend_suppression(a):
+        raise Refus("L'ancienne annonce n'est pas encore supprimée de Vinted : attends quelques minutes.")
     _supprimer_annonce(a)
     h.json({"ok": True})
 
@@ -842,7 +872,7 @@ def r_supprimer_plusieurs(h):
         a = db.q1("SELECT * FROM annonces WHERE id = ?", (i,))
         if not a:
             continue
-        if a["statut"] in ("envoi", "en_file"):
+        if a["statut"] in ("envoi", "en_file") or atelier.attend_suppression(a):
             gardes += 1
             continue
         _supprimer_annonce(a)
@@ -855,6 +885,7 @@ def r_supprimer_plusieurs(h):
 
 def r_suivi(h):
     n = atelier.suivre_une_fois()
+    modifier.finir()
     h.json({"ok": True, "suivies": n})
 
 
@@ -951,14 +982,15 @@ def r_brouillon_lire(h, pid):
     p = db.q1("SELECT * FROM produits WHERE id = ? AND brouillon = 1", (int(pid),))
     if not p:
         raise Refus("Cet article a déjà été traité.", 404)
-    h.json({"id": p["id"], "fiche": json.loads(p["donnees"]), "taille": p["taille_demandee"]})
+    fiche = json.loads(p["donnees"])
+    h.json({"id": p["id"], "fiche": fiche, "taille": p["taille_demandee"], "photos": atelier.photos_du_site(fiche)})
 
 
 def r_brouillon_valider(h, pid):
     d = h.corps_json()
     try:
         atelier.valider_brouillon(int(pid), d.get("comptes") or [], d.get("taille") or "", str(d.get("variante") or ""),
-                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""))
+                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""), photos_voulues=d.get("photos") or [])
     except ValueError as e:
         raise Refus(str(e))
     h.json({"ok": True})
@@ -1469,6 +1501,7 @@ ROUTES = [
     ("GET", r"/api/relancer", r_relancer_apercu, ADMIN),
     ("POST", r"/api/relancer", r_relancer, ADMIN),
     ("POST", rf"/api/annonces/{N}/variante", r_variante, TOUS),
+    ("POST", rf"/api/annonces/{N}/choix", r_choix, TOUS),
     ("POST", rf"/api/annonces/{N}/essai", r_essai, ADMIN),
     ("POST", rf"/api/annonces/{N}/annuler", r_annuler, ADMIN),
     ("POST", rf"/api/annonces/{N}/retirer-vinted", r_retirer_vinted, ADMIN),
@@ -1524,13 +1557,14 @@ ROUTES += compta.ROUTES   # onglet « Comptabilité » : Ethan seul
 ROUTES += panier.ROUTES   # onglet « À acheter » : Ethan seul
 ROUTES += envoi.ROUTES    # onglet « Envoi » : Ethan seul
 ROUTES += dispo.ROUTES    # onglet « Stock Shein » : Ethan seul
+ROUTES += modifier.ROUTES # onglet « Articles », vue « Sur Vinted » : annonces en ligne et leur modification
 ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'employée (vérifier, remettre, sourcer)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)
 ACTIONS_NOTEES = {
     "r_importer": "liens_ajoutes", "r_brouillon_valider": "liens_ajoutes", "r_lancer": "liens_ajoutes", "r_publier": "publication_lancee",
     "r_photo": "photo_main", "r_photos_auto": "photos_auto", "r_valider_photos": "photos_validees",
-    "r_variante": "variante_choisie", "r_annonce_modifier": "annonce_modifiee", "r_refaire": "photos_refaites",
+    "r_variante": "variante_choisie", "r_choix": "variante_choisie", "r_annonce_modifier": "annonce_modifiee", "r_refaire": "photos_refaites",
     "r_relancer": "relance", "r_relancer_annonce": "relance",
     "r_regenerer": "texte_refait", "r_annuler": "retiree_file", "r_retirer_vinted": "supprimee_vinted",
     "r_supprimer": "supprimee", "r_supprimer_plusieurs": "supprimees", "r_annonce_compte": "compte_change",

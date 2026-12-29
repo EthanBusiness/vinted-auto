@@ -192,8 +192,11 @@ COLONNES_AJOUTEES = {
                  "controle_etat": "TEXT DEFAULT ''", "controle": "TEXT DEFAULT '{}'",
                  # Mode chauffage (chauffage.py) : mise en attente à…, publiée même si doublon, envoi peut-être déjà reçu
                  "programmee_le": "REAL DEFAULT 0", "forcer": "INTEGER DEFAULT 0", "envoi_incertain": "INTEGER DEFAULT 0",
+                 # Modification d'une annonce en ligne (modifier.py) : n° Vinted de l'ancienne, son annonce d'ici, où on en est
+                 "remplace_vinted_id": "TEXT DEFAULT ''", "remplace_annonce_id": "INTEGER DEFAULT 0", "modif_etat": "TEXT DEFAULT ''",
+                 "modif_info": "TEXT DEFAULT ''", "modif_ancienne": "TEXT DEFAULT '{}'", "modif_le": "REAL DEFAULT 0",
                  "photos_main": "INTEGER DEFAULT 0"},     # 1 = photos refaites à la main par l'employée (« Refaire moi-même »)
-    "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise
+    "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise / modification
                  "niche_de": "TEXT DEFAULT ''",          # clé du best-seller dont cet article est proche ('' = article nouveau)
                  "type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
                  "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)

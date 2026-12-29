@@ -129,6 +129,15 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await page.screenshot({ path: path.join(SORTIE, "3-ajouter.png"), fullPage: true });
     await page.reload();
     await page.waitForSelector('.lien-prep [data-variante="M"].actif');
+    // Photos du site : les 4 de la fiche sont proposées, on en choisit 2 (dont une que le tri automatique aurait écartée)
+    if (await page.locator(".lien-prep [data-photo]").count() !== 4) throw new Error("toutes les photos de la fiche ne sont pas proposées");
+    await page.locator(".lien-prep [data-photo]").nth(1).click();
+    await page.locator(".lien-prep [data-photo]").nth(2).click();
+    if (await page.locator(".lien-prep .photo-choix.actif").count() !== 2) throw new Error("photos non sélectionnées");
+    await page.screenshot({ path: path.join(SORTIE, "3-photos-choisies.png"), fullPage: true });
+    await page.reload();
+    await page.waitForSelector(".lien-prep .photo-choix.actif");
+    ok("Toutes les photos de la fiche s'affichent ; celles choisies restent après un rechargement");
     ok("Pas de « Lancer » sans variante choisie ; la liste et le choix restent après un rechargement de la page");
     await page.waitForSelector(".cc");
     await page.click("#go");
@@ -145,11 +154,15 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     // 12,40 x 2,5 + 5 = 36 → 34,90 (arrondi « psychologique » en 4,90 / 9,90 à 2 € près)
     if (d1.prix_achat !== 12.4 || Math.abs(d1.prix - 46.9) > 0.01) throw new Error("prix variante M : " + d1.prix_achat + " → " + d1.prix);
     if (d1.taille !== "M" || !/taille M/.test(d1.titre) || !/VARIANTE VENDUE : « M »/.test(d1.prompt_face)) throw new Error("variante M non appliquée : " + d1.titre);
+    if (d1.photos_choisies.length !== 2 || JSON.stringify(d1.images_article) !== JSON.stringify(d1.photos_choisies) || !/guide02/.test(d1.images_article.join()) || !/choisies une par une/.test(d1.prompt_face)) throw new Error("photos choisies non suivies : " + JSON.stringify(d1.images_article));
     if (d1.catalog_id !== 1065) throw new Error("catégorie (2e passage) non appliquée : " + d1.catalog_id);
     ok("Lancer : annonces rédigées sur la variante M choisie : prix d'achat 12,40 € → objectif 37,20 € → 46,50 € (÷ 0,80) → 46,90 €, taille M dans le titre, prompts sur la variante, catégorie vérifiée par un 2e passage");
     await page.goto(URL_SITE + "#article/" + a1.id);
     await page.waitForSelector('[data-variante="S"]');
     await page.click('[data-variante="S"]');
+    await attendre(500);
+    if ((await apiGet("/api/annonces/" + a1.id)).variante !== "M") throw new Error("la variante change avant d'être validée");
+    await page.click("#choixOk");
     const d1b = await jusqua(async () => { const d = await apiGet("/api/annonces/" + a1.id); return d.variante === "S" && d.taille === "S" ? d : null; }, "variante S");
     // 3,20 < 5 € → x3 + 5 = 14,60 → 14,90
     if (Math.abs(d1b.prix - 12.9) > 0.01) throw new Error("prix variante S : " + d1b.prix);

@@ -60,7 +60,8 @@ et la durée (7 jours par défaut, 0 = jusqu'à ce que tu l'arrêtes), puis **Me
 
 1. **Nouvelle annonce** : colle un lien et appuie sur **Entrée**. La fiche est lue (par l'extension de ce Chrome, sinon par MONEYMAKER en 30 s environ), puis ses variantes s'affichent avec leur photo et leur prix : clique sur celle que tu vends (et change de couleur si besoin). Pendant la lecture, colle déjà le lien suivant. La liste reste si tu fermes la page.
 2. Choisis **toi-même le ou les comptes** : rien n'est coché d'avance. Sous chaque compte, une barre montre où en est son objectif du jour (vide = tout reste à faire, verte = terminé). Les comptes les moins avancés sont en premier. Un compte bloqué, en pause ou éteint ne peut pas être coché.
-3. Le logiciel ne choisit jamais une variante au hasard : « Lancer » est bloqué tant qu'une variante manque (encadré orange).
+3. Clique aussi sur **les photos qui montrent le vrai article** (toutes celles du site sont proposées, 12 au maximum) : l'IA ne
+   s'appuie que sur celles-là. Si tu n'en choisis aucune, le tri automatique s'en charge. Le logiciel ne choisit jamais une variante au hasard : « Lancer » est bloqué tant qu'une variante manque (encadré orange).
 4. Clique sur **Lancer**, puis ferme le site si tu veux : texte, prix et photos API (si « Photos automatiques » est coché dans Réglages) se font sur le serveur, et les annonces arrivent dans « Ma journée » pour être vérifiées. Si le serveur redémarre, les photos reprennent toutes seules.
 
 **Limite Shein** : Shein bloque la lecture depuis le serveur. Ce sont les Chrome avec l'extension Vinted Auto qui lisent les fiches (5 par 5). Garde Chrome ouvert sur MONEYMAKER : il lit tout seul, même site fermé. Le voyant « Lecteur Shein » (Nouvelle annonce et Ma journée) dit si un Chrome lit en ce moment, combien de liens attendent, et si Shein demande son puzzle : il faut alors le résoudre dans l'onglet Shein ouvert sur ce PC.
@@ -97,6 +98,19 @@ pour voir si les photos ont bien été prises dedans ; la fiche Shein (photos, v
 - ⚑ **Signaler à Ethan** (« Flag to Ethan », S), ⏭ **Passer** (→).
 
 Toi, tu as l'onglet **👥 Équipe** (voir « Ma journée »). Sur la fiche d'une annonce pas encore vérifiée, un bouton « C'est bon » te permet de la valider toi-même.
+
+## Modifier une annonce déjà en ligne
+
+**Articles › Sur Vinted** : toutes les annonces des comptes actifs (jamais un compte banni ou éteint), relues chaque heure.
+Cherche par SKU, titre ou numéro, filtre par compte, état ou lien Shein, puis clique sur l'annonce.
+
+- **Prix** : change directement sur Vinted, l'annonce garde ses vues et ses favoris.
+- **Photos, titre, description** : Vinted Auto prépare une annonce corrigée (même formulaire : variante, photos de référence,
+  texte). Rien ne part tant que tu n'as pas cliqué sur **Remplacer sur Vinted** : la nouvelle annonce est publiée, puis
+  l'ancienne est supprimée une fois la nouvelle en ligne. Les vues et les favoris de l'ancienne sont perdus, car Scalency ne
+  sait pas changer les photos ni le texte d'une annonce en ligne.
+- **SKU ou lien inconnu** : colle le lien Shein de l'article quand il est demandé.
+- **Extension 3.10** : à installer pour voir toutes les photos de la fiche (30 au maximum) et celles de chaque variante.
 
 ## Best-sellers : tes propres ventes
 
@@ -148,7 +162,7 @@ Vinted tout seul** : tu décides.
   article dans Vinted Auto partent aussi du nouveau prix Shein.
 - **Vu** cache l'alerte tant que rien ne change. Pour un prix, le nouveau devient la référence.
 - **Rythme** : une fiche toutes les 5 minutes, chaque article environ une fois par jour, dans un Chrome ouvert avec l'extension
-  (3.9 conseillée : elle voit aussi les articles retirés de la vente). Si Shein demande une vérification, pause de 4 heures.
+  (3.10 conseillée : elle voit aussi les articles retirés de la vente). Si Shein demande une vérification, pause de 4 heures.
 - **Pas vérifiés** : les articles Temu et les annonces sans lien Shein connu (leur nombre est affiché).
 - Variante inconnue : seul un article entièrement épuisé est signalé, rien n'est deviné.
 

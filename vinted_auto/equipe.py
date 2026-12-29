@@ -60,7 +60,7 @@ def debut_jour() -> float:
 
 def _sql_a_verifier():
     return ("FROM annonces WHERE statut IN ('prete', 'echec') AND photo_face != '' AND photo_dos != '' "
-            "AND COALESCE(verif, '') = ''")
+            "AND COALESCE(verif, '') = '' AND remplace_vinted_id = ''")
 
 
 def nb_a_verifier() -> int:
