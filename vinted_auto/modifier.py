@@ -352,6 +352,11 @@ def _finir(a: dict):
     if not n or n.get("status") == "deleted" and not n.get("replaced_by"):
         db.maj("annonces", i, modif_info="Nouvelle annonce publiée, pas encore vue par Scalency : l'ancienne attend.")
         return
+    if n.get("status") == "inactive" and not n.get("sold") and not n.get("replaced_by"):
+        # Mode vacances ou annonce cachée par Vinted : tant que la nouvelle n'est pas visible, l'ancienne reste
+        db.maj("annonces", i, modif_info="Nouvelle annonce publiée mais masquée sur Vinted (mode vacances ?) : l'ancienne est gardée "
+               "tant que la nouvelle n'est pas visible.")
+        return
     x = actuelle(vieille)
     if x and str(x["id"]) == neuve:
         return

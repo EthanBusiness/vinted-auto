@@ -109,6 +109,9 @@ Cherche par SKU, titre ou numéro, filtre par compte, état ou lien Shein, puis 
   texte). Rien ne part tant que tu n'as pas cliqué sur **Remplacer sur Vinted** : la nouvelle annonce est publiée, puis
   l'ancienne est supprimée une fois la nouvelle en ligne. Les vues et les favoris de l'ancienne sont perdus, car Scalency ne
   sait pas changer les photos ni le texte d'une annonce en ligne.
+- **Quitter et revenir** : tout ce qui est enregistré reste sur le serveur ; bouton « Reprendre » dans la liste. Le site prévient
+  avant de quitter avec un changement pas enregistré.
+- **Mode vacances** : enlève-le avant de remplacer. L'ancienne annonce n'est supprimée que si la nouvelle est visible.
 - **SKU ou lien inconnu** : colle le lien Shein de l'article quand il est demandé.
 - **Extension 3.10** : à installer pour voir toutes les photos de la fiche (30 au maximum) et celles de chaque variante.
 

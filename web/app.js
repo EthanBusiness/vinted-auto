@@ -206,6 +206,7 @@ function rendreMenu(page) {
 }
 function naviguer() {
   clearInterval(ETAT.minuteur);
+  ETAT.texteModifie = ETAT.choixEnCours = false;
   if (!ETAT.role) return;
   var h = lireHash();
   var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, envoi: pageEnvoi, dispo: pageDispo, verification: pageVerification };
@@ -1151,10 +1152,9 @@ function pageArticle(h) {
       var corps = { prix: $("#prix").value, status_id: $("#etat").value, package_size_id: $("#colis").value, color_ids: $$("#couleurs input:checked").map(function (c) { return Number(c.value); }) };
       if (catChoisie) corps.catalog_id = catChoisie;
       if ($("#taille").value !== taille0) corps.taille = $("#taille").value;
-      else {
-        if ($("#titre").value !== titre0) corps.titre = $("#titre").value;
-        if ($("#description").value !== desc0) corps.description = $("#description").value;
-      }
+      // Un texte tapé à la main est toujours gardé, même si la taille change en même temps
+      if ($("#titre").value !== titre0) corps.titre = $("#titre").value;
+      if ($("#description").value !== desc0) corps.description = $("#description").value;
       api("POST", "/api/annonces/" + id, corps).then(function () { toast(L("Enregistré ✔", "Saved ✔")); charger(); }).catch(function (e) { toast(e.message, 6000); });
     };
     $("#regen").onclick = function () {
@@ -1164,6 +1164,7 @@ function pageArticle(h) {
   }
   // Variante et photos du site : choisies ensemble, puis enregistrées d'un clic (rien ne se refait avant)
   function brancherChoix(a) {
+    ETAT.texteModifie = false;
     if (!$("#photosGrille")) return;
     var vs = (a.fiche.variantes || []).length > 1 ? a.fiche.variantes : [], attend = a.statut === "variante";
     var variante = a.variante, photos = (a.photos_choisies || []).slice(), initial = JSON.stringify([variante, photos.slice().sort()]);
@@ -1229,6 +1230,7 @@ function actions(a) {
   var b = "";
   if (a.modif && ["a_photographier", "prete", "echec", "annulee"].indexOf(a.statut) >= 0) {
     return '<div class="alerte orange">' + L("Vinted Auto met en ligne la nouvelle annonce, puis supprime l'ancienne une fois la nouvelle visible. Les vues et les favoris de l'ancienne sont perdus.", "Vinted Auto posts the new listing, then deletes the old one once the new one is visible. The old listing's views and favourites are lost.") + "</div>" +
+      ((a.modif.ancienne || {}).etat === "masquee" ? '<div class="alerte orange">' + L("Cette annonce était masquée à l'ouverture de la modification. Si le compte est en mode vacances, enlève-le avant de remplacer : sinon Vinted peut refuser la nouvelle annonce ou la masquer. Ton travail est gardé ici, tu peux revenir plus tard.", "This listing was hidden when you opened the edit. If the account is in holiday mode, turn it off before replacing: otherwise Vinted may refuse or hide the new listing. Your work is kept here, you can come back later.") + "</div>" : "") +
       '<div class="ligne">' + (a.statut === "a_photographier" ? '<p class="aide">' + L("Il faut d'abord les photos.", "The photos are needed first.") + "</p>" : '<button class="principal gros" id="remplacer">' + L("Remplacer sur Vinted", "Replace on Vinted") + '</button> <button id="essai">' + L("Essai à blanc", "Dry run") + "</button> ") +
       (a.statut === "echec" && /Doublon/.test(a.erreur) ? '<button id="forcer">' + L("Publier quand même (ce n'est pas un doublon)", "Publish anyway (it's not a duplicate)") + "</button> " : "") +
       (a.statut === "echec" && /^À vérifier sur Vinted/.test(a.erreur) ? '<button id="forcer">' + L("La nouvelle n'est pas sur Vinted : la renvoyer", "The new one is not on Vinted: send it again") + "</button> " : "") +
@@ -1258,6 +1260,7 @@ function brancherActions(a, recharger) {
     api("POST", "/api/verif/" + id, { decision: "ok" }).then(function (r) { toast(r.message, 5000); rafraichirEtat(); recharger(); }).catch(function (e) { toast(e.message, 6000); });
   };
   if ($("#remplacer")) $("#remplacer").onclick = function () {
+    if (resteAEnregistrer()) return toast(L("Enregistre d'abord tes changements (texte ou photos choisies).", "Save your changes first (text or chosen photos)."), 6000);
     if (!confirm(L("Remplacer l'annonce sur Vinted ?\n\nLa nouvelle est publiée sur ", "Replace the listing on Vinted?\n\nThe new one is posted on ") + a.compte + L(", puis l'ancienne est supprimée. Ses vues et ses favoris sont perdus.", ", then the old one is deleted. Its views and favourites are lost."))) return;
     var b = this; b.disabled = true;
     api("POST", "/api/annonces/" + id + "/remplacer").then(function (r) { toast(L(r.message, "Done ✔ Follow its status here."), 7000); setTimeout(recharger, 1500); }).catch(function (e) { toast(e.message, 9000); b.disabled = false; });
@@ -1803,6 +1806,16 @@ function demarrer() {
   }).catch(function (e) { if (ETAT.role === null && /Connecte|sign in/i.test(e.message)) return; $("#page").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
 }
 window.addEventListener("hashchange", naviguer);
+// Fiche d'un article : prévenir avant de partir avec un texte ou un choix de photos pas encore enregistré
+function resteAEnregistrer() { return lireHash().page === "article" && !!(ETAT.texteModifie || ETAT.choixEnCours); }
+function texteChange(e) { if (e.target.closest && e.target.closest("#titre, #description, #prix, #taille, #etat, #colis, #couleurs, #catsel") && $("#enreg")) ETAT.texteModifie = true; }
+document.addEventListener("input", texteChange);
+document.addEventListener("change", texteChange);
+document.addEventListener("click", function (e) {
+  var lien = e.target.closest && e.target.closest('a[href^="#"]');
+  if (lien && resteAEnregistrer() && !confirm(L("Tu as des changements pas encore enregistrés sur cette page. Quitter sans les garder ?", "You have unsaved changes on this page. Leave without keeping them?"))) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+window.addEventListener("beforeunload", function (e) { if (resteAEnregistrer()) { e.preventDefault(); e.returnValue = ""; } });
 $("#langue").onclick = changerLangue;
 $("#theme").onclick = changerTheme;
 majBoutons();
