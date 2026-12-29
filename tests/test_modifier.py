@@ -162,6 +162,10 @@ assert lire(aid)["statut"] == "publiee" and neuve
 modifier.finir()                                # Scalency ne voit pas encore la nouvelle
 assert "supprimees" not in faux.JOURNAL and "attend" in lire(aid)["modif_info"]
 assert atelier.attend_suppression(lire(aid)) and atelier.supprimer_produit(pid)["gardes"] == 1
+faux.ITEMS_LUS[neuve] = item(neuve, "vt-1", "Nouvelle", "inactive")
+db.ex("UPDATE annonces SET maj = 0 WHERE id = ?", (aid,))
+modifier.finir()                                # compte en mode vacances : la nouvelle est masquée, l'ancienne reste
+assert "supprimees" not in faux.JOURNAL and "masquée" in lire(aid)["modif_info"] and lire(aid)["modif_etat"] == "validee"
 faux.ITEMS_LUS[neuve] = item(neuve, "vt-1", "Nouvelle", "active")
 modifier.finir()
 assert "supprimees" not in faux.JOURNAL         # une vérification toutes les 10 minutes
