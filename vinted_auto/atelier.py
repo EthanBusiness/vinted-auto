@@ -328,7 +328,8 @@ def photos_du_site(fiche: dict) -> list:
 
 def photos_valides(fiche: dict, photos_voulues) -> list:
     """Les photos demandées, seulement si elles sont bien sur la fiche, sans doublon."""
-    connues = {x["url"] for x in photos_du_site(fiche)}
+    from . import avis
+    connues = {x["url"] for x in photos_du_site(fiche)} | avis.urls(fiche)
     choix = [u for u in dict.fromkeys(str(x) for x in photos_voulues or []) if u in connues]
     if len(choix) > MAX_PHOTOS_CHOISIES:
         raise ValueError(f"Choisis {MAX_PHOTOS_CHOISIES} photos au plus : l'IA n'en accepte pas davantage.")
@@ -519,7 +520,8 @@ def recevoir_fiche(produit_id: int, donnees: dict):
     if ancienne.get("variante_choisie") and not fiche["variante_choisie"] and \
             ancienne["variante_choisie"] in {v["nom"] for v in fiche["variantes"]}:
         fiche["variante_choisie"] = ancienne["variante_choisie"]     # relecture : on garde ton choix
-    encore = {x["url"] for x in photos_du_site(fiche)}
+    from . import avis
+    encore = {x["url"] for x in photos_du_site(fiche)} | avis.urls(fiche)
     gardees = [u for u in ancienne.get("photos_choisies") or [] if u in encore]
     if gardees and fiche["goods_id"] == ancienne.get("goods_id"):
         fiche["photos_choisies"] = gardees
@@ -619,11 +621,12 @@ def preparer_liens(texte: str) -> list:
 
 def etat_lien(p: dict) -> dict:
     """Ce que la page Nouvelle annonce montre pour un lien préparé."""
+    from . import avis
     fiche = json.loads(p.get("donnees") or "{}")
     r = {"id": p["id"], "lien": p["lien"], "statut": p["statut"], "erreur": p.get("erreur") or "",
          "lance": not p.get("brouillon"), "titre": fiche.get("titre", ""), "prix": fiche.get("prix") or 0,
          "couleur": fiche.get("couleur", ""), "image": (fiche.get("images") or [""])[0],
-         "photos": photos_du_site(fiche), "variantes": fiche.get("variantes") or [], "couleurs_dispo": fiche.get("couleurs_dispo") or [],
+         "photos": photos_du_site(fiche), "avis": avis.pour_fiche(fiche), "variantes": fiche.get("variantes") or [], "couleurs_dispo": fiche.get("couleurs_dispo") or [],
          "variante_choisie": (variante_de(fiche, demande_du_produit(p)) or {}).get("nom", "") if fiche else ""}
     if p["statut"] == "lu":
         deja = comptes_deja_pris(p["lien"])
@@ -1016,6 +1019,10 @@ def refaire_prompts(annonce_id: int):
         ligne = ("\n\nPHOTOS DE RÉFÉRENCE : les photos de l'article jointes ont été choisies une par une par le vendeur, parce "
                  "qu'elles montrent le VRAI article reçu. Reproduis l'article exactement comme sur ces photos-là, sans l'embellir "
                  "et sans rien y ajouter ; ignore les flèches, cotes, chiffres et textes éventuellement dessinés dessus.")
+        from . import avis
+        if avis.urls(fiche) & set(fiche["photos_choisies"]):
+            ligne += (" Certaines ont été prises chez eux par des clients : elles servent uniquement à voir l'article réel. Ne reprends "
+                      "ni leur décor, ni leur lumière, ni leur cadrage, ni les personnes, ni l'emballage.")
         face, dos = face + ligne, dos + ligne
     db.maj("annonces", annonce_id, prompt_face=face, prompt_dos=dos)
 
@@ -1143,7 +1150,7 @@ def retirer_image(produit_id: int, url: str, remettre=False):
     if remettre:
         exclues.discard(url)
     else:
-        if url not in {x["url"] for x in photos_du_site(fiche)}:
+        if url not in {x["url"] for x in photos_du_site(fiche)} and url not in (fiche.get("photos_choisies") or []):
             raise ValueError("Image inconnue.")
         choisies = fiche.get("photos_choisies") or []
         if choisies == [url]:

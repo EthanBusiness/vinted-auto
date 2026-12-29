@@ -15,6 +15,9 @@
     if (ev.data.type === "panier") {
       chrome.runtime.sendMessage({ type: "panier", site: location.origin });
     }
+    if (ev.data.type === "avis") {
+      chrome.runtime.sendMessage({ type: "avis", site: location.origin });
+    }
     if (ev.data.type === "lire") {
       chrome.runtime.sendMessage({ type: "lire", produits: ev.data.produits || [], site: location.origin });
     }
