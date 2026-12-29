@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import agent, atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, recherche, reseau, scalency, transfert, ventes, equipe, panier, envoi
+from . import atelier, chatgpt, chauffage, compta, config, db, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -339,8 +339,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.verifier_ecriture()
             if chemin == "/api/connexion" and methode == "POST":
                 return self.connexion()
-            if chemin.startswith("/api/agent/pc/") and methode == "POST":      # logiciel Agent Vinted : son propre jeton
-                return agent.pc(self, chemin)
             role = self.role()
             if not role:
                 raise Refus("Connecte-toi d'abord.", 401)
@@ -1526,8 +1524,6 @@ ROUTES += compta.ROUTES   # onglet « Comptabilité » : Ethan seul
 ROUTES += panier.ROUTES   # onglet « À acheter » : Ethan seul
 ROUTES += envoi.ROUTES    # onglet « Envoi » : Ethan seul
 ROUTES += dispo.ROUTES    # onglet « Stock Shein » : Ethan seul
-ROUTES += agent.ROUTES    # onglet « Test agent » : Ethan seul
-ROUTES += recherche.ROUTES    # onglet « Recherche produits » : Ethan seul
 ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'employée (vérifier, remettre, sourcer)
 
 # Actions faites sur le site qui apparaissent dans le journal du tableau de bord (code -> libellé dans app.js)

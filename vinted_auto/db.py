@@ -120,14 +120,6 @@ CREATE TABLE IF NOT EXISTS dispo_prix (
     absente_le REAL DEFAULT 0,              -- annonce plus en ligne (vendue, republiée) depuis
     auto INTEGER DEFAULT 0                  -- 1 = prix remis tout seul après une republication
 );
--- Onglet « Test agent » : ordres donnés au logiciel du PC (agent.py). etat : attente / en_cours / fait / deja / echec / bloque / incertain / abandonne
-CREATE TABLE IF NOT EXISTS agent_ordres (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, commande TEXT, compte TEXT, titre TEXT DEFAULT '', acheteur TEXT DEFAULT '',
-    conversation TEXT, etat TEXT DEFAULT 'attente', message TEXT DEFAULT '', cree REAL, maj REAL
-);
--- Onglet « Recherche produits » (recherche.py) : une ligne par recherche ; donnees = niches, produits et prix trouvés (JSON).
--- L'état est celui du dernier ordre donné au PC (agent_ordres, type « recherche », commande = numéro de la recherche)
-CREATE TABLE IF NOT EXISTS recherches (id INTEGER PRIMARY KEY AUTOINCREMENT, cree REAL, maj REAL, donnees TEXT);
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
 """
@@ -161,9 +153,6 @@ REGLAGES_DEFAUT = {
     "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
     "panier_etat": "{}",         # onglet « À acheter » : où en est le remplissage du panier Shein (JSON)
     "envoi_session": "{}",       # onglet « Envoi » : dernier lot de bordereaux, dans l'ordre d'impression (JSON)
-    "agent_jeton": "",           # onglet « Test agent » : empreinte du jeton du PC relié
-    "agent_cle": "",             # clé de liaison en attente (empreinte et fin de validité, JSON)
-    "agent_compte": "",          # compte Vinted du dernier logiciel relié
     "menage_photos": "0",        # 1 = chaque jour, supprimer de Supabase les photos qui ne servent plus (vinted_auto/menage.py)
     "menage_dernier": "0",       # date du dernier ménage
     "note_employee": "",         # note affichée en haut de « Ma journée » jusqu'à ce qu'Ethan l'efface
