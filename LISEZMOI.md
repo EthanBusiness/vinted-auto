@@ -165,6 +165,28 @@ emballées ou d'une autre version sont rangées dans « Écartées », avec la r
   le fait jamais à ta place.
 - **Temu** met la couleur et la taille dans la même variante : pour « Kaki / M », on prend les avis de tous ceux qui ont acheté le Kaki.
 
+### Recherche produits
+
+Onglet **Recherche produits** (extension 3.16). Tu écris ce que tu veux aujourd'hui, tu choisis low, mid ou high ticket, et
+**Lancer la recherche**. Le Chrome qui fait les tâches automatiques ouvre les pages de résultats Shein et Temu, puis la fiche et les avis
+de chaque article, lentement exprès. La sélection se remplit au fur et à mesure ; tu peux fermer la page.
+
+- **Tes critères**, tous modifiables : note au-dessus de 4,5, 1 000 ventes et 50 avis sur Temu, 100 avis sur Shein (Shein n'affiche pas
+  ses ventes), 2 bonnes photos de clients. Low ticket : achat jusqu'à 6 € ; mid : 6 à 15 € ; high : 15 à 60 €.
+- **Choisir** les articles qui te plaisent (la variante conseillée est la mieux montrée par les clients), puis les comptes, puis **Préparer**.
+- Puzzle Shein ou Temu : fais-le dans l'onglet ouvert. Sans réponse en 20 minutes, la recherche se met en pause, puis **Reprendre**.
+
+### Choix automatique de la variante et des photos
+
+Pour les articles choisis dans la recherche, et pour les liens collés (case cochée d'office en bas de « Nouvelle annonce ») : le logiciel
+lit les avis, prend la variante la mieux photographiée (ou la tienne si tu l'as choisie), puis compare de très près les photos des
+clients à celles de l'annonce. Elles correspondent : il mélange les deux. Un écart, même petit : il ne prend que celles des clients.
+
+- **Vérification** montre les photos sur lesquelles l'IA s'est appuyée, « Avis client » ou « Annonce », et ce que la comparaison a donné.
+- Un lien collé hors de tes critères est signalé, jamais bloqué. Aucune photo d'avis : l'annonce se fait et Vérification te prévient.
+- Avis illisibles : l'article attend dans Articles, avec un bouton pour réessayer.
+- Coût estimé : environ 0,10 € par article (pas par compte) pour la comparaison, faite par Claude Opus 5.6.
+
 ## Best-sellers : tes propres ventes
 
 Onglet **🏆 Best-sellers**. Toutes tes ventes lues dans Scalency (relues toutes seules toutes les heures, plus souvent quand
@@ -300,11 +322,11 @@ Le site fait seul, sans aucun PC : ventes (toutes les heures), comptes, suivi de
 Ce qui passe par Shein, Temu ou la session Scalency demande un Chrome ouvert avec l'extension : fiches collées, commandes
 Shein et Temu, stock, catégories, photos d'avis, « J'ai expédié ». Pour le confier au mini PC, toujours allumé :
 
-1. Sur le mini PC, dans Chrome : ouvre l'adresse en ligne (`….up.railway.app`), connecte-toi, page Extension, installe l'extension (3.15).
+1. Sur le mini PC, dans Chrome : ouvre l'adresse en ligne (`….up.railway.app`), connecte-toi, page Extension, installe l'extension (3.16).
 2. En bas de cette page : **Ce PC fait les tâches automatiques**.
 3. Dans ce même Chrome : connecte-toi à fr.shein.com, à temu.com et à app.scalencyai.com.
 4. Windows : mise en veille sur **Jamais**, et un raccourci de Chrome dans le dossier `shell:startup`. Laisse une fenêtre de Chrome ouverte.
-5. Sur le portable : mets aussi l'extension en 3.15 et recharge le site. Ne clique pas sur le bouton.
+5. Sur le portable : mets aussi l'extension en 3.16 et recharge le site. Ne clique pas sur le bouton.
 
 - Une fiche ou des photos d'avis lancées sur le portable s'ouvrent sur le portable, jamais en double. Portable fermé depuis 2 minutes :
   le mini PC finit les fiches. Les photos d'avis attendent le portable (l'onglet s'ouvre devant, avec parfois un puzzle).

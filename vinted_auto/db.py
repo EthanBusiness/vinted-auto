@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS dispo_prix (
     absente_le REAL DEFAULT 0,              -- annonce plus en ligne (vendue, republiée) depuis
     auto INTEGER DEFAULT 0                  -- 1 = prix remis tout seul après une republication
 );
--- Photos des avis Shein (avis.py), par article et variante ('' = tous les avis). etat : attente / lecture / verification / tri / fini / erreur
+-- Photos des avis Shein (avis.py), par article et variante ('' = tous les avis d'un article sans variante, '*' = toutes les variantes d'un coup, pour choix.py). etat : attente / lecture / verification / tri / fini / erreur
 CREATE TABLE IF NOT EXISTS avis_shein (
     id INTEGER PRIMARY KEY AUTOINCREMENT, goods_id TEXT, variante TEXT DEFAULT '', lien TEXT, produit_id INTEGER,
     etat TEXT DEFAULT 'attente', message TEXT DEFAULT '', photos TEXT DEFAULT '[]', quand REAL, UNIQUE(goods_id, variante)
@@ -132,6 +132,20 @@ CREATE TABLE IF NOT EXISTS a_verifier (
     id INTEGER PRIMARY KEY AUTOINCREMENT, cle TEXT UNIQUE, compte TEXT, titre TEXT, sku TEXT DEFAULT '', vues INTEGER DEFAULT 0,
     favoris INTEGER DEFAULT 0, prix REAL DEFAULT 0, categorie TEXT DEFAULT '', note TEXT DEFAULT '', vinted_id TEXT DEFAULT '',
     validee_le REAL DEFAULT 0, ajoutee_le REAL
+);
+-- Onglet « Recherche produits » (recherche.py). (« recherches » : table de l'ancien module, laissée telle quelle) criteres et pages = JSON ; etat : preparation / recherche / tri / lecture / pause / finie / arretee / erreur
+-- tache = ce qu'une extension fait en ce moment (« page-3 », « fiche-12 »), attend_ethan = 1 pendant un puzzle Shein ou Temu
+CREATE TABLE IF NOT EXISTS recherches_boutiques (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, demande TEXT DEFAULT '', criteres TEXT DEFAULT '{}', pages TEXT DEFAULT '[]',
+    etat TEXT DEFAULT 'preparation', message TEXT DEFAULT '', pc TEXT DEFAULT '', tache TEXT DEFAULT '', tache_le REAL DEFAULT 0,
+    attend_ethan INTEGER DEFAULT 0, cree REAL, maj REAL
+);
+-- Articles trouvés. etat : candidat / a_lire / lecture / tri / gardee / ecartee / choisie / refusee (« pas intéressé »)
+CREATE TABLE IF NOT EXISTS trouvailles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, recherche_id INTEGER, boutique TEXT, goods_id TEXT, lien TEXT, titre TEXT, image TEXT DEFAULT '',
+    prix REAL DEFAULT 0, note REAL DEFAULT 0, nb_avis INTEGER DEFAULT 0, ventes INTEGER, rang INTEGER DEFAULT 0,
+    etat TEXT DEFAULT 'candidat', raison TEXT DEFAULT '', variante TEXT DEFAULT '', fiche TEXT DEFAULT '', photos TEXT DEFAULT '[]',
+    produit_id INTEGER, cree REAL, maj REAL, UNIQUE(recherche_id, boutique, goods_id)
 );
 CREATE INDEX IF NOT EXISTS envois_compte ON envois(compte_id, quand);
 CREATE INDEX IF NOT EXISTS journal_quand ON journal(quand);
@@ -165,6 +179,7 @@ REGLAGES_DEFAUT = {
     "compta_lire_depuis": "",    # plus ancien encore, si Ethan a regardé une période d'avant
     "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
     "compta_lecture_temu": "{}",
+    "recherche_criteres": "{}",  # onglet « Recherche produits » : derniers critères d'Ethan (JSON, recherche.py)
     "pc_auto": "{}",             # PC choisi pour les tâches automatiques de l'extension (JSON, postes.py)
     "panier_etat": "{}",         # onglet « À acheter » : où en est le remplissage du panier Shein (JSON)
     "envoi_session": "{}",       # onglet « Envoi » : dernier lot de bordereaux, dans l'ordre d'impression (JSON)
@@ -221,6 +236,9 @@ COLONNES_AJOUTEES = {
                  # 1 = si plusieurs variantes et aucune précisée, le logiciel en choisit une tout seul (ajout en masse)
                  "variante_auto": "INTEGER DEFAULT 0",
                  "variante_auto_faite": "TEXT DEFAULT ''",   # variante choisie toute seule (montrée à la vérification)
+                 # Le logiciel choisit la variante et les photos d'après les avis (choix.py) : '' = non, avis = avis à lire,
+                 # pret = avis lus, fait = choisi
+                 "choix_auto": "TEXT DEFAULT ''",
                  "pc": "TEXT DEFAULT ''"},               # PC d'où la lecture est lancée (postes.py)
     "achats": {"boutique": "TEXT DEFAULT 'shein'"},
     "dispo": {"boutique": "TEXT DEFAULT 'shein'"},      # shein / temu

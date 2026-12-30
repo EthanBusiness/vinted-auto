@@ -1,6 +1,7 @@
-"""Appels à Claude Haiku 5.5 (le modèle le moins cher) pour les textes."""
+"""Appels à Claude : Haiku 5.5 (le moins cher) partout, Opus 5.6 pour la seule comparaison des photos d'avis et de l'annonce."""
 import json
 import random
+import re
 
 from . import config, db
 from .vinted import COULEURS, MATIERES
@@ -9,6 +10,9 @@ MODELE = "claude-haiku-5-5"
 # Prix en dollars par million de jetons (Claude Haiku 5.5, prompts < 100k jetons)
 PRIX_ENTREE, PRIX_SORTIE = 0.10, 0.50
 PRIX_CACHE_LU, PRIX_CACHE_ECRIT = 0.01, 0.125
+# Seulement pour comparer les photos d'avis à celles de l'annonce : des écarts minimes, une fois par article (pas par compte)
+MODELE_PRECIS = "claude-opus-5-6"
+PRIX_PRECIS = (4.0, 20.0, 0.20, 5.0)            # entrée, sortie, cache lu, cache écrit
 
 
 class ErreurIA(Exception):
@@ -23,17 +27,18 @@ def _client():
     return anthropic.Anthropic(api_key=cle, max_retries=3, timeout=120)
 
 
-def _cout(usage) -> float:
+def _cout(usage, modele=MODELE) -> float:
     g = lambda n: getattr(usage, n, 0) or 0
-    return (g("input_tokens") * PRIX_ENTREE + g("output_tokens") * PRIX_SORTIE
-            + g("cache_read_input_tokens") * PRIX_CACHE_LU + g("cache_creation_input_tokens") * PRIX_CACHE_ECRIT) / 1e6
+    entree, sortie, lu, ecrit = PRIX_PRECIS if modele == MODELE_PRECIS else (PRIX_ENTREE, PRIX_SORTIE, PRIX_CACHE_LU, PRIX_CACHE_ECRIT)
+    return (g("input_tokens") * entree + g("output_tokens") * sortie
+            + g("cache_read_input_tokens") * lu + g("cache_creation_input_tokens") * ecrit) / 1e6
 
 
-def _appel(quoi, **params):
+def _appel(quoi, modele=MODELE, **params):
     import anthropic
     client = _client()
     try:
-        r = client.messages.create(model=MODELE, **params)
+        r = client.messages.create(model=modele, **params)
     except anthropic.AuthenticationError:
         raise ErreurIA("Claude refuse la clé Anthropic : vérifie-la dans Réglages.")
     except anthropic.PermissionDeniedError:
@@ -49,12 +54,14 @@ def _appel(quoi, **params):
         raise ErreurIA(f"Claude est indisponible pour le moment ({e.status_code}). Réessaie plus tard.")
     except anthropic.APIConnectionError:
         raise ErreurIA("Impossible de joindre Claude : vérifie ta connexion internet.")
-    usd = _cout(r.usage)
+    usd = _cout(r.usage, modele)
     db.ajouter_cout(usd, quoi)
     if r.stop_reason == "refusal":
         raise ErreurIA("Claude a refusé de traiter cet article.")
     if r.stop_reason == "max_tokens":
         raise ErreurIA("La réponse de Claude a été coupée (trop longue). Réessaie.")
+    if r.stop_reason == "schema_enforcement_failed":
+        raise ErreurIA("Claude a mal formé sa réponse. Réessaie.")
     texte = "".join(b.text for b in r.content if b.type == "text")
     return texte, usd
 
@@ -621,6 +628,86 @@ def trier_photos_avis(reference, images: list, produit: str, variante: str, autr
     except ValueError:
         raise ErreurIA("Réponse illisible pour le tri des photos d'avis.")
     return {x["numero"]: (bool(x["bonne"]), str(x["raison"] or "")[:80]) for x in lignes if 0 <= x["numero"] < len(images)}
+
+
+def comparer_photos(annonce: list, avis: list, produit: str, variante: str, autres: list) -> dict:
+    """Le vrai article (photos de clients) face aux photos de l'annonce, au détail près, puis le choix des photos de référence.
+    -> {"fidele": bool, "raison": str, "annonce": [indices], "avis": [indices]}"""
+    import base64
+    bloc = lambda x: {"type": "image", "source": {"type": "base64", "media_type": x[1], "data": base64.b64encode(x[0]).decode()}}
+    contenu = [{"type": "text", "text": (
+        f"COMPARER_PHOTOS. Produit vendu en ligne : {produit[:200]}." + (f" Version vendue : {variante}." if variante else "")
+        + (f" Autres versions qui existent : {'; '.join(autres)}." if autres else "")
+        + "\nLes photos « Annonce » sont celles de la boutique : elles sont parfois embellies, faites par IA, ou montrent un autre article que "
+          "celui qui est livré. Les photos « Avis » ont été prises par des clients : elles montrent l'article RÉEL.")}]
+    for nom, liste in (("Annonce", annonce), ("Avis", avis)):
+        for i, x in enumerate(liste):
+            contenu += [{"type": "text", "text": f"{nom} {i} :"}, bloc(x)]
+    contenu.append({"type": "text", "text": (
+        "1. Compare très précisément l'article réel à celui de l'annonce. Les écarts sont parfois minimes : forme et proportions, nombre "
+        "d'éléments, couleur propre (en tenant compte de la lumière), matière, épaisseur, brillance, motif (taille, place, répétition), "
+        "coutures, bords, attaches, pieds, fermetures, boutons, inscriptions, taille par rapport aux objets autour.\n"
+        "Ne compte pas comme un écart ce qui vient seulement de la photo : lumière, angle, décor, froissement, qualité de l'appareil.\n"
+        "fidele = true si un acheteur qui a vu les photos de l'annonce reçoit bien exactement cet article. Au moindre écart réel de "
+        "l'article, ou si tu as un doute sérieux, fidele = false.\n"
+        "raison : une ou deux phrases en français, simples et concrètes (ce qui correspond, ou l'écart exact que tu as vu).\n"
+        "2. Choisis les photos de référence qui permettront à une IA d'image de reproduire l'article RÉEL à l'identique : 3 à 6 au total, "
+        "la plus utile en premier dans chaque liste. Une bonne photo est nette, bien éclairée, montre l'article en entier et dans la version "
+        "vendue ; ajoute si possible un autre côté ou un détail important. Évite deux photos presque pareilles.\n"
+        "- Si fidele = true : un mélange, avec au moins une photo « Avis » et au moins une photo « Annonce ». Écarte les images avec du texte, "
+        "un tableau des tailles, plusieurs versions côte à côte ou une autre version.\n"
+        "- Si fidele = false : uniquement des photos « Avis », liste annonce vide.\n"
+        "Réponds avec les numéros des photos.")})
+    numeros = {"type": "array", "items": {"type": "integer"}}
+    schema = {"type": "object", "additionalProperties": False, "required": ["fidele", "raison", "annonce", "avis"], "properties": {
+        "fidele": {"type": "boolean"}, "raison": {"type": "string"}, "annonce": numeros, "avis": numeros}}
+    texte, usd = _appel("comparaison avis / annonce", modele=MODELE_PRECIS, max_tokens=16000,
+                        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+                        messages=[{"role": "user", "content": contenu}])
+    try:
+        r = json.loads(texte)
+    except ValueError:
+        raise ErreurIA("Réponse illisible pour la comparaison des photos.")
+    bons = lambda l, n: [i for i in dict.fromkeys(l or []) if isinstance(i, int) and 0 <= i < n]
+    return {"fidele": bool(r.get("fidele")), "raison": str(r.get("raison") or "")[:500],
+            "annonce": bons(r.get("annonce"), len(annonce)), "avis": bons(r.get("avis"), len(avis))}
+
+
+def mots_de_recherche(demande: str, prix: str, nombre: int = 6) -> list:
+    """Ce qu'Ethan veut aujourd'hui -> les mots à taper sur Shein et Temu."""
+    schema = {"type": "object", "additionalProperties": False, "required": ["recherches"],
+              "properties": {"recherches": {"type": "array", "items": {"type": "string"}}}}
+    texte, usd = _appel(
+        "recherche de produits", max_tokens=2000, output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        messages=[{"role": "user", "content":
+                   "MOTS_RECHERCHE. Un revendeur Vinted (France) cherche des articles à revendre sur Shein et Temu. Écris "
+                   f"{nombre} recherches en français, de 2 à 4 mots, comme on les tape dans la barre de recherche de ces sites. Elles doivent "
+                   "toutes répondre à sa demande, et montrer des articles différents les uns des autres (types d'articles précis, pas des mots "
+                   "vagues). Évite les marques et les personnages sous licence. S'il ne précise rien, choisis des articles qui se vendent bien "
+                   f"sur Vinted en ce moment.\nPrix d'achat voulu : {prix}.\nSa demande : " + (demande.strip()[:500] or "aucune précision")}])
+    try:
+        l = json.loads(texte).get("recherches") or []
+    except ValueError:
+        raise ErreurIA("Réponse illisible pour les mots de recherche.")
+    return list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip()[:60] for x in l if str(x).strip()))[:nombre]
+
+
+def trier_resultats(demande: str, articles: list) -> set:
+    """articles = [(numéro, titre, prix)] -> numéros de ceux qui répondent à la demande, sans doublon."""
+    schema = {"type": "object", "additionalProperties": False, "required": ["gardes"],
+              "properties": {"gardes": {"type": "array", "items": {"type": "integer"}}}}
+    texte, usd = _appel(
+        "recherche de produits", max_tokens=6000, output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        messages=[{"role": "user", "content":
+                   "TRI_RECHERCHE. Un revendeur Vinted cherche des articles à revendre. Parmi ces résultats Shein et Temu, donne les numéros de "
+                   "ceux qui répondent à sa demande. Écarte ceux qui n'ont rien à voir, les copies de marques et les personnages sous licence, "
+                   "et si deux lignes sont clairement le même article, garde la première.\nSa demande : "
+                   + (demande.strip()[:500] or "aucune précision, tout ce qui se revend bien") + "\n\n"
+                   + "\n".join(f"{n}. {t[:140]} ({p:.2f} €)" for n, t, p in articles)}])
+    try:
+        return {int(x) for x in json.loads(texte).get("gardes") or []}
+    except ValueError:
+        raise ErreurIA("Réponse illisible pour le tri des résultats.")
 
 
 def choisir_attributs(article: dict, attributs: list) -> dict:

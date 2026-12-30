@@ -148,6 +148,15 @@ function extraireFicheShein() {
       if (ci[pi.cat_id] && ci[pi.cat_id].category_name) cat = ci[pi.cat_id].category_name;
     } catch (e) { /* rien */ }
 
+    // Note et nombre d'avis (Shein ne donne pas ses ventes) : bloc « aggregateRating » de la page, relevé le 2026-12-30
+    var noteShein = "", nbAvisShein = null;
+    document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
+      var a = /"aggregateRating"\s*:\s*(\{[^}]*\})/.exec(s.textContent || "");
+      if (!a || nbAvisShein !== null) return;
+      noteShein = (/"ratingValue"\s*:\s*"?([\d.]+)/.exec(a[1]) || [])[1] || "";
+      nbAvisShein = (/"reviewCount"\s*:\s*"?(\d+)/.exec(a[1]) || [])[1] || null;
+    });
+
     var h1 = document.querySelector("h1");
     var lien = location.origin + location.pathname;
     return {
@@ -169,6 +178,7 @@ function extraireFicheShein() {
       en_vente: String(pi.is_on_sale == null ? "" : pi.is_on_sale),      // « 0 » = article retiré de la vente
       stock_total: pi.stock,
       variante_choisie: varianteChoisie,
+      note: noteShein, nb_avis: nbAvisShein,
       couleurs_dispo: couleursDispo.slice(0, 30),
       description: String(desc.goods_desc || "").replace(/<[^>]+>/g, " ").slice(0, 3000)
     };
@@ -269,8 +279,10 @@ function extraireFicheTemu() {
       var deLaVariante = function (test) { return laVariante ? (laVariante.specs.filter(function (x) { return test(x.specKey); })[0] || {}).specValue || "" : ""; };
       var couleursTemu = uniques([].concat.apply([], vs.map(function (v) { return v.specs.filter(function (x) { return /couleur|colou?r/i.test(x.specKey || ""); }).map(function (x) { return x.specValue; }); })));
       var fil = (st.crumbOptList || []).map(function (c) { return c && c.optName; }).filter(Boolean);
+      var avisTemu = (st.review || {}).reviewData || {};
       return {
         pret: true, source: "temu",
+        note: avisTemu.goodsScore, nb_avis: avisTemu.reviewNum, ventes: art.soldQuantity,
         lien: location.origin + location.pathname + (/-g-\d{6,}\.html/.test(location.pathname) ? "" : "?goods_id=" + (art.goodsId || gid)),
         goods_id: String(art.goodsId || gid), sku: String(art.goodsId || gid),
         titre: String(art.goodsName).trim(),

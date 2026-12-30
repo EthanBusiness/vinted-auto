@@ -121,6 +121,9 @@ async function apiGet(chemin) { const r = await fetch(URL_SITE.slice(0, -1) + ch
     await page.click('[data-type="vetement"]');
     await page.click('.cc[value="vt-1"]');
     await page.click('.cc[value="vt-2"]');
+    // Choix à la main (le choix automatique, coché d'office, est vérifié dans test_recherche.js)
+    if (!(await page.isChecked("#toutSeul"))) throw new Error("le choix automatique doit être coché d'office");
+    await page.uncheck("#toutSeul");
     await page.click("#go");
     await page.waitForSelector("#res .erreur");
     if (!/variante/.test(await page.textContent("#res"))) throw new Error("Lancer sans variante choisie n'est pas bloqué");

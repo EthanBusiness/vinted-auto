@@ -3,6 +3,8 @@ Claude (API Anthropic), Scalency, Supabase et une fiche Shein (copie de la vraie
 
 Lancement : python tests/faux_services.py 8765
 """
+import hashlib
+import io
 import json
 import re
 import sys
@@ -101,6 +103,17 @@ def reponse_claude(corps):
         c = corps["messages"][0]["content"]
         vues = [(int(x["text"][6:-2]), base64.b64decode(c[k + 1]["source"]["data"])) for k, x in enumerate(c) if re.fullmatch(r"Photo \d+ :", x.get("text", ""))]
         texte = json.dumps({"photos": [{"numero": n, "bonne": b"flou" not in o, "raison": "photo floue" if b"flou" in o else ""} for n, o in vues]})
+    elif fmt and "COMPARER_PHOTOS" in texte_user:
+        JOURNAL.setdefault("comparaisons", []).append(corps.get("model"))
+        n = lambda q: len(re.findall(q + r" \d+ :", texte_user))
+        trompeur = "trompeur" in texte_user.lower()
+        texte = json.dumps({"fidele": not trompeur, "raison": "Le pied est en plastique, pas en bois comme sur l'annonce." if trompeur else "Même forme, même couleur, mêmes attaches.",
+                            "annonce": [] if trompeur else [0], "avis": list(range(min(3, n("Avis"))))})
+    elif fmt and "MOTS_RECHERCHE" in texte_user:
+        texte = json.dumps({"recherches": ["griffoir chat", "coussin chat"]})
+    elif fmt and "TRI_RECHERCHE" in texte_user:
+        t = corps["messages"][0]["content"]
+        texte = json.dumps({"gardes": [int(x) for x, titre in re.findall(r"^(\d+)\. (.*)$", t, re.M) if "hors sujet" not in titre.lower()]})
     elif fmt and "PHOTOS_VARIANTE" in texte_user:
         nb = sum(1 for b in corps["messages"][0]["content"] if b.get("type") == "text" and b.get("text", "").startswith("Photo "))
         texte = json.dumps({"photos_variante": list(range(nb))[:1]})
@@ -249,6 +262,11 @@ class H(BaseHTTPRequestHandler):
             return vinted_get(self, p, q)
         if p.startswith("/images"):   # fausses photos produit Shein (img.ltwebstatic.com)
             JOURNAL.setdefault("images", []).append(p)
+            if "/reel/" in p:                 # vraie image (la comparaison des photos l'ouvre), avec son nom à la suite
+                from PIL import Image
+                t = io.BytesIO()
+                Image.new("RGB", (600, 800), "#" + hashlib.md5(p.encode()).hexdigest()[:6]).save(t, "JPEG")
+                return self.rep(200, brut=t.getvalue() + p.encode() + b"\x00" * 600, type_c="image/jpeg")
             return self.rep(200, brut=b"\xff\xd8\xff\xe0" + p.encode() + b"\x00" * 2000, type_c="image/jpeg")
         if p.startswith("/api/pub/public_api/v1"):
             if self.headers.get("Authorization") != "Bearer scal_live_test":

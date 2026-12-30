@@ -35,6 +35,7 @@ var TYPES = {
 var ICONES = {
   accueil: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   ajouter: '<path d="M12 5v14M5 12h14"/>',
+  recherche: '<circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5L15.8 15.8"/>',
   verification: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   articles: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
   photos: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
@@ -189,6 +190,7 @@ function routes() {
   if (admin) r.push(["dispo", "dispo", L("Stock", "Stock"), c.dispo || 0, ""]);
   if (admin) r.push(["compta", "compta", L("Comptabilité", "Accounting"), 0, ""]);
   var g = L("Annonces", "Listings");
+  r.push(["recherche", "recherche", L("Recherche produits", "Find products"), 0, g]);
   r.push(["ajouter", "ajouter", L("Nouvelle annonce", "New listing"), 0, g]);
   r.push(["verification", "verification", L("Vérification", "Checking"), c.a_verifier || 0, g]);
   r.push(["articles", "articles", L("Articles", "Items"), (c.variante || 0) + (c.prete || 0), g]);
@@ -222,7 +224,7 @@ function naviguer() {
   ETAT.texteModifie = ETAT.choixEnCours = false;
   if (!ETAT.role) return;
   var h = lireHash();
-  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, envoi: pageEnvoi, dispo: pageDispo, verification: pageVerification };
+  var pages = { accueil: pageAccueil, articles: pageArticles, ajouter: pageAjouter, article: pageArticle, photos: pagePhotos, comptes: pageComptes, reglages: pageReglages, extension: pageExtension, bestsellers: pageBestsellers, recherche: pageRecherche, journee: pageJournee, compta: pageCompta, acheter: pageAcheter, envoi: pageEnvoi, dispo: pageDispo, verification: pageVerification };
   if (ETAT.role === "employee" && h.page !== "photos") { location.hash = "#photos"; return; }
   if (ETAT.role === "equipe" && (h.page === "reglages" || h.page === "compta" || h.page === "acheter" || h.page === "envoi" || h.page === "dispo")) { location.hash = "#accueil"; return; }
   rendreMenu({ article: "articles", extension: "reglages" }[h.page] || h.page);
@@ -600,9 +602,10 @@ function pageAjouter(h) {
   if (h.q.brouillon) return pageBrouillon(h.q.brouillon);
   var ext = extensionPresente();
   var type = "";
-  var liens = [];
+  var liens = [], seul = true;
+  try { seul = localStorage.getItem("va_choix_auto") !== "0"; } catch (e) { /* rien */ }
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Nouvelles annonces", "New listings") + '</h1><p class="sous-titre">' +
-    L("Colle tes liens, choisis la variante et les photos de chacun, puis les comptes, et clique sur Lancer : tu peux ensuite fermer le site, tout continue sur le serveur.", "Paste your links, pick each one's variant and photos, then the accounts, and click Start: you can then close the site, everything carries on on the server.") + "</p></div></div>" +
+    L("Colle tes liens, choisis les comptes et clique sur Lancer. La variante et les photos se choisissent toutes seules, ou par toi si tu préfères. Tu peux ensuite fermer le site, tout continue sur le serveur.", "Paste your links, choose the accounts and click Start. The variant and photos are chosen for you, or by you if you prefer. You can then close the site, everything carries on on the server.") + "</p></div></div>" +
     (h.q.erreur ? '<div class="alerte rouge">' + esc(h.q.erreur) + "</div>" : "") +
     '<div id="voyant"></div>' +
     '<div class="carte"><h2><span class="etape-num">1</span>' + L("Liens Shein ou Temu", "Shein or Temu links") + ' <span class="badge sans" id="nbLiens">0</span></h2>' +
@@ -612,6 +615,8 @@ function pageAjouter(h) {
     '<div class="carte"><h2><span class="etape-num">2</span>' + L("Type d'annonce", "Listing type") + "</h2>" + choixTypes("", true) +
     '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p>" + '<div id="choixNiche"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">3</span>' + L("Sur quel compte ?", "On which account?") + '</h2><div id="comptes">…</div></div>' +
+    '<label class="ligne auto-choix"><input type="checkbox" id="toutSeul"' + (seul ? " checked" : "") + '><span class="etire"><b>' + L("Le logiciel choisit la variante et les photos", "The software chooses the variant and photos") + "</b><br>" +
+    '<span class="aide">' + L("Il lit les photos d'avis, les compare à celles de l'annonce et garde celles qui montrent le vrai article. Ce que tu choisis toi-même reste tel quel. Environ 0,10 € par article.", "It reads the review photos, compares them with the listing's and keeps those showing the real item. Whatever you choose yourself stays as is. About €0.10 per item.") + "</span></span></label>" +
     '<div class="ligne"><button class="principal gros" id="go">' + L("Lancer", "Start") + ' <span id="goNb"></span></button>' +
     (ext && extensionAncienne() ? '<span class="erreur">' + L("Extension à mettre à jour : ", "Extension needs updating: ") + '<a href="#extension">' + L("comment faire", "how to") + "</a>" + "</span>" :
       ext ? '<span class="aide ok">✔ ' + L("Extension Shein / Temu prête dans ce Chrome", "Shein / Temu extension ready in this Chrome") + "</span>" : '<span class="aide">' + L("Pas d'extension dans ce navigateur : la lecture se fera sur un autre PC qui l'a (ton mini PC). ", "No extension in this browser: reading will happen on another PC that has it (your mini PC). ") + '<a href="#extension">' + L("L'installer ici", "Install it here") + "</a></span>") +
@@ -624,7 +629,7 @@ function pageAjouter(h) {
   var etats = {}, signature = "";
   function garder() { localStorage.setItem("ajout_liens", JSON.stringify(liens.map(function (l) { return { id: l.id, lien: l.lien, variante: l.variante || "", photos: l.photos || [] }; }))); }
   function court(u) { u = String(u || "").replace(/^https?:\/\/(www\.|fr\.|m\.)?/i, ""); return u.length > 80 ? u.slice(0, 77) + "…" : u; }
-  function manqueVariante(l) { var e = etats[l.id]; return e && e.statut === "lu" && (e.variantes || []).length > 1 && !l.variante; }
+  function manqueVariante(l) { var e = etats[l.id]; return e && e.statut === "lu" && (e.variantes || []).length > 1 && !l.variante && !(seul && !(l.photos || []).length); }
   function rendreListe() {
     $("#nbLiens").textContent = liens.length;
     $("#goNb").textContent = liens.length ? "(" + liens.length + ")" : "";
@@ -642,6 +647,7 @@ function pageAjouter(h) {
       }
       h += '<button class="petit" data-retirer="' + l.id + '" title="' + L("Retirer", "Remove") + '">✕</button></div>';
       if (e.statut === "lu") {
+        if ((e.alertes || []).length) h += '<div class="alerte orange" style="margin:8px 0 0">' + L("À savoir : ", "Note: ") + esc(e.alertes.join(" · ")) + L(". Tu peux le lancer quand même.", ". You can start it anyway.") + "</div>";
         if ((e.couleurs_dispo || []).length > 1) {
           h += '<div class="couleurs">' + e.couleurs_dispo.map(function (c) {
             var actif = c.nom === e.couleur;
@@ -650,7 +656,7 @@ function pageAjouter(h) {
           }).join("") + "</div>";
         }
         if ((e.variantes || []).length > 1) {
-          h += '<p class="aide" style="margin:8px 0 4px">' + (l.variante ? "" + L("Variante choisie : ", "Chosen variant: ") + "<b>" + esc(l.variante) + "</b>" : '<b style="color:var(--orange)">' + L("Clique sur la variante que tu veux vendre :", "Click the variant you want to sell:") + "</b>") + "</p>" +
+          h += '<p class="aide" style="margin:8px 0 4px">' + (l.variante ? "" + L("Variante choisie : ", "Chosen variant: ") + "<b>" + esc(l.variante) + "</b>" : (manqueVariante(l) ? '<b style="color:var(--orange)">' + L("Clique sur la variante que tu veux vendre :", "Click the variant you want to sell:") + "</b>" : L("Laisse vide pour que le logiciel choisisse, ou clique sur la variante que tu veux :", "Leave empty to let the software choose, or click the variant you want:"))) + "</p>" +
             grilleVariantes(e.variantes, l.variante).replace(/data-variante=/g, 'data-pid="' + l.id + '" data-variante=');
         }
         h += grillePhotos(e.photos, l.photos || [], l.variante) + blocAvis(l.id, e, e.variantes, l.photos || [], l.variante);
@@ -723,6 +729,11 @@ function pageAjouter(h) {
     var t = (ev.clipboardData || window.clipboardData).getData("text");
     if (/\n/.test(t.trim())) { ev.preventDefault(); ajouterTexte(t); this.value = ""; }
   };
+  $("#toutSeul").onchange = function () {
+    seul = this.checked;
+    try { localStorage.setItem("va_choix_auto", seul ? "1" : "0"); } catch (e) { /* rien */ }
+    rendreListe();
+  };
   $("#ajLien").onclick = function () { ajouterTexte($("#lien").value); $("#lien").value = ""; $("#lien").focus(); };
   $("#lien").focus();
   var niche = "";
@@ -752,7 +763,7 @@ function pageAjouter(h) {
       var el = $("#lp" + manque[0].id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "", photos: l.photos || [] }; }), type: type, niche: niche, comptes: comptesCoches() };
+    var corps = { liens: liens.map(function (l) { return { id: l.id, variante: l.variante || "", photos: l.photos || [] }; }), type: type, niche: niche, comptes: comptesCoches(), auto: seul };
     if (!corps.comptes.length) {
       $("#res").innerHTML = '<span class="erreur">' + L("Choisis au moins un compte.", "Choose at least one account.") + "</span>";
       return;
@@ -761,7 +772,7 @@ function pageAjouter(h) {
     api("POST", "/api/lancer", corps).then(function (r) {
       liens = []; garder();
       toast(r.produits.length + L(" produit(s) lancé(s), ", " product(s) started, ") + r.annonces + L(" annonce(s) à créer. Tu peux fermer le site : tout continue sur le serveur.", " listing(s) to create. You can close the site: everything carries on on the server.") +
-        (r.en_lecture ? " " + r.en_lecture + L(" pas encore lu(s) : sa variante sera à choisir dans Articles.", " not read yet: its variant will have to be chosen in Items.") : ""), 9000);
+        (r.en_lecture ? " " + r.en_lecture + (seul ? L(" pas encore lu(s).", " not read yet.") : L(" pas encore lu(s) : sa variante sera à choisir dans Articles.", " not read yet: its variant will have to be chosen in Items.")) : ""), 9000);
       location.hash = r.produits.length === 1 ? "#articles?produit=" + r.produits[0].id : "#articles?vue=ici";
     }).catch(function (e) { $("#res").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; b.disabled = false; });
   };
@@ -781,16 +792,18 @@ function pageBrouillon(id) {
         ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") + '<div style="margin-top:14px">' + grillePhotos(d.photos, photos, variante) + blocAvis(id, d, f.variantes, photos, variante) + "</div>" +
         "<h3>" + L("Type d'annonce", "Listing type") + "</h3>" + choixTypes(type, true) +
         "<h3>" + L("Sur quel compte ?", "On which account?") + '</h3><div id="comptes"></div>' +
-        '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">' + L("Créer les annonces", "Create the listings") + '</button></div><p id="res"></p>';
+        '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">' + L("Créer les annonces", "Create the listings") + '</button><span class="aide">' + L("Sans photo choisie, le logiciel choisit d'après les avis des clients.", "With no photo chosen, the software chooses from customer reviews.") + '</span></div><p id="res"></p>';
       dessinerComptes($("#comptes"), res[1], type, coches);
       $$("[data-variante]").forEach(function (b) { b.onclick = function () { variante = b.dataset.variante; photos = photosPour(d.photos, photos, variante, d.avis); rendre(); }; });
       brancherGrillePhotos($("#b"), d.photos, photos, variante, function (choix) { photos = choix; rendre(); });
       brancherAvis($("#b"), id, d, variante, rendre);
       $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; rendre(); }; });
       $("#go").onclick = function () {
-        if ((f.variantes || []).length > 1 && !variante) return toast(L("Choisis d'abord la variante achetée.", "First choose the variant you bought."));
+        var seul = !photos.length;
+        try { if (localStorage.getItem("va_choix_auto") === "0") seul = false; } catch (e) { /* rien */ }
+        if ((f.variantes || []).length > 1 && !variante && !seul) return toast(L("Choisis d'abord la variante achetée.", "First choose the variant you bought."));
         if (!comptesCoches().length) return toast(L("Choisis au moins un compte.", "Choose at least one account."));
-        api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type, niche: niche, photos: photos }).then(function () {
+        api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type, niche: niche, photos: photos, auto: seul }).then(function () {
           toast(L("C'est parti : les annonces sont en cours de rédaction.", "Off we go: the listings are being written.")); location.hash = "#articles?vue=ici";
         }).catch(function (e) { $("#res").innerHTML = '<span class="erreur">' + esc(e.message) + "</span>"; });
       };
@@ -910,6 +923,15 @@ function brancherAvis(racine, pid, cible, variante, redessiner) {
   }; });
 }
 
+// Ce que la comparaison entre les photos des clients et celles de l'annonce a donné (choix automatique)
+function blocVerdict(v) {
+  if (!v) return "";
+  var t = v.fidele === true ? L("Les photos de l'annonce montrent bien le vrai article.", "The listing photos do show the real item.")
+    : v.fidele === false ? L("Les photos de l'annonce ne montrent pas exactement le vrai article : je n'ai pris que celles des clients.", "The listing photos don't show the exact item: only customer photos were used.")
+    : L("Photos de l'annonce pas vérifiées.", "Listing photos not checked.");
+  return '<div class="alerte ' + (v.fidele === true ? "vert" : "orange") + ' verdict"><b>' + t + "</b>" + (v.raison ? "<br>" + esc(v.raison) : "") + "</div>";
+}
+
 function grilleVariantes(vs, choisie) {
   return '<div class="variantes">' + vs.map(function (v) {
     return '<button type="button" class="variante' + (v.nom === choisie ? " actif" : "") + (v.stock === 0 ? " epuise" : "") + '" data-variante="' + esc(v.nom) + '">' +
@@ -963,7 +985,7 @@ function pageArticles(h) {
           '<a href="#article/' + a.id + '">' + (a.image ? '<img src="' + esc(a.image) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="vignette"></div>') + "</a>" +
           '<div style="min-width:0"><a class="t" href="#article/' + a.id + '">' + esc(a.titre) + '</a><div class="m">' + badgeType(a.type) + (a.variante ? " · " + esc(a.variante) : "") + (a.prix ? " · " + euros(a.prix) : "") + "</div>" +
           (attente ? '<div class="alerte orange" style="margin:6px 0 0;padding:6px 10px">' + L("Choisis la variante achetée", "Choose the variant you bought") + ' <a href="#article/' + a.id + '">' + L("→ choisir", "→ choose") + "</a></div>" : "") +
-          (err && !attente ? '<div class="erreur">' + esc(err.erreur) + "</div>" : "") +
+          (err && !attente ? '<div class="' + (err.statut === "lecture" ? "aide" : "erreur") + '">' + esc(err.erreur) + "</div>" : "") +
           '<div class="annonces-mini">' + p.annonces.map(function (x) { return '<a href="#article/' + x.id + '" title="' + esc(x.compte) + '">' + esc(x.compte) + " " + badge(x.statut) + (x.modif ? ' <span class="badge b-modif">' + L("modification", "edit") + "</span>" : "") + "</a>"; }).join("") + "</div></div>" +
           '<div class="ligne"><a class="bouton petit" href="#article/' + a.id + '">' + L("Ouvrir", "Open") + '</a><button class="petit danger" data-suppr="' + p.id + '" title="' + esc(L("Supprimer ce produit", "Delete this product")) + '">🗑️</button></div></div>';
       }).join("");
@@ -1061,7 +1083,12 @@ function pageArticle(h) {
     if (a.statut === "bloquee") {
       var dispo = (ETAT.comptes || []).filter(function (c) { return c.publiable && c.id !== a.compte_id && !autres.some(function (x) { return x.compte === c.login; }); });
       html += '<div class="alerte rouge">' + esc(a.erreur) + (dispo.length ? '<div class="ligne" style="margin-top:8px"><select id="nvCompte" style="width:auto">' + dispo.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.login) + "</option>"; }).join("") + '</select><button class="principal petit" id="deplacer">' + L("Déplacer vers ce compte", "Move to this account") + "</button></div>" : "") + "</div>";
-    } else if (a.erreur && a.statut !== "variante") {
+    } else if (a.statut === "variante") {
+      html += '<div class="alerte orange">' + (a.erreur ? esc(a.erreur) : L("Variante et photos à choisir.", "Variant and photos to choose.")) +
+        ' <button class="petit" id="toutSeul">' + L("Choisir tout seul d'après les avis", "Choose automatically from reviews") + "</button></div>";
+    } else if (a.erreur && a.statut === "lecture") {
+      html += '<div class="alerte bleu">' + esc(a.erreur) + "</div>";
+    } else if (a.erreur) {
       html += '<div class="alerte rouge">' + esc(a.erreur) + (a.statut === "echec" ? ' <button class="petit" id="relancer">' + L("Relancer", "Retry") + "</button>" : "") + "</div>";
     }
     if (a.attente) html += '<div class="alerte orange">' + esc(texteAttente(a.attente)) + "</div>";
@@ -1194,7 +1221,7 @@ function pageArticle(h) {
     }
     function dessiner() {
       if ($("#varGrille")) $("#varGrille").innerHTML = grilleVariantes(vs, variante);
-      $("#photosGrille").innerHTML = grillePhotos(a.photos_site, photos, variante) + blocAvis(a.produit_id, a, vs, photos, variante);
+      $("#photosGrille").innerHTML = blocVerdict(a.verdict) + grillePhotos(a.photos_site, photos, variante) + blocAvis(a.produit_id, a, vs, photos, variante);
       var change = JSON.stringify([variante, photos.slice().sort()]) !== initial, autre = variante !== a.variante, b = "";
       ETAT.choixEnCours = change;
       if (attend) b = '<button class="principal" id="choixOk">' + L("Valider : rédiger l'annonce et créer les photos", "Confirm: write the listing and make the photos") + "</button>";
@@ -1220,6 +1247,13 @@ function pageArticle(h) {
     if ($("#ajouterComptes")) $("#ajouterComptes").onclick = function () {
       if (resteAEnregistrer()) return toast(L("Enregistre d'abord tes changements (texte ou photos choisies).", "Save your changes first (text or chosen photos)."), 6000);
       panneauComptes($("#zoneComptes"), "annonces", a.id);
+    };
+    if ($("#toutSeul")) $("#toutSeul").onclick = function () {
+      var b = this; b.disabled = true;
+      api("POST", "/api/produits/" + a.produit_id + "/choix-auto").then(function () {
+        toast(L("C'est parti : je lis les avis, puis je choisis.", "Off we go: reading the reviews, then choosing."), 6000);
+        window.postMessage({ source: "vinted-auto-site", type: "avis" }, location.origin); charger();
+      }).catch(function (e) { toast(e.message, 7000); b.disabled = false; });
     };
     if ($("#relancer")) $("#relancer").onclick = function () {
       var b = this; b.disabled = true;

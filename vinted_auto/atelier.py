@@ -277,6 +277,11 @@ MAX_PHOTOS_FICHE = 30        # toutes les photos de la page Shein : Ethan choisi
 MAX_PHOTOS_CHOISIES = 12     # Gemini accepte 14 images : le fond du compte et la photo 1 s'y ajoutent
 
 
+def _entier(v):
+    t = str(v if v is not None else "").strip()
+    return int(t) if t.isdigit() and len(t) < 10 else None
+
+
 def nettoyer_fiche(d: dict) -> dict:
     if not isinstance(d, dict):
         raise ValueError("Fiche illisible.")
@@ -296,6 +301,8 @@ def nettoyer_fiche(d: dict) -> dict:
         "tailles": tailles, "taille_choisie": s(d.get("taille_choisie"), 30),
         "nb_photos_couleur": d.get("nb_photos_couleur") if isinstance(d.get("nb_photos_couleur"), int) else None,
         "description": s(d.get("description"), 3000),
+        # Extension 3.16 : note sur 5, nombre d'avis et de ventes (None = la page ne le dit pas ; Shein ne donne jamais ses ventes)
+        "note": lire_prix(d.get("note")), "nb_avis": _entier(d.get("nb_avis")), "ventes": _entier(d.get("ventes")),
     }
     variantes, vus = [], set()
     long_nom = MAX_VARIANTE if boutique(str(d.get("lien") or "")) == "temu" else 60
@@ -364,8 +371,12 @@ def choisir_photos(produit_id: int, photos_voulues: list):
     """Photos du site sur lesquelles l'IA s'appuie pour cet article (liste vide = tri automatique)."""
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     fiche = json.loads(p["donnees"] or "{}")
+    avant = fiche.get("photos_choisies")
     poser_photos(fiche, photos_voulues)
-    db.maj("produits", produit_id, donnees=fiche)
+    if fiche.get("photos_choisies") != avant:
+        fiche.pop("verdict_avis", None)
+    # Ethan choisit lui-même : un choix automatique encore en attente ne passera pas par-dessus
+    db.maj("produits", produit_id, donnees=fiche, **({"choix_auto": ""} if p.get("choix_auto") in ("avis", "pret") else {}))
     for a in db.q("SELECT id FROM annonces WHERE produit_id = ? AND titre_base != '' "
                   "AND statut NOT IN ('envoi', 'en_file', 'publiee')", (produit_id,)):
         refaire_prompts(a["id"])
@@ -544,6 +555,8 @@ def recevoir_fiche(produit_id: int, donnees: dict):
     gardees = [u for u in ancienne.get("photos_choisies") or [] if u in encore]
     if gardees and fiche["goods_id"] == ancienne.get("goods_id"):
         fiche["photos_choisies"] = gardees
+        if ancienne.get("verdict_avis"):
+            fiche["verdict_avis"] = ancienne["verdict_avis"]
     if boutique(p["lien"]) == "temu" and not goods_id_de(p["lien"]) and goods_id_de(fiche["lien"]):
         # Lien court partagé depuis l'appli : on garde l'adresse de la fiche, le numéro sert à repérer les doublons
         db.maj("produits", produit_id, lien=lien_propre(fiche["lien"]))
@@ -556,6 +569,9 @@ def recevoir_fiche(produit_id: int, donnees: dict):
         db.ex("UPDATE annonces SET statut = 'variante', erreur = '', maj = ? WHERE produit_id = ? "
               "AND statut IN ('lecture', 'echec', 'variante')", (time.time(), produit_id))
         return
+    if p.get("choix_auto") in ("avis", "pret"):
+        from . import choix
+        return choix.demarrer(produit_id)       # variante et photos d'après les avis, puis la rédaction
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     if besoin_variante(fiche, demande_du_produit(p)) and p.get("variante_auto"):
         nom = choix_variante_auto(fiche)
@@ -584,16 +600,18 @@ def creer_brouillon(donnees: dict) -> int:
 
 
 def valider_brouillon(produit_id: int, comptes: list, taille: str = "", variante: str = "", type_produit: str = "",
-                      niche: str = "", photos_voulues=None):
+                      niche: str = "", photos_voulues=None, auto: bool = False):
     if not comptes:
         raise ValueError(AUCUN_COMPTE)
-    activer_brouillon(produit_id, comptes_publiables(comptes), variante or taille, type_produit, niche, photos_voulues)
+    activer_brouillon(produit_id, comptes_publiables(comptes), variante or taille, type_produit, niche, photos_voulues,
+                      auto and not photos_voulues)
 
 
 def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_produit: str = "", niche: str = "",
-                      photos_voulues=None):
+                      photos_voulues=None, auto: bool = False):
     """Le lien préparé devient un vrai produit, avec une annonce par compte. Fiche lue et variante connue : la rédaction
-    démarre. Fiche pas encore lue : les annonces attendent la lecture (puis le choix de la variante s'il en manque une)."""
+    démarre. Fiche pas encore lue : les annonces attendent la lecture (puis le choix de la variante s'il en manque une).
+    auto : la variante (si elle n'est pas déjà choisie) et les photos sont choisies d'après les avis des clients."""
     now = time.time()
     p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
     fiche = json.loads(p["donnees"] or "{}")
@@ -602,18 +620,21 @@ def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_p
     if photos_voulues is not None and fiche:
         poser_photos(fiche, photos_voulues)
     champs = {"brouillon": 0, "taille_demandee": (variante or p.get("taille_demandee") or "")[:MAX_VARIANTE], "donnees": fiche,
-              "ajoute_par": db.qui_actuel()[0], "niche_de": niche[:120], "cree": now}
+              "ajoute_par": db.qui_actuel()[0], "niche_de": niche[:120], "cree": now, "choix_auto": "avis" if auto else ""}
     if type_produit in TYPES:
         champs.update(type_produit=type_produit, type_manuel=1)
     db.maj("produits", produit_id, **champs)
     lu = p["statut"] == "lu"
-    attente = lu and besoin_variante(fiche, champs["taille_demandee"])
-    statut = "lecture" if not lu else "variante" if attente else "generation"
+    attente = lu and not auto and besoin_variante(fiche, champs["taille_demandee"])
+    statut = "lecture" if not lu or auto else "variante" if attente else "generation"
     for n, c in enumerate(comptes):
         db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, cree, maj) VALUES (?, ?, ?, ?, ?, ?)",
               (produit_id, c, statut, n, now, now))
     if p["statut"] == "erreur":
         db.maj("produits", produit_id, statut="lecture", erreur="")      # nouvel essai de lecture
+    if lu and auto:
+        from . import choix
+        choix.demarrer(produit_id)
     if statut == "generation":
         lancer(generer, produit_id)
 
@@ -654,6 +675,8 @@ def etat_lien(p: dict) -> dict:
     if p["statut"] == "lu":
         deja = comptes_deja_pris(p["lien"])
         r["deja_sur"] = len(deja)
+        from . import choix
+        r["alertes"] = choix.alertes(fiche)
     return r
 
 
@@ -688,8 +711,9 @@ def supprimer_lien(pid: int):
     db.ex("DELETE FROM produits WHERE id = ? AND brouillon = 1", (pid,))
 
 
-def lancer_liens(items: list, comptes: list, type_produit: str = "", niche: str = "") -> dict:
+def lancer_liens(items: list, comptes: list, type_produit: str = "", niche: str = "", auto: bool = False) -> dict:
     """« Lancer » : chaque lien préparé devient un produit avec ses annonces, sur la variante choisie.
+    auto : variante et photos choisies d'après les avis (choix.py), sauf pour un lien dont Ethan a déjà choisi les photos.
     niche : clé du best-seller dont ces articles sont proches."""
     if not items:
         raise ValueError("Ajoute au moins un lien.")
@@ -701,16 +725,18 @@ def lancer_liens(items: list, comptes: list, type_produit: str = "", niche: str 
         p = _brouillon(int(it.get("id") or 0))
         variante = str(it.get("variante") or "").strip()
         fiche = json.loads(p["donnees"] or "{}")
-        if p["statut"] == "lu" and besoin_variante(fiche, variante or demande_du_produit(p)):
+        voulues = photos_valides(fiche, it.get("photos"))
+        tout_seul = auto and not voulues
+        if p["statut"] == "lu" and not tout_seul and besoin_variante(fiche, variante or demande_du_produit(p)):
             manque.append(fiche.get("titre") or p["lien"])
-        a_faire.append((p, variante, photos_valides(fiche, it.get("photos"))))
+        a_faire.append((p, variante, voulues, tout_seul))
     if manque:
         raise ValueError("Choisis la variante de : " + " ; ".join(t[:60] for t in manque[:5]) +
                          (f" (et {len(manque) - 5} autre(s))" if len(manque) > 5 else "") + ".")
     lances, en_lecture = [], 0
-    for p, variante, choix in a_faire:
+    for p, variante, voulues, tout_seul in a_faire:
         en_lecture += p["statut"] != "lu"
-        activer_brouillon(p["id"], comptes, variante, type_produit, niche, choix)
+        activer_brouillon(p["id"], comptes, variante, type_produit, niche, voulues, tout_seul)
         lances.append({"id": p["id"], "lien": p["lien"], "comptes": len(comptes)})
     return {"produits": lances, "en_lecture": en_lecture, "annonces": len(lances) * len(comptes)}
 
@@ -733,6 +759,9 @@ def lancer(fn, *args):
 
 
 def generer(produit_id: int, annonce_ids=None):
+    from . import choix
+    if not annonce_ids and not choix.pret(produit_id):
+        return                  # les avis des clients sont encore à lire, ou Ethan doit choisir
     with _verrou_gen:
         p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
         fiche = json.loads(p["donnees"] or "{}")
@@ -2422,7 +2451,9 @@ def choisir_variante(produit_id: int, nom: str, photos_voulues=None) -> list:
         poser_photos(fiche, photos_voulues)
     elif avant != nom:
         fiche.pop("photos_choisies", None)       # choisies pour l'autre variante : elles ne montrent plus le bon article
-    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:MAX_VARIANTE], prix_achat_manuel=0, variante_auto_faite="")
+    if avant != nom or photos_voulues is not None:
+        fiche.pop("verdict_avis", None)          # la comparaison ne vaut que pour la variante et les photos du choix automatique
+    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:MAX_VARIANTE], prix_achat_manuel=0, variante_auto_faite="", choix_auto="")
     if avant and avant != nom:
         # Autre variante = autre article (taille, nombre de niveaux, modèle) : texte, prix ET photos se refont entièrement
         db.ex("UPDATE annonces SET statut = 'variante', photo_face = '', photo_dos = '', photos_en_ligne = '[]', maj = ? "

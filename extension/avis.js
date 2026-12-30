@@ -216,10 +216,11 @@ async function lireAvisTemu(noms) {
   }
 }
 
+// p.chemin : où envoyer (recherche de produits, avec la fiche) ; sinon les photos d'avis demandées pour un article
 async function lireAvis(p) {
   var temu = estTemu(p.lien), boutique = temu ? "Temu" : "Shein";
-  var tab = null, avant = null;
-  var dire = function (d) { return envoyer("/api/shein/avis/" + p.avis, d); };
+  var tab = null, avant = null, puzzle = false;
+  var dire = function (d) { return envoyer(p.chemin || "/api/shein/avis/" + p.avis, d); };
   var dans = async function (func, args) {
     var r = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: func, args: args || [] });
     return r && r[0] && r[0].result;
@@ -239,6 +240,7 @@ async function lireAvis(p) {
         if (/no tab/i.test(String(e.message || e))) break;
       }
     }
+    puzzle = true;
     throw new Error("La vérification " + boutique + " n'a pas été résolue : relance quand tu veux.");
   };
   try {
@@ -266,10 +268,11 @@ async function lireAvis(p) {
       if (!res || !res.bloque) break;
       await attendreEthan();
     }
+    puzzle = !!(res && res.bloque);
     if (!res || !res.pret) throw new Error(res && res.raison || boutique + " redemande une vérification : réessaie plus tard.");
-    await dire({ photos: res.photos });
+    await dire(p.chemin ? { fiche: fiche, photos: res.photos } : { photos: res.photos });
   } catch (e) {
-    try { await dire({ erreur: String(e.message || e) }); } catch (e2) { /* site fermé */ }
+    try { await dire({ erreur: String(e.message || e), puzzle: puzzle }); } catch (e2) { /* site fermé */ }
   }
   try { if (tab) await chrome.tabs.remove(tab.id); } catch (e3) { /* déjà fermé */ }
   try { if (avant) await chrome.tabs.update(avant.id, { active: true }); } catch (e4) { /* rien */ }
