@@ -119,6 +119,8 @@ def lien_propre(lien: str) -> str:
         # sauf pour les liens courts sans « -g-…html » où l'identifiant est dans goods_id=…
         gid = goods_id_de(lien)
         propre = lien.split("#")[0].split("?")[0]
+        # Lien d'un Temu d'un autre pays (/us-fr/, /ch-fr/, ou sans pays) : la fiche française, en euros (vérifié le 2026-12-30)
+        propre = re.sub(r"(?i)^https?://(?:www\.)?temu\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?=[^/]*-g-\d{6,}\.html|goods\.html)", "https://www.temu.com/fr/", propre)
         params = []
         if gid and gid not in propre:
             params.append("goods_id=" + gid)
@@ -270,6 +272,7 @@ def etat_preparation() -> dict:
 
 # ---------------------------------------------------------------- 2. Fiche reçue de l'extension
 
+MAX_VARIANTE = 160          # Temu : « Multicolore, 8 modes d'éclairage / Lot de 3, 630 LED » ; coupé, deux variantes auraient le même nom
 MAX_PHOTOS_FICHE = 30        # toutes les photos de la page Shein : Ethan choisit celles qui montrent le vrai article
 MAX_PHOTOS_CHOISIES = 12     # Gemini accepte 14 images : le fond du compte et la photo 1 s'y ajoutent
 
@@ -295,9 +298,10 @@ def nettoyer_fiche(d: dict) -> dict:
         "description": s(d.get("description"), 3000),
     }
     variantes, vus = [], set()
+    long_nom = MAX_VARIANTE if boutique(str(d.get("lien") or "")) == "temu" else 60
     for v in (d.get("variantes") or [])[:200]:           # Temu : couleurs × tailles
         if isinstance(v, dict) and str(v.get("nom") or "").strip() and str(v.get("nom")).strip() not in vus:
-            nom = s(v.get("nom"), 60).strip()
+            nom = s(v.get("nom"), long_nom).strip()
             vus.add(nom)
             stock = str(v.get("stock") if v.get("stock") is not None else "").strip()
             image = s(v.get("image"), 400)
@@ -307,7 +311,7 @@ def nettoyer_fiche(d: dict) -> dict:
                               "images": [s(u, 400) for u in (v.get("images") or [])[:8] if str(u).startswith("https://")],
                               "mesures": s(v.get("mesures"), 300).strip()})
     fiche["variantes"] = variantes
-    choisie = s(d.get("variante_choisie"), 60).strip()
+    choisie = s(d.get("variante_choisie"), long_nom).strip()
     fiche["variante_choisie"] = choisie if choisie in vus else ""
     # Autres couleurs (Shein : une page par couleur) : choisir une autre couleur relit sa page et ses photos
     couleurs = []
@@ -447,6 +451,9 @@ def taille_de_variante(fiche: dict, demande: str) -> str:
         tailles = {_norm(t.get("taille")): t.get("taille") for t in fiche.get("tailles") or []}
         if _norm(v["nom"]) in tailles:
             return tailles[_norm(v["nom"])]
+        for x in v["nom"].split(" / "):                       # Temu : « Kaki / M »
+            if _norm(x) in tailles:
+                return tailles[_norm(x)]
     return demande
 
 
@@ -594,7 +601,7 @@ def activer_brouillon(produit_id: int, comptes: list, variante: str = "", type_p
         fiche["variante_choisie"] = variante
     if photos_voulues is not None and fiche:
         poser_photos(fiche, photos_voulues)
-    champs = {"brouillon": 0, "taille_demandee": (variante or p.get("taille_demandee") or "")[:60], "donnees": fiche,
+    champs = {"brouillon": 0, "taille_demandee": (variante or p.get("taille_demandee") or "")[:MAX_VARIANTE], "donnees": fiche,
               "ajoute_par": db.qui_actuel()[0], "niche_de": niche[:120], "cree": now}
     if type_produit in TYPES:
         champs.update(type_produit=type_produit, type_manuel=1)
@@ -1148,7 +1155,10 @@ def trier_photos_variante(produit_id: int):
         except RuntimeError:
             reference = None
     urls, images = [], []
-    for u in [x for x in images_candidates(fiche) if x != v.get("image")][:10]:
+    # Temu : les photos de chaque couleur sont souvent absentes de la galerie principale
+    achetee = variante_vendue(fiche, demande_du_produit(p)) or {}
+    de_la_couleur = (achetee.get("images") or []) if boutique(fiche.get("lien") or "") == "temu" else []
+    for u in [x for x in dict.fromkeys(de_la_couleur + images_candidates(fiche)) if x != v.get("image")][:10]:
         try:
             images.append(charger(u))
             urls.append(u)
@@ -2305,7 +2315,7 @@ def choisir_variante(produit_id: int, nom: str, photos_voulues=None) -> list:
         poser_photos(fiche, photos_voulues)
     elif avant != nom:
         fiche.pop("photos_choisies", None)       # choisies pour l'autre variante : elles ne montrent plus le bon article
-    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:60], prix_achat_manuel=0, variante_auto_faite="")
+    db.maj("produits", produit_id, donnees=fiche, taille_demandee=nom[:MAX_VARIANTE], prix_achat_manuel=0, variante_auto_faite="")
     if avant and avant != nom:
         # Autre variante = autre article (taille, nombre de niveaux, modèle) : texte, prix ET photos se refont entièrement
         db.ex("UPDATE annonces SET statut = 'variante', photo_face = '', photo_dos = '', photos_en_ligne = '[]', maj = ? "

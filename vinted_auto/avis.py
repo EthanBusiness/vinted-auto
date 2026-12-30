@@ -21,6 +21,7 @@ SANS_NOUVELLES = 25 * 60     # la vérification Shein ou Temu peut attendre 20 m
 RE_TAILLE = re.compile(r"(?:\d{0,2}X{0,5}[SL]|M|EUR?\s?\d{2}(?:[.,]5)?|\d{2}(?:[.,]5)?|(?:taille )?unique|one[- ]size)(?:\s*\([^)]*\))?", re.I)
 NOMS = {"shein": "Shein", "temu": "Temu"}
 EXTENSION = {"shein": [3, 11], "temu": [3, 14]}          # première extension qui sait lire les avis de chaque boutique
+RE_CORPS = re.compile(r"poitrine|buste|hanche|tour de taille|manche|[ée]paule|entrejambe|cuisse|pied|semelle", re.I)
 _verrou = threading.Lock()
 
 
@@ -44,7 +45,8 @@ def cle(fiche: dict, nom: str) -> str:
     images = {x.get("image") for x in vs if x.get("image")}
     if all(RE_TAILLE.fullmatch(x["nom"].strip()) and not x.get("mesures") for x in vs) and len(images) < 2:
         return ""
-    if _boutique(fiche) == "temu" and not any(x.get("mesures") for x in vs):
+    # Un panier S ou L ne se ressemble pas ; un vêtement si (ses mesures sont celles du corps)
+    if _boutique(fiche) == "temu" and all(not x.get("mesures") or RE_CORPS.search(x["mesures"]) for x in vs):
         return _sans_taille(nom)
     return nom
 
@@ -124,8 +126,10 @@ def _etat(i: int, etat: str, message: str = "", photos=None):
           (etat, message, time.time()) + ((json.dumps(photos, ensure_ascii=False),) if photos is not None else ()) + (i,))
 
 
-def _valeurs(achat: str) -> set:
-    """« Couleur: Multicolore, Taille: 4 pièces - Or » -> {"multicolore", "4 pièces - or"}"""
+def _valeurs(achat: str, b: str = "shein") -> set:
+    """« Couleur: Multicolore, Taille: 4 pièces - Or » -> {"multicolore", "4 pièces - or"} ; Temu : « Kaki / Taille de l'étiquette : M »"""
+    if b == "temu":
+        return {atelier._norm(re.sub(r"^[^:]*[ée]tiquette\s*:\s*", "", x.strip())) for x in achat.split(" / ")}
     return {atelier._norm(x.split(":", 1)[1]) for x in re.split(r",\s+(?=[^:,]{2,30}:)", achat) if ":" in x}
 
 
@@ -141,7 +145,8 @@ def recevoir(i: int, d: dict):
         return
     b = atelier.boutique(a["lien"])
     if d.get("verification"):
-        return _etat(i, "verification", f"{NOMS[b]} demande une vérification (es-tu humain ?) : fais-la dans l'onglet {NOMS[b]} ouvert, la suite reprend toute seule.")
+        return _etat(i, "verification", ("Temu demande une vérification (puzzle ou connexion) : fais-la dans l'onglet Temu ouvert, la suite reprend toute seule." if b == "temu" else
+                                         "Shein demande de confirmer que tu es humain : fais-le dans l'onglet Shein ouvert, la suite reprend toute seule."))
     if d.get("reprise"):
         return _etat(i, "lecture")
     if d.get("erreur"):
@@ -158,7 +163,7 @@ def recevoir(i: int, d: dict):
             continue
         vues.add(u)
         achat = str(x.get("achat") or "")[:200]
-        meme = voulus <= _valeurs(achat)
+        meme = voulus <= _valeurs(achat, b)
         petite = 0 < int(x.get("cote") or 0) < COTE_MIN
         (memes if meme else autres).append({"url": u, "achat": achat, "meme": meme, "bonne": False if petite else None,
                                             "raison": "photo trop petite" if petite else ""})

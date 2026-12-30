@@ -103,7 +103,7 @@ def ajouter(quoi: str, i: str, choisis: list, lien: str = "") -> dict:
         else:
             now = time.time()
             pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, ajoute_par, pc, cree, maj) VALUES (?, ?, ?, 'lecture', 'ajout', ?, ?, ?)",
-                        (c["lien"], atelier.goods_id_de(c["lien"]), c["variante"][:60], db.pc_actuel(), now, now))
+                        (c["lien"], atelier.goods_id_de(c["lien"]), c["variante"][:atelier.MAX_VARIANTE], db.pc_actuel(), now, now))
         r = ventes.annonces_en_plus(pid, libres, c["prix"] if c["fixe"] else 0, a_choisir)
     n = len(r["ids"])
     suite = {"lecture": "la fiche se lit, puis choisis la variante et les photos." if a_choisir else "la fiche se lit, puis le texte et les photos se font.",

@@ -126,8 +126,8 @@ avis.demander(pid, "Noir / M")
 assert avis.a_lire("3.13.0") == []
 job = avis.a_lire("3.14.0")[0]
 assert job["noms"] == ["Noir"] and avis.pour_fiche(f)["cles"] == {"Noir / M": "Noir", "Noir / L": "Noir", "Rouge / M": "Rouge"}
-avis.recevoir(job["avis"], {"photos": [T("n1", "Couleur: Noir, Taille: L"), T("n2", "Couleur: Noir, Taille: M"), T("r", "Couleur: Rouge, Taille: M"),
-                                       P("shein", "Couleur: Noir"), {"url": "https://kwcdn.com.pirate.net/x.jpg", "achat": "Couleur: Noir"}]})
+avis.recevoir(job["avis"], {"photos": [T("n1", "Noir / Taille de l'étiquette : L"), T("n2", "Noir / Taille de l'étiquette : M"), T("r", "Rouge / M"),
+                                       P("shein", "Noir"), {"url": "https://kwcdn.com.pirate.net/x.jpg", "achat": "Noir"}]})
 l = avis.pour_fiche(f)["lectures"]["Noir"]
 assert noms(l["memes"]) == ["n1", "n2"] and noms(l["autres"]) == ["r"], l
 assert "« Noir »" in vus[-1][2][1] and "€" not in vus[-1][2][1] and vus[-1][2][2] == ["Rouge"], vus[-1][2]

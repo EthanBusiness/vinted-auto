@@ -1,4 +1,4 @@
-// Photos des avis Shein : ce que les clients ont vraiment reçu. Sur clic d'Ethan seulement, un article à la fois, dans TON Chrome.
+// Photos des avis Shein et Temu : ce que les clients ont vraiment reçu. Sur clic d'Ethan seulement, un article à la fois, dans TON Chrome.
 // Comme à la main : ouvrir la fiche, « Voir plus » d'avis, onglet « Photo », choisir la variante, lire les photos affichées.
 // Le nom des clients et leurs commentaires ne sont pas envoyés. Vérification anti-robot : Ethan la résout lui-même, jamais l'extension.
 
@@ -117,7 +117,107 @@ async function lireAvisShein(noms) {
   }
 }
 
+// Injectée dans la fiche Temu (autonome) : les avis s'ouvrent par-dessus la fiche (« Voir tous les avis »), filtre « Photos/Vidéos ».
+// Relevé sur le vrai Temu le 2026-12-30. « A acheté : Kaki / Taille de l'étiquette : M » dit la variante de chaque client.
+async function lireAvisTemu(noms) {
+  var MAX = 40;
+  var attendre = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var norme = function (t) { return String(t || "").replace(/\s+/g, " ").trim().toLowerCase(); };
+  var bloque = function () {
+    return /login\.html|bgn_verification/i.test(location.pathname) || /v[ée]rification de (la )?s[ée]curit[ée]|security verification/i.test((document.body.innerText || "").slice(-3000) + (document.body.innerText || "").slice(0, 5000));
+  };
+  var bouton = function (zone, re) { return [].filter.call(zone.querySelectorAll('[role="button"], button'), function (e) { return re.test((e.innerText || "").trim()); })[0]; };
+  var ACHAT = /(?:a achet[ée]|achet[ée]|purchased)\s*:\s*([^\n]+)/i;
+  var adresse = function (im) { return im.currentSrc || im.src || im.getAttribute("data-src") || ""; };
+  var trouvees = {}, ordre = [];
+  var relever = function (zone) {
+    zone.querySelectorAll("img").forEach(function (im) {
+      var u = adresse(im);
+      if (!/^https:\/\/[^/]*kwcdn\.com\/review-image\//.test(u)) return;
+      u = u.split("?")[0];            // sans paramètre : la photo en grand
+      if (trouvees[u]) return;
+      var bloc = im, m = null;
+      while (bloc && bloc !== zone && !(m = ACHAT.exec(bloc.innerText || ""))) bloc = bloc.parentElement;
+      trouvees[u] = { url: u, achat: m ? m[1].trim().slice(0, 200) : "", vue: adresse(im) };
+      ordre.push(u);
+    });
+  };
+  var charger = function (u) {
+    return new Promise(function (r) {
+      var im = new Image();
+      im.onload = function () { r(Math.min(im.naturalWidth, im.naturalHeight)); };
+      im.onerror = function () { r(0); };
+      setTimeout(function () { r(0); }, 8000);
+      im.src = u;
+    });
+  };
+  try {
+    if (bloque()) return { bloque: true };
+    var plus = null;
+    for (var i = 0; i < 16 && !plus; i++) {
+      plus = bouton(document, /^(voir tous les avis|voir toutes les [ée]valuations|see all reviews)/i);
+      if (!plus) { window.scrollBy(0, 700); await attendre(600); }
+      if (bloque()) return { bloque: true };
+    }
+    if (!plus) {
+      // Peu d'avis : ceux de l'article sont dans les données de la page. Jamais les images de la page elle-même :
+      // Temu y montre aussi les avis d'autres articles du magasin.
+      var avis = ((((window.rawData || {}).store || {}).review || {}).reviewData || {}).reviewInfoList;
+      if (!Array.isArray(avis)) {
+        return ((window.rawData || {}).store || {}).goods ? { pret: true, filtre: false, photos: [] } : { pret: false, raison: "Avis Temu introuvables sur la page." };
+      }
+      avis.forEach(function (a) {
+        var achat = (a.specs || []).map(function (s) { return s.spec_value || s.specValue || ""; }).filter(Boolean).join(" / ");
+        (JSON.stringify(a.list || []).match(/https:\/\/[^"?\\]*kwcdn\.com\/review-image\/[^"?\\]+\.(?:jpe?g|png|webp)/gi) || []).forEach(function (u) {
+          if (!trouvees[u]) { trouvees[u] = { url: u, achat: achat, vue: u }; ordre.push(u); }
+        });
+      });
+    } else {
+      plus.scrollIntoView({ block: "center" });
+      await attendre(800);
+      plus.click();
+      var boite = null;
+      for (var j = 0; j < 20 && !boite; j++) {
+        await attendre(500);
+        if (bloque()) return { bloque: true };
+        boite = [].filter.call(document.querySelectorAll('[role="dialog"], [aria-modal="true"]'), function (d) { return ACHAT.test(d.innerText || "") || bouton(d, /^photos?\s*\/\s*vid/i); })[0];
+      }
+      if (!boite) return { pret: false, raison: "La fenêtre des avis Temu ne s'est pas ouverte." };
+      var filtre = bouton(boite, /^photos?\s*\/\s*vid/i);
+      if (!filtre) return { pret: true, filtre: false, photos: [] };      // aucun avis avec photo
+      filtre.click();
+      await attendre(3500);
+      if (bloque()) return { bloque: true };
+      relever(boite);
+      // La liste s'allonge quand on descend dans la fenêtre
+      var zone = [].concat(boite, [].slice.call(boite.querySelectorAll("*"))).filter(function (e) {
+        return e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+      }).sort(function (a, b) { return b.scrollHeight - a.scrollHeight; })[0];
+      for (var k = 0; k < 6 && zone && ordre.length < MAX; k++) {
+        var avant = zone.scrollHeight;
+        zone.scrollTop = zone.scrollHeight;
+        await attendre(2500);
+        if (bloque()) return { bloque: true };
+        relever(boite);
+        if (zone.scrollHeight === avant) break;
+      }
+    }
+    var voulu = function (p) { var a = norme(p.achat); return noms.length && noms.every(function (x) { return a.indexOf(norme(x)) >= 0; }) ? 0 : 1; };
+    var liste = ordre.map(function (u) { return trouvees[u]; }).sort(function (a, b) { return voulu(a) - voulu(b); }).slice(0, MAX);
+    var photos = (await Promise.all(liste.map(async function (p) {
+      var c = await charger(p.url);
+      if (c > 1) return { url: p.url, achat: p.achat, cote: c };
+      c = await charger(p.vue);
+      return c > 1 ? { url: p.vue, achat: p.achat, cote: c } : null;
+    }))).filter(Boolean);
+    return { pret: true, filtre: !!plus, photos: photos };
+  } catch (e) {
+    return { pret: false, raison: "Avis illisibles : " + e.message };
+  }
+}
+
 async function lireAvis(p) {
+  var temu = estTemu(p.lien), boutique = temu ? "Temu" : "Shein";
   var tab = null, avant = null;
   var dire = function (d) { return envoyer("/api/shein/avis/" + p.avis, d); };
   var dans = async function (func, args) {
@@ -133,22 +233,23 @@ async function lireAvis(p) {
       await pause(3000);
       try {
         var t = await chrome.tabs.get(tab.id);
-        if (t.status === "complete" && !(await dans(verificationShein))) { await pause(2500); await dire({ reprise: true }); return; }
+        if (temu && !estTemu(t.url)) continue;
+        if (t.status === "complete" && !(temu ? (await dans(extraireFicheTemu)).bloque : await dans(verificationShein))) { await pause(2500); await dire({ reprise: true }); return; }
       } catch (e) {
         if (/no tab/i.test(String(e.message || e))) break;
       }
     }
-    throw new Error("La vérification Shein n'a pas été résolue : relance quand tu veux.");
+    throw new Error("La vérification " + boutique + " n'a pas été résolue : relance quand tu veux.");
   };
   try {
     avant = (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-    // Onglet affiché : Shein ne charge les avis que lorsqu'ils sont visibles
+    // Onglet affiché : les avis ne se chargent que lorsqu'ils sont visibles
     tab = await chrome.tabs.create({ url: p.lien, active: true });
     await attendreChargement(tab.id, 45000);
     var fiche = await lireOnglet(tab.id);
-    if (fiche.bloque || await dans(verificationShein)) { await attendreEthan(); fiche = await lireOnglet(tab.id); }
-    if (!fiche.pret) throw new Error(fiche.raison || "Fiche Shein illisible.");
-    var clic = await dans(ouvrirAvisShein);
+    if (fiche.bloque || (!temu && await dans(verificationShein))) { await attendreEthan(); fiche = await lireOnglet(tab.id); }
+    if (!fiche.pret) throw new Error(fiche.raison || "Fiche " + boutique + " illisible.");
+    var clic = temu ? null : await dans(ouvrirAvisShein);
     if (clic && clic.clic) {
       for (var i = 0; i < 20; i++) {       // la page des avis s'ouvre dans le même onglet, ou dans un nouveau
         await pause(500);
@@ -161,11 +262,11 @@ async function lireAvis(p) {
     }
     var res = null;
     for (var essai = 0; essai < 3; essai++) {
-      res = await dans(lireAvisShein, [p.noms || []]);
+      res = await dans(temu ? lireAvisTemu : lireAvisShein, [p.noms || []]);
       if (!res || !res.bloque) break;
       await attendreEthan();
     }
-    if (!res || !res.pret) throw new Error(res && res.raison || "Shein redemande une vérification : réessaie plus tard.");
+    if (!res || !res.pret) throw new Error(res && res.raison || boutique + " redemande une vérification : réessaie plus tard.");
     await dire({ photos: res.photos });
   } catch (e) {
     try { await dire({ erreur: String(e.message || e) }); } catch (e2) { /* site fermé */ }
