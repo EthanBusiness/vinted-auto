@@ -32,7 +32,7 @@ for famille, presentation in CAS.items():
             if vue == "dos":
                 assert "IMAGE 4 : la 1re photo" in final
                 if famille != "bijou_accessoire":
-                    assert "C'EST LE MÊME OBJET" in final and "servent à VÉRIFIER" in final
+                    assert ("C'EST LE MÊME OBJET" in final or "LE MÊME OBJET : mêmes meubles" in final) and "servent à VÉRIFIER" in final
                 assert "déduis le dos" not in final
 print("  ✔ 1. Chaque image a son numéro et son rôle, contrôle final en dernier, pour tous les types d'articles")
 

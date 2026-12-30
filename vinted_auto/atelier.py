@@ -1260,7 +1260,7 @@ def compte_photos(analyse: dict, compte: dict) -> dict:
 
 # ------------------------------------------------------------------ Les 3 photos d'une annonce
 # Photo 1 (API) : la photo accrocheuse, de face. Photo 2 (sans API) : un zoom recadré au centre de la photo 1.
-# Photo 3 (API) : un autre angle (dos du vêtement, objet tourné ou déplacé). Les cases « face » et « dos » de la base
+# Photo 3 (API) : un autre angle (vêtement : la personne se retourne ; objet : le téléphone se déplace). Les cases « face » et « dos » de la base
 # gardent les photos 1 et 3 ; le zoom est un fichier fabriqué à partir de la photo 1 (voir photo_zoom).
 #
 # La scène du compte n'est pas un fond à recopier : c'est la MAISON de la personne qui vend. Chaque photo est prise
@@ -1529,8 +1529,8 @@ PHOTO3 = ("C'est la 3e photo de l'annonce : une RETOUCHE de la 1re photo (jointe
           "plante, mêmes motifs, mêmes couleurs), même lumière, et s'il y a une personne, la même personne avec la même "
           "coiffure et la même tenue. N'invente rien, ne change rien d'autre. SEUL CHANGEMENT : le produit montré sous un "
           "AUTRE ANGLE, décrit ci-dessous. Ce n'est PAS un gros plan (un zoom de la 1re photo existe déjà).\n"
-          "C'EST LE MÊME OBJET, quelques secondes plus tard : la personne l'a seulement tourné ou déplacé, ou a changé de point de "
-          "vue. Pars de l'objet tel qu'il est sur la 1re photo et fais-le pivoter, ne le redessine pas de zéro : même taille dans "
+          "C'EST LE MÊME OBJET, quelques secondes plus tard : celui ou celle qui le porte s'est tourné sur place, et l'article a "
+          "tourné avec son corps. Pars de l'article tel qu'il est sur la 1re photo, ne le redessine pas de zéro : même taille dans "
           "la pièce, même éclairage, mêmes ombres (qui suivent son nouvel angle).\n"
           "Les photos de l'article servent à VÉRIFIER et à connaître le côté qu'on découvre : si la 1re photo s'est trompée sur un "
           "détail (couleur, motif, forme, nombre d'éléments), corrige seulement ce détail d'après elles. Si aucune photo de "
@@ -1538,10 +1538,54 @@ PHOTO3 = ("C'est la 3e photo de l'annonce : une RETOUCHE de la 1re photo (jointe
           "assez pour changer de vue, en restant sur les côtés que les photos montrent.")
 
 
+# Photo 3 d'un article posé, accroché ou montré de près : c'est la personne qui se déplace, jamais l'article qui pivote seul
+# dans un décor figé (retour d'Ethan du 2026-12-30 : rideau de four tourné vers la gauche, four resté de face).
+PHOTO3_VUE = (
+    "C'est la 3e photo de l'annonce : une NOUVELLE PHOTO prise quelques secondes après la 1re (jointe en dernier), au même endroit, "
+    "par la même personne, qui a fait un ou deux pas. CHANGEMENT DE POINT DE VUE : c'est le TÉLÉPHONE qui a bougé. L'article et tout "
+    "ce qui l'entoure n'ont pas bougé d'un centimètre.\n"
+    "{deplacement}\n"
+    "UNE SEULE PERSPECTIVE POUR TOUTE L'IMAGE : le meuble, l'appareil, le mur, le sol et l'article sont vus depuis cette "
+    "nouvelle position, tous ensemble et du même angle. Si l'article paraît de biais, son support l'est exactement autant : "
+    "leurs bords, leurs poignées et leurs lignes fuient dans la même direction. Les objets proches et ceux du fond se décalent "
+    "les uns par rapport aux autres, certains sortent du cadre, et on voit un peu le côté du meuble ou de l'article qu'on ne voyait pas.\n"
+    "INTERDIT : reprendre le décor de la 1re photo tel quel et n'y faire pivoter, pencher, glisser ou déformer que l'article. Si on "
+    "superpose les deux photos, le décor ne doit PAS coïncider.\n"
+    "L'ARTICLE TIENT COMME EN VRAI : ce qui est accroché, noué, suspendu, fixé ou posé le reste exactement de la même façon, aux "
+    "mêmes points d'attache ; un tissu pend à la verticale. Rien ne flotte, rien n'est de travers.\n"
+    "C'EST LE MÊME ENDROIT ET LE MÊME OBJET : mêmes meubles, mêmes objets autour (même tasse, même plante, mêmes motifs, mêmes "
+    "couleurs), même lumière qui vient du même côté de la pièce ; s'il y a une personne, la même, avec la même coiffure et la même "
+    "tenue. N'ajoute aucun nouvel objet. Ce n'est PAS un gros plan (un zoom de la 1re photo existe déjà).\n"
+    "Les photos de l'article servent à VÉRIFIER : si la 1re photo s'est trompée sur un détail (couleur, motif, forme, nombre "
+    "d'éléments), corrige seulement ce détail d'après elles. N'invente jamais un côté qu'aucune photo de l'article ne montre : "
+    "déplace-toi un peu moins, en restant sur les côtés connus.")
+
+# Le déplacement du téléphone, tiré d'après le numéro de l'annonce (2 comptes n'ont pas toujours la même 3e photo)
+DEPLACEMENTS = [
+    "OÙ EST LE TÉLÉPHONE : décalé nettement vers la GAUCHE de l'article, à la même hauteur ; on le regarde de biais, à environ 35 ou 40 degrés.",
+    "OÙ EST LE TÉLÉPHONE : décalé nettement vers la DROITE de l'article, à la même hauteur ; on le regarde de biais, à environ 35 ou 40 degrés.",
+    "OÙ EST LE TÉLÉPHONE : décalé vers la GAUCHE et tenu plus haut ; on regarde l'article de biais (environ 30 degrés) et un peu en plongée.",
+    "OÙ EST LE TÉLÉPHONE : décalé vers la DROITE et tenu plus haut ; on regarde l'article de biais (environ 30 degrés) et un peu en plongée.",
+]
+
+
+def photo3_vue(graine: int) -> str:
+    return PHOTO3_VUE.format(deplacement=_pose(DEPLACEMENTS, graine) +
+                             " Si la 1re photo est déjà prise de ce côté, passe de l'autre.")
+
+
+def ce_que_montre(angle: str) -> str:
+    """L'idée de l'IA pour la photo 3 : les anciennes analyses disent encore « l'objet tourné », on l'obtient en se déplaçant."""
+    return ("CE QU'ON VOIT MIEUX SUR CETTE PHOTO : " + angle + ". Si cette phrase parle de tourner, retourner ou déplacer l'article, "
+            "ne le fais pas : montre ce côté autant que le nouveau point de vue le permet, sans toucher à l'article.")
+
+
 # Images de la photo 3 : seulement le produit et la photo 1 (le fond n'est plus joint, voir creer_photos_auto)
 ENTETE3 = ["Les images jointes : les photos du PRODUIT (seulement pour le reproduire fidèlement) et, en DERNIER, la 1re "
            "photo de l'annonce, qui est la base à retoucher. S'il y a un tableau des tailles ou une image avec du texte, "
            "ignore-la."]
+# Même chose quand la photo 3 est une nouvelle prise de vue (point de vue changé, ou bijou reposé sur un meuble)
+ENTETE3_VUE = [ENTETE3[0].replace("qui est la base à retoucher", "qui montre l'endroit, les objets autour et la lumière à garder")]
 
 
 def _nom_produit(analyse, fiche):
@@ -1567,7 +1611,7 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
     situation = (analyse.get("mise_en_situation") or "").strip() or \
         SITUATIONS_DEFAUT.get(analyse.get("famille"), "posé sur un meuble en bois clair, dans une pièce lumineuse, avec un ou deux objets discrets autour") + "."
     angle = (analyse.get("second_angle") or "").strip() or \
-        "le produit tourné pour montrer son dos ou son côté, ou déplacé à un autre endroit du même meuble"
+        "le produit vu de trois quarts, avec son épaisseur et un de ses côtés"
     vu, quoi = _logement(compte)
     if quoi:
         entete = [
@@ -1611,12 +1655,12 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
     ])
     dos = "\n".join([
         "Crée UNE 3e photo réaliste pour la même annonce Vinted.",
-        *ENTETE3,
+        *ENTETE3_VUE,
         f"Le produit : {produit}",
-        PHOTO3,
-        "CE QUE MONTRE CETTE PHOTO : " + angle + ". Comme une vraie personne : elle a juste retourné ou fait pivoter "
-        "l'objet sur place, au même endroit du même meuble ; tout le reste de la photo est inchangé.",
-        "Cadrage : exactement celui de la 1re photo.",
+        photo3_vue(graine),
+        ce_que_montre(angle),
+        "Cadrage : photo verticale 3:4 au smartphone, à peu près à la même distance que la 1re ; le produit entier est visible et "
+        "net, vers le centre.",
         FIDELITE,
         RENDU_OBJET,
     ])
@@ -1675,10 +1719,12 @@ def _prompts_autre(analyse: dict, fiche: dict, compte: dict = None, graine: int 
     ])
     dos = "\n".join([
         "Crée UNE 3e photo réaliste pour la même annonce Vinted.",
-        *ENTETE3,
+        *(ENTETE3 if vetement else ENTETE3_VUE),
         f"Le produit : {produit}",
-        PHOTO3 + f" Même porteur : {porteur}, qui s'est simplement retourné ou tourné sur place.",
-        "CE QUE MONTRE CETTE PHOTO : " + angle + ".",
+        # Vêtement : le porteur se tourne. Objet utilisé par quelqu'un (panier du chat, jouet) : c'est le téléphone qui bouge.
+        *([PHOTO3 + f" Même porteur : {porteur}, qui s'est simplement retourné ou tourné sur place.",
+           "CE QUE MONTRE CETTE PHOTO : " + angle + "."] if vetement else
+          [photo3_vue(graine) + f" Toujours avec {porteur}.", ce_que_montre(angle)]),
         "Photo verticale 3:4 au smartphone ; le produit entier est visible et net.",
         FIDELITE,
         RENDU,
@@ -1725,9 +1771,9 @@ def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict, graine: int = 
         "sac": "Le sac posé sur un meuble du logement, pris de près.",
     }.get(famille, "Elle porte l'accessoire de façon naturelle ; cadrage serré sur l'accessoire.")
     angle = (analyse.get("second_angle") or "").strip() or {
-        "chaussures": "les chaussures posées sur le sol ou sur un meuble bas du logement, vues de côté et de l'arrière",
-        "sac": "le sac posé sur un meuble du logement (lit, commode, canapé), vu de dos ou de côté",
-    }.get(famille, "l'accessoire porté vu de l'autre côté, ou posé sur un meuble du logement")
+        "chaussures": "les chaussures vues de côté, avec le profil et le talon",
+        "sac": "le sac vu de trois quarts, avec son côté et son épaisseur",
+    }.get(famille, "l'accessoire porté, vu de trois quarts")
     pieces, personne = _personne(compte, nom, "une chambre simple et lumineuse")
     entete = ["Les images jointes peuvent être dans n'importe quel ordre :", *pieces,
               "- S'il y a un tableau des tailles ou une image avec du texte, ignore-la."]
@@ -1751,10 +1797,11 @@ def _prompts_accessoire(analyse: dict, fiche: dict, compte: dict, graine: int = 
     ])
     dos = "\n".join([
         "Crée UNE 3e photo réaliste pour la même annonce Vinted.",
-        *ENTETE3,
-        PHOTO3,
-        "CE QUE MONTRE CETTE PHOTO : " + angle + ".",
-        "Photo verticale 3:4 au smartphone ; le produit entier est visible et net, dans le même logement.",
+        *ENTETE3_VUE,
+        photo3_vue(graine),
+        ce_que_montre(angle),
+        "Photo verticale 3:4 au smartphone, à peu près à la même distance que la 1re ; le produit entier est visible et net, dans le "
+        "même logement.",
         f"Le produit : {produit}",
         FIDELITE,
         RENDU,
@@ -1807,7 +1854,7 @@ def _prompts_bijou(analyse: dict, fiche: dict, compte: dict, graine: int = 0):
     ])
     dos = "\n".join([
         "Crée UNE 3e photo réaliste pour la même annonce Vinted : le bijou POSÉ chez elle.",
-        *ENTETE3,
+        *ENTETE3_VUE,
         "Garde le même logement, la même lumière et les mêmes couleurs que la 1re photo ; n'invente aucun objet.",
         "CE QUE MONTRE CETTE PHOTO : le bijou retiré et posé à plat sur un meuble de son logement (table basse, commode, "
         "table de chevet, rebord de fenêtre), éventuellement sur une petite coupelle ou un tissu simple, vu de près "
@@ -1923,6 +1970,14 @@ PHOTOS_EN_COURS = set()             # annonces dont les photos automatiques sont
 SUITE_DOS = ("\nLA DERNIÈRE IMAGE JOINTE est la 1re photo de cette annonce : c'est la base à RETOUCHER. Tout y reste "
              "identique (décor, objets, lumière, personne, coiffure, tenue, cadrage) ; seul le produit change d'angle comme "
              "demandé ci-dessus. Les autres images jointes servent à vérifier que le produit reste fidèle.")
+SUITE_VUE = ("\nLA DERNIÈRE IMAGE JOINTE est la 1re photo de cette annonce : elle montre l'endroit, les objets autour et la lumière à "
+             "garder, PAS une image à retoucher. Refais toute l'image depuis le nouveau point de vue demandé ci-dessus : le décor et "
+             "l'article changent d'angle ENSEMBLE. Les autres images jointes servent à vérifier que le produit reste fidèle.")
+
+
+def est_retouche(prompt_dos: str) -> bool:
+    """Photo 3 d'un article porté : la personne se tourne, le décor ne bouge pas (retouche de la 1re). Sinon : nouvelle prise de vue."""
+    return "une RETOUCHE de la 1re photo" in prompt_dos
 
 
 def _nos(liste: list) -> str:
@@ -1947,8 +2002,10 @@ def prompt_api(prompt: str, roles: list, consigne: str = "") -> str:
         lignes.append(f"- {_nos(par_role['article'])} : L'ARTICLE À VENDRE, à suivre pour sa forme, sa couleur, son motif, sa "
                       "matière et ses détails, jamais pour son éclairage ni son fond.")
     if par_role.get("photo1"):
-        lignes.append(f"- {_nos(par_role['photo1'])} : la 1re photo de l'annonce, BASE À RETOUCHER : même scène, même lumière, et le même "
-                      "objet, simplement tourné.")
+        lignes.append(f"- {_nos(par_role['photo1'])} : la 1re photo de l'annonce, " + (
+            "BASE À RETOUCHER : même scène, même lumière, et le même article, simplement tourné avec la personne qui le porte."
+            if est_retouche(prompt) else
+            "REPÈRE pour l'endroit, les objets autour et la lumière. Ne recopie ni son cadrage ni son point de vue."))
     return prompt + consigne + "\n\n" + "\n".join(lignes) + "\n\n" + CONTROLE_FINAL
 
 
@@ -2012,7 +2069,7 @@ def creer_photos_auto(annonce_id: int):
                 return
             _, fichiers = paquet.contenu(annonce_id, "tout", strict=True)
             images = [(o, gemini.type_image(o)) for _, o in fichiers]
-            # Photo 3 = retouche de la photo 1 : on n'envoie plus le fond (sinon l'IA recompose un autre décor)
+            # Photo 3 = à partir de la photo 1 : on n'envoie plus le fond (sinon l'IA recompose un autre décor)
             roles = ["article" if "article" in nom else "logement" for nom, _ in fichiers]
             produit = [(o, gemini.type_image(o)) for nom, o in fichiers if "article" in nom] or images
             roles3 = (["article"] * len(produit) if "article" in roles else roles) + ["photo1"]
@@ -2028,7 +2085,7 @@ def creer_photos_auto(annonce_id: int):
                 cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "face", face, _ext(face))
             if not a["photo_dos"]:
-                dos = moteur.generer_image(prompt_api(a["prompt_dos"], roles3, consigne + SUITE_DOS),
+                dos = moteur.generer_image(prompt_api(a["prompt_dos"], roles3, consigne + (SUITE_DOS if est_retouche(a["prompt_dos"]) else SUITE_VUE)),
                                            produit + [(face, gemini.type_image(face))], modele)
                 cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "dos", dos, _ext(dos))
@@ -2121,6 +2178,8 @@ def refaire_photos(annonce_id: int):
     if a["statut"] in ("envoi", "en_file", "publiee"):
         raise ValueError("Cette annonce est déjà envoyée.")
     db.maj("annonces", annonce_id, photo_face="", photo_dos="", photos_en_ligne=[], statut="a_photographier", verif="")
+    if a["titre_base"]:
+        refaire_prompts(annonce_id)      # toujours les consignes du moment, même pour une annonce préparée avant une mise à jour
 
 
 # ---------------------------------------------------------------- 5. Publication
@@ -3017,7 +3076,7 @@ def reparer_tailles_en_attente():
             db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
 
 
-VERSION_PROMPTS = "4.42.0"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
+VERSION_PROMPTS = "4.46.0"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
 
 
 def prompts_3_photos() -> int:
