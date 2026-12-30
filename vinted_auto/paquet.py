@@ -73,8 +73,10 @@ def contenu(annonce_id: int, quoi: str = "tout", strict: bool = False):
             # Photos auto : jamais à partir d'une photo qui montre une autre version de l'article
             raise ValueError("Aucune photo de la fiche ne montre seulement la variante achetée (les autres montrent une autre "
                              "version ou plusieurs modèles ensemble) : fais les photos à la main avec ta propre photo de l'article.")
+        from . import avis
+        des_avis = avis.urls(fiche)          # nommées à part : elles ne servent pas à la photo 3 des objets (décor d'un client)
         for url in urls:
-            fichiers.append((f"{n} - article.jpg", _image_shein(url)))
+            fichiers.append((f"{n} - article{' avis' if url in des_avis else ''}.jpg", _image_shein(url)))
             n += 1
     if not fichiers:
         raise ValueError("Ce compte n'a pas encore de fond pour ce type d'article : ajoute-le dans la page Comptes.")
