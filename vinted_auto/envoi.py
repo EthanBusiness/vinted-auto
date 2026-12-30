@@ -86,7 +86,7 @@ def repartir_les_arrivages(lignes: list, choix: dict, gardees: set):
             if not ((gid and l["gid"] == gid) or (l["sn"] and l["sn"] in skus)):
                 return False
             # variante de la vente inconnue : le SKU suffit quand l'article n'a été acheté que dans une seule version
-            return panier._meme_variante(achats[0], l["variante"]) or (not l["variante"] and versions[gid] == 1)
+            return panier._meme_variante(achats[0], l) or (not l["variante"] and versions[gid] == 1)
         sans = [l for l in lignes if not l["achat"] and not l["regle"] and va_avec(l)]
         for l in pile:
             l["achat"] = None

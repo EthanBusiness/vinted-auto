@@ -98,6 +98,15 @@ def noms(liste):
     return [c["commande"][3:] for c in liste]
 
 
+# un article acheté une seule fois mais vendu deux fois : la 4.51.0 plantait ici, et tout le site avec
+faux_services.COMMANDES.append(vente(20, 1, "SHEIN-sh4", limite=9))
+compta.rafraichir()
+r = envoi.colis()
+assert "4" in noms(r["prets"]) and "20" in noms(r["inconnus"]), r
+faux_services.COMMANDES.pop()
+compta.rafraichir()
+ok("vendu deux fois, acheté une fois : la plus urgente est prête, l'autre attend")
+
 r = envoi.colis()
 assert noms(r["prets"]) == ["1", "4", "3", "12", "13", "5"], noms(r["prets"])
 ok("livré et pas envoyé = à envoyer ; le plus urgent d'abord ; envoyé et annulé absents")

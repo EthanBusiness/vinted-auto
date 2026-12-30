@@ -482,8 +482,11 @@ def r_etat(h):
     a_envoyer = None      # Ethan seul
     if h.role() == "admin":
         compteurs["dispo"] = dispo.nb_alertes()
-        a_envoyer = envoi.alerte()
-        compteurs["envoi"] = a_envoyer["prets"]
+        try:
+            a_envoyer = envoi.alerte()
+            compteurs["envoi"] = a_envoyer["prets"]
+        except Exception as e:  # noqa — toutes les pages attendent cette réponse : l'alerte ne doit jamais bloquer le site
+            atelier.log_erreur("alerte envoi", e)
     h.json({
         "role": h.role(), "local": h.est_local(), "en_ligne": EN_LIGNE, "version": VERSION, "cles": cles,
         "volume_manquant": transfert.volume_manquant(),
