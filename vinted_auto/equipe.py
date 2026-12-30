@@ -88,7 +88,9 @@ def carte_verif(a: dict) -> dict:
     r["tailles_variantes"] = [t for t in r["tailles"] if t in noms_variantes]
     r["photos_auto_en_cours"] = a["id"] in atelier.PHOTOS_EN_COURS
     # Pour l'onglet « Vérification » : les photos dans l'ordre de Vinted, les fonds du compte, et la fiche boutique
-    r["photos"] = atelier.noms_photos(a)
+    faites, gardees = atelier.photos_faites(a), atelier.choix_photos(a)
+    r["photos"] = [{"cle": k, "fichier": faites[k]} for k in gardees]
+    r["photos_retirees"] = [{"cle": k, "fichier": n} for k, n in faites.items() if k not in gardees]
     r["fonds"] = fonds_du_compte(a)
     r["photos_main"] = bool(a.get("photos_main"))
     from .vinted import COULEURS
@@ -355,6 +357,11 @@ def r_decider(h, id_):
     h.json({"ok": True, "message": msg})
 
 
+def r_choix_photos(h, id_):
+    atelier.garder_photos(int(id_), h.corps_json().get("ordre"))
+    r_verification_carte(h, id_)
+
+
 def r_objectifs(h):
     """Ethan fixe les objectifs, la note et la tâche spéciale (l'employée ne peut que les lire)."""
     def nombre(brut) -> int:
@@ -427,6 +434,7 @@ ROUTES = [
     ("GET", r"/api/verification", r_verification, ("admin", "equipe")),
     ("GET", r"/api/verification/(\d+)", r_verification_carte, ("admin", "equipe")),
     ("POST", r"/api/verif/(\d+)", r_decider, ("admin", "equipe")),
+    ("POST", r"/api/verif/(\d+)/photos", r_choix_photos, ("admin", "equipe")),
     ("POST", r"/api/journee/objectifs", r_objectifs, ("admin",)),
     ("POST", r"/api/journee/tache", r_tache, ("admin", "equipe")),
     ("POST", r"/api/journee/mot", r_mot, ("equipe",)),

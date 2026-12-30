@@ -102,6 +102,7 @@ def json_annonce(a: dict, detail=False) -> dict:
             "scene": cp.get("scene_fichier", "") or "", "scene_description": cp.get("scene_description", "") or "",
             "modele_description": cp.get("modele_description", "") or "", "fond_description": cp.get("fond_description", "") or "",
             "fond_manquant": fond_manquant(analyse, cp),
+            "photos_gardees": len(atelier.choix_photos(a)) if a["photos_choix"] else 0,     # 0 = choix normal (toutes)
             "photos_en_ligne": json.loads(a["photos_en_ligne"] or "[]"),
         })
     return d

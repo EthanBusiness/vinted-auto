@@ -1371,6 +1371,7 @@ function blocPhotos(a, opts) {
     '<div class="grille2" style="margin-top:6px">' + etapeP("②", "face", vues.face) + etapeP("③", "dos", vues.dos) + "</div>" +
     (a.photo_zoom ? '<div style="margin-top:8px"><h3 style="margin:8px 0">' + L("Photo 2 : zoom de la photo 1 (fait tout seul, sans API)", "Photo 2: zoom of photo 1 (made automatically, no API)") + '</h3><img style="width:50%;border-radius:10px" src="' + img(a.photo_zoom) + '"></div>'
       : '<p class="aide">' + L("La photo 2 (zoom de la photo 1) se fait toute seule, sans API, dès que la photo 1 est là.", "Photo 2 (zoom of photo 1) is made automatically, no API, as soon as photo 1 is there.") + "</p>") +
+    (a.photos_gardees ? '<p class="aide"><b>' + L("Ordre ou nombre de photos choisi dans « Vérification » : l'annonce part avec ", "Photo order or number chosen in “Checking”: the listing goes with ") + a.photos_gardees + L(" photo(s).", " photo(s).") + "</b></p>" : "") +
     (envoyee ? "" : '<p class="aide">' + L("Astuce : dans Gemini, clic droit sur la photo › Copier l'image, puis survole la zone et fais Ctrl+V.", "Tip: in Gemini, right-click the photo › Copy image, then hover the drop zone and press Ctrl+V.") + "</p>" +
       ((a.photo_face || a.photo_dos) ? '<div class="ligne"><button class="petit" data-act="refaire">' + L("Refaire les photos", "Redo the photos") + "</button></div>" : ""));
   return '<div class="carte"><div class="ligne"><h2 class="etire" style="margin:0">' + L("Photos", "Photos") + "</h2></div>" +

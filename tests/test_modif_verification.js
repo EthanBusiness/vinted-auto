@@ -108,11 +108,27 @@ const lire = async (id) => (await fetch(URL_SITE + "api/annonces/" + id)).json()
     ok("Catégorie changée, titre, description et prix corrigés à la main gardés");
 
     await page.waitForSelector('[data-champ="titre"]');
+    const ordre = () => page.evaluate(() => [...document.querySelectorAll("#vfVinted .vf-ph")].map((x) => x.dataset.cle).join());
+    await page.click('[data-ph="retirer"][data-cle="dos"]');
+    await jusqua(async () => (await ordre()) === "face,zoom", "3e photo retirée");
+    await photo("modif-verif-4.png");
+    await page.click('[data-ph="avant"][data-cle="zoom"]');
+    await jusqua(async () => (await ordre()) === "zoom,face", "ordre changé");
+    await page.click('[data-ph="remettre"]');
+    await jusqua(async () => (await ordre()) === "zoom,face,dos", "remise");
+    await page.dragAndDrop('.vf-ph[data-cle="dos"]', '.vf-ph[data-cle="zoom"]');
+    await jusqua(async () => (await ordre()) === "dos,zoom,face", "glissée");
+    await page.click('[data-ph="retirer"][data-cle="dos"]');
+    await jusqua(async () => (await ordre()) === "zoom,face", "retirée encore");
+    if ((await lire(id)).verif) throw new Error("validée par erreur");
+    ok("Photos : retirer, remettre, changer l'ordre (boutons et glisser)");
+
     await page.click('[data-champ="titre"]');
     await page.fill("input.vf-saisie", "Dernier titre");
     await page.click('[data-vf="ok"]');
     await jusqua(async () => (await lire(id)).verif === "ok", "validée");
     if ((await lire(id)).titre !== "Dernier titre") throw new Error("validée avec l'ancien titre");
+    if ((await lire(id)).photos_gardees !== 2) throw new Error("validée avec les 3 photos");
     ok("« Valider » avec un champ ouvert : le champ est enregistré avant");
 
     await page.waitForFunction((x) => VF.carte && VF.carte.id !== x && document.querySelector('[data-champ="taille"]'), id);

@@ -96,6 +96,8 @@ pour voir si les photos ont bien été prises dedans ; la fiche Shein (photos, v
 **Un clic sur le titre, le prix, la taille, les couleurs, la catégorie ou la description** permet de les changer sur place.
 Entrée ou un clic ailleurs enregistre (dans la description, Entrée va à la ligne), Échap annule. Tant qu'un champ est ouvert,
 Entrée ne valide pas l'annonce ; « Valider » enregistre d'abord le champ ouvert.
+**Photos** : ✕ retire une photo (l'annonce part avec celles qui restent, une au minimum ; « Remettre » la rend), ‹ › ou glisser
+change l'ordre ; la 1re est la photo de couverture. Des photos refaites reviennent toutes, dans l'ordre normal.
 - ✅ **Valider** (« Approve », touche Entrée) → l'annonce peut partir ;
 - 🔁 **Refaire par l'IA** (« Redo with AI », R) → un clic sur la raison : nouvelles photos API ;
 - ✋ **Refaire moi-même** (M) → images à télécharger, prompts à copier dans Gemini ou ChatGPT, zones où déposer les

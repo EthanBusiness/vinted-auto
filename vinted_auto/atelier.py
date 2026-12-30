@@ -2110,10 +2110,42 @@ def photo_zoom(nom_face: str, creer: bool = True) -> str:
     return nom
 
 
+def photos_faites(a: dict) -> dict:
+    """Toutes les photos de l'annonce, même retirées, dans l'ordre normal : face, zoom (de la face), dos (autre angle)."""
+    toutes = {"face": a["photo_face"], "zoom": photo_zoom(a["photo_face"]), "dos": a["photo_dos"]}
+    return {k: n for k, n in toutes.items() if n}
+
+
+def choix_photos(a: dict) -> list:
+    """Les photos gardées, dans l'ordre choisi dans « Vérification ». Le choix ne vaut que pour les photos sur lesquelles
+    il a été fait : dès qu'une photo est refaite, on revient aux 3 photos dans l'ordre normal."""
+    faites = photos_faites(a)
+    choix = json.loads(a.get("photos_choix") or "{}")
+    if choix and choix["pour"] == [a["photo_face"], a["photo_dos"]]:
+        return [k for k in choix["ordre"] if k in faites] or list(faites)
+    return list(faites)
+
+
 def noms_photos(a: dict) -> list:
-    """Les photos de l'annonce dans l'ordre de Vinted : 1 (face), 2 (zoom de la 1), 3 (autre angle)."""
-    noms = [a["photo_face"], photo_zoom(a["photo_face"]), a["photo_dos"]]
-    return [n for n in noms if n]
+    """Les photos qui partent sur Vinted, dans l'ordre."""
+    faites = photos_faites(a)
+    return [faites[k] for k in choix_photos(a)]
+
+
+def garder_photos(annonce_id: int, ordre: list):
+    """Retire des photos ou change leur ordre. Aucun fichier n'est effacé : une photo retirée peut être remise."""
+    a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
+    if not a:
+        raise ValueError("Annonce introuvable.")
+    if a["statut"] in ("envoi", "en_file", "publiee"):
+        raise ValueError("Cette annonce est déjà envoyée : impossible de changer ses photos.")
+    faites = photos_faites(a)
+    if not isinstance(ordre, list) or any(k not in faites for k in ordre) or len(set(ordre)) != len(ordre):
+        raise ValueError("Ces photos ont changé : actualise la page.")
+    if not ordre:
+        raise ValueError("Il faut garder au moins une photo.")
+    choix = "" if ordre == list(faites) else {"pour": [a["photo_face"], a["photo_dos"]], "ordre": ordre}
+    db.maj("annonces", annonce_id, photos_choix=choix, photos_en_ligne=[])     # à renvoyer dans le nouvel ordre
 
 
 def refaire_photos(annonce_id: int):
