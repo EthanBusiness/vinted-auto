@@ -396,10 +396,10 @@ def _finir(a: dict):
         photos=(n.get("photos") or [n.get("photo_url")] if n.get("photo_url") or n.get("photos") else l["photos"]), avant=[vieille] + l["avant"]))
 
 
-def deja_masquee(a: dict, sku: str) -> str:
-    """Le même article (SKU) dans une AUTRE annonce de ce compte, même masquée par le mode vacances."""
+def deja_masquee(a: dict, sku: str, parties=()) -> str:
+    """Le même article (SKU) dans une AUTRE annonce de ce compte, même masquée par le mode vacances. parties : numéros déjà supprimés."""
     for l in (_cache().get(a["compte_id"]) or {}).get("lignes") or []:
-        if compta._sn(l["sku"]) == compta._sn(sku) and l["id"] != a["remplace_vinted_id"] and a["remplace_vinted_id"] not in l["avant"]:
+        if l["id"] not in parties and compta._sn(l["sku"]) == compta._sn(sku) and l["id"] != a["remplace_vinted_id"] and a["remplace_vinted_id"] not in l["avant"]:
             return f"une autre annonce de ce compte a le même SKU (« {l['titre'][:60]} »)"
     return ""
 

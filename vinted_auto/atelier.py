@@ -2561,8 +2561,9 @@ def doublon(a: dict, p: dict, cache: dict):
     cle = a["compte_id"]
     if cle not in cache:
         skus = []                    # (n° Vinted, SKU)
+        cache["parties", cle] = scalency.supprimees(cle)
         for it in scalency.annonces_du_compte(cle):
-            if it.get("sku"):
+            if it.get("sku") and str(it.get("id")) not in cache["parties", cle]:
                 skus.append((str(it.get("id")), it["sku"]))
         for j in scalency.demandes_actives(cle):
             s = (j.get("refs") or {}).get("sku")
@@ -2573,7 +2574,7 @@ def doublon(a: dict, p: dict, cache: dict):
         return "déjà en ligne ou en file sur ce compte (vérifié dans Scalency)"
     if remplacee:
         from . import modifier
-        return modifier.deja_masquee(a, sku)
+        return modifier.deja_masquee(a, sku, cache.get(("parties", cle), ()))
     return ""
 
 

@@ -25,6 +25,8 @@ class Faux(faux_services.H):
         if "/jobs" in self.path and "scope=active" in self.path:
             actives = [j for j in faux_services.JOBS.values() if j["status"] == "queued"]
             return self.rep(200, {"data": actives, "has_more": False, "next_cursor": None})
+        if "/jobs?" in self.path and "ids=" not in self.path:              # suppressions faites : aucune ici
+            return self.rep(200, {"data": [], "has_more": False, "next_cursor": None})
         if "/jobs?" in self.path:
             ids = self.path.split("ids=")[1].split("&")[0].replace("%2C", ",").split(",")
             return self.rep(200, {"data": [faux_services.JOBS[int(i)] for i in ids if int(i) in faux_services.JOBS],
