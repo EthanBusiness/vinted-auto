@@ -9,5 +9,8 @@ ENV TZ=Europe/Paris \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# Facultatif (zoom centré sur l'article) : un souci d'installation ici ne doit jamais empêcher le site de démarrer
+COPY requirements-zoom.txt .
+RUN pip install --no-cache-dir -r requirements-zoom.txt || echo "Zoom au milieu : outils facultatifs non installés"
 COPY . .
 CMD ["python", "-m", "vinted_auto.serveur"]

@@ -1277,7 +1277,7 @@ def compte_photos(analyse: dict, compte: dict) -> dict:
 
 
 # ------------------------------------------------------------------ Les 3 photos d'une annonce
-# Photo 1 (API) : la photo accrocheuse, de face. Photo 2 (sans API) : un zoom recadré au centre de la photo 1.
+# Photo 1 (API) : la photo accrocheuse, de face. Photo 2 (sans API) : un zoom de la photo 1, sur l'article (objets) ou au centre.
 # Photo 3 (API) : un autre angle (vêtement : la personne se retourne ; objet : le téléphone se déplace). Les cases « face » et « dos » de la base
 # gardent les photos 1 et 3 ; le zoom est un fichier fabriqué à partir de la photo 1 (voir photo_zoom).
 #
@@ -1957,6 +1957,7 @@ def enregistrer_photo(annonce_id: int, vue: str, contenu: bytes, ext: str):
     # nouvelle photo = à revérifier (contrôle IA puis employée)
     db.maj("annonces", annonce_id, **{f"photo_{vue}": nom, "photos_en_ligne": [], "verif": ""})
     if vue == "face":
+        viser_article(annonce_id, nom)                   # où est l'article (objets, sans API)
         photo_zoom(nom)                                  # photo 2 : zoom de la photo 1, sans API
     a = db.q1("SELECT * FROM annonces WHERE id = ?", (annonce_id,))
     if a["photo_face"] and a["photo_dos"] and a["statut"] == "a_photographier":
@@ -2163,16 +2164,50 @@ def facteur_zoom() -> float:
     return 1.0 if f <= 1 else min(f, 4.0)
 
 
-def zoomer(octets: bytes, facteur: float) -> bytes:
-    """Recadre le centre de la photo (facteur 2 = ½ largeur × ½ hauteur) et le remet à la taille de la photo d'origine.
-    -> octets JPEG. Le produit est demandé au centre exact de la photo 1, donc le centre le montre de plus près."""
+def _fichier_centre(nom_face: str):
+    return IMAGES / (nom_face.rsplit(".", 1)[0] + "-centre.json")
+
+
+def centre_zoom(nom_face: str) -> tuple:
+    """Le point visé par le zoom, de 0 à 1 : l'article s'il a été repéré (viser_article), sinon le milieu de la photo."""
+    try:
+        x, y = json.loads(_fichier_centre(nom_face).read_text(encoding="utf-8"))
+        return min(max(float(x), 0.0), 1.0), min(max(float(y), 0.0), 1.0)
+    except (OSError, ValueError, TypeError):
+        return 0.5, 0.5
+
+
+def viser_article(annonce_id: int, nom_face: str):
+    """Repère l'article sur la photo 1 (gratuit, voir cible.py). Seulement les objets : sur un vêtement porté, le sujet trouvé serait
+    la personne entière, alors que la photo 1 est déjà cadrée de près sur l'article."""
+    from . import cible
+    p = db.q1("SELECT p.analyse FROM annonces a JOIN produits p ON p.id = a.produit_id WHERE a.id = ?", (annonce_id,))
+    if facteur_zoom() <= 1 or not p or style_de(json.loads(p["analyse"] or "{}")) != "objet" or _fichier_centre(nom_face).is_file():
+        return
+    c = cible.trouver(IMAGES / nom_face)
+    _fichier_centre(nom_face).write_text(json.dumps([round(v, 2) for v in c or (0.5, 0.5)]), encoding="utf-8")
+
+
+def viser_articles_en_attente():
+    """Annonces déjà photographiées mais pas encore validées : leur zoom vise aussi l'article. Celles validées ou parties gardent le leur."""
+    for a in db.q("SELECT id, photo_face, photos_en_ligne FROM annonces WHERE photo_face != '' AND verif != 'ok' "
+                  "AND statut IN ('a_photographier', 'prete', 'echec')"):
+        if json.loads(a["photos_en_ligne"] or "[]") or not (IMAGES / a["photo_face"]).is_file():
+            continue
+        viser_article(a["id"], a["photo_face"])
+
+
+def zoomer(octets: bytes, facteur: float, centre: tuple = (0.5, 0.5)) -> bytes:
+    """Recadre la photo autour de « centre » (facteur 2 = ½ largeur × ½ hauteur), sans jamais sortir de l'image, et remet le
+    résultat à la taille de la photo d'origine. -> octets JPEG."""
     import io
     from PIL import Image
     with Image.open(io.BytesIO(octets)) as im:
         im = im.convert("RGB")
         l, h = im.size
         cl, ch = l / facteur, h / facteur
-        x, y = (l - cl) / 2, (h - ch) / 2
+        x = min(max(centre[0] * l - cl / 2, 0), l - cl)
+        y = min(max(centre[1] * h - ch / 2, 0), h - ch)
         boite = (round(x), round(y), round(x + cl), round(y + ch))
         zoom = im.resize((l, h), Image.LANCZOS, box=boite)
         sortie = io.BytesIO()
@@ -2186,13 +2221,15 @@ def photo_zoom(nom_face: str, creer: bool = True) -> str:
     f = facteur_zoom()
     if not nom_face or f <= 1 or not (IMAGES / nom_face).is_file():
         return ""
-    nom = f"{nom_face.rsplit('.', 1)[0]}-zoom{f:g}.jpg"
+    centre = centre_zoom(nom_face)
+    vise = "" if centre == (0.5, 0.5) else f"-{centre[0] * 100:.0f}-{centre[1] * 100:.0f}"
+    nom = f"{nom_face.rsplit('.', 1)[0]}-zoom{f:g}{vise}.jpg"
     if (IMAGES / nom).is_file():
         return nom
     if not creer:
         return ""
     try:
-        (IMAGES / nom).write_bytes(zoomer((IMAGES / nom_face).read_bytes(), f))
+        (IMAGES / nom).write_bytes(zoomer((IMAGES / nom_face).read_bytes(), f, centre))
     except Exception as e:  # noqa : sans zoom, l'annonce part avec 2 photos au lieu de 3
         log_erreur("zoom de la photo", e)
         return ""
@@ -3176,6 +3213,7 @@ def reprendre_au_demarrage():
     except Exception as e:  # noqa
         log_erreur("nouveaux prompts", e)
     lancer(relancer_photos_en_attente)          # photos API coupées par le redémarrage : elles reprennent
+    lancer(viser_articles_en_attente)           # photo 2 : le zoom vise l'article
     lancer(nettoyer_brouillons)
     # Coupée en plein envoi depuis l'attente (chauffage) : elle y retourne, et on demandera d'abord à Scalency s'il l'a reçue
     db.ex("UPDATE annonces SET statut = 'programmee', forcer = 0 WHERE statut = 'envoi' AND programmee_le > 0")

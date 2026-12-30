@@ -45,6 +45,39 @@ def test_zoom_centre_meme_taille():
     assert z.getpixel((10, 10)) == (255, 255, 255) or min(z.getpixel((10, 10))) > 240
 
 
+def test_zoom_vise_l_article():
+    """Tapis du 30/12 : posé en bas de la photo, le zoom au milieu montrait surtout le fauteuil."""
+    from vinted_auto import cible
+    im = Image.new("RGB", (600, 800), "white")
+    im.paste((200, 0, 0), (380, 600, 560, 780))          # l'article, en bas à droite
+    b = io.BytesIO()
+    im.save(b, "JPEG")
+    z = Image.open(io.BytesIO(atelier.zoomer(b.getvalue(), 2, (0.78, 0.86))))
+    assert z.size == (600, 800) and z.getpixel((340, 580))[1] < 80        # il est dans le zoom, sans sortir de la photo
+    ids = {}
+    for style, analyse in (("objet", '{"type": "objet", "presentation": "objet_seul"}'),
+                           ("robe", '{"type": "vetement", "famille": "vetement", "presentation": "femme_du_compte"}')):
+        pid = db.ex("INSERT INTO produits(lien, statut, donnees, analyse, cree, maj) VALUES ('l', 'lu', '{}', ?, 0, 0)", (analyse,))
+        ids[style] = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, photo_face, cree, maj) VALUES (?, 'c1', 'prete', ?, 0, 0)",
+                           (pid, f"{style}.jpg"))
+        (IMAGES / f"{style}.jpg").write_bytes(b.getvalue())
+    vrai, cible.trouver = cible.trouver, lambda chemin: (0.78, 0.86)
+    try:
+        atelier.viser_articles_en_attente()
+    finally:
+        cible.trouver = vrai
+    assert atelier.photo_zoom("objet.jpg") == "objet-zoom2-78-86.jpg"
+    assert atelier.photo_zoom("robe.jpg") == "robe-zoom2.jpg"             # vêtement porté : toujours au milieu
+    assert cible.trouver(IMAGES / "absente.jpg") is None                   # jamais bloquant
+    try:
+        import onnxruntime  # noqa: F401
+    except ImportError:
+        print("   (détection réelle non testée : pip install -r requirements-zoom.txt)")
+        return
+    x, y = cible.trouver(IMAGES / "objet.jpg")
+    assert x > 0.65 and y > 0.7, (x, y)
+
+
 def test_trois_photos_dans_l_ordre():
     (IMAGES / "a1-face.jpg").write_bytes(photo_test())
     (IMAGES / "a1-dos.jpg").write_bytes(photo_test())

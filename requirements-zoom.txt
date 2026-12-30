@@ -1,0 +1,3 @@
+# Zoom de la photo 2 centré sur l'article (détection gratuite, voir vinted_auto/cible.py). Facultatif : sans ces outils, le zoom reste au milieu.
+numpy>=2
+onnxruntime>=1.20
