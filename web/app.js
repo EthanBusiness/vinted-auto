@@ -610,13 +610,13 @@ function pageAjouter(h) {
     '<div id="voyant"></div>' +
     '<div class="carte"><h2><span class="etape-num">1</span>' + L("Liens Shein ou Temu", "Shein or Temu links") + ' <span class="badge sans" id="nbLiens">0</span></h2>' +
     '<div class="ligne"><input id="lien" autocomplete="off" style="flex:1;min-width:0;width:auto" placeholder="' + L("Colle un lien puis appuie sur Entrée", "Paste a link then press Enter") + '"><button id="ajLien">＋ ' + L("Ajouter", "Add") + "</button></div>" +
-    '<p class="aide">' + L("Colle un lien et appuie sur Entrée : la fiche est lue, puis tu cliques sur la variante que tu veux vendre (taille, modèle, couleur) et sur les photos qui montrent le vrai article. Pendant la lecture, tu peux déjà coller le lien suivant.", "Paste a link and press Enter: the page is read, then you click the variant you want to sell (size, model, colour) and the photos that show the real item. While it reads, you can already paste the next link.") + "</p>" +
+    '<p class="aide">' + L("Colle un lien et appuie sur Entrée. Clique sur la variante que tu veux vendre si tu en as une en tête. Pendant la lecture, tu peux déjà coller le lien suivant.", "Paste a link and press Enter. Click the variant you want to sell if you have one in mind. While it reads, you can already paste the next link.") + "</p>" +
+    '<label class="ligne auto-choix"><input type="checkbox" id="toutSeul"' + (seul ? " checked" : "") + '><span class="etire"><b>' + L("Le logiciel choisit la variante et les photos", "The software chooses the variant and photos") + "</b><br>" +
+    '<span class="aide">' + L("Il lit les photos d'avis, les compare à celles de l'annonce et garde celles qui montrent le vrai article. Ce que tu choisis toi-même reste tel quel. Environ 0,10 € par article.", "It reads the review photos, compares them with the listing's and keeps those showing the real item. Whatever you choose yourself stays as is. About €0.10 per item.") + "</span></span></label>" +
     '<div id="listeLiens" class="liste-liens"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">2</span>' + L("Type d'annonce", "Listing type") + "</h2>" + choixTypes("", true) +
     '<p class="aide">' + L("« Auto » : le logiciel reconnaît chaque produit. Tu pourras toujours changer le type dans la fiche de l'article.", "“Auto”: the software recognises each product. You can always change the type on the item page.") + "</p>" + '<div id="choixNiche"></div></div>' +
     '<div class="carte"><h2><span class="etape-num">3</span>' + L("Sur quel compte ?", "On which account?") + '</h2><div id="comptes">…</div></div>' +
-    '<label class="ligne auto-choix"><input type="checkbox" id="toutSeul"' + (seul ? " checked" : "") + '><span class="etire"><b>' + L("Le logiciel choisit la variante et les photos", "The software chooses the variant and photos") + "</b><br>" +
-    '<span class="aide">' + L("Il lit les photos d'avis, les compare à celles de l'annonce et garde celles qui montrent le vrai article. Ce que tu choisis toi-même reste tel quel. Environ 0,10 € par article.", "It reads the review photos, compares them with the listing's and keeps those showing the real item. Whatever you choose yourself stays as is. About €0.10 per item.") + "</span></span></label>" +
     '<div class="ligne"><button class="principal gros" id="go">' + L("Lancer", "Start") + ' <span id="goNb"></span></button>' +
     (ext && extensionAncienne() ? '<span class="erreur">' + L("Extension à mettre à jour : ", "Extension needs updating: ") + '<a href="#extension">' + L("comment faire", "how to") + "</a>" + "</span>" :
       ext ? '<span class="aide ok">✔ ' + L("Extension Shein / Temu prête dans ce Chrome", "Shein / Temu extension ready in this Chrome") + "</span>" : '<span class="aide">' + L("Pas d'extension dans ce navigateur : la lecture se fera sur un autre PC qui l'a (ton mini PC). ", "No extension in this browser: reading will happen on another PC that has it (your mini PC). ") + '<a href="#extension">' + L("L'installer ici", "Install it here") + "</a></span>") +
@@ -659,7 +659,7 @@ function pageAjouter(h) {
           h += '<p class="aide" style="margin:8px 0 4px">' + (l.variante ? "" + L("Variante choisie : ", "Chosen variant: ") + "<b>" + esc(l.variante) + "</b>" : (manqueVariante(l) ? '<b style="color:var(--orange)">' + L("Clique sur la variante que tu veux vendre :", "Click the variant you want to sell:") + "</b>" : L("Laisse vide pour que le logiciel choisisse, ou clique sur la variante que tu veux :", "Leave empty to let the software choose, or click the variant you want:"))) + "</p>" +
             grilleVariantes(e.variantes, l.variante).replace(/data-variante=/g, 'data-pid="' + l.id + '" data-variante=');
         }
-        h += grillePhotos(e.photos, l.photos || [], l.variante) + blocAvis(l.id, e, e.variantes, l.photos || [], l.variante);
+        h += photosOuAuto(l.id, seul, (l.photos || []).length, l.variante, grillePhotos(e.photos, l.photos || [], l.variante) + blocAvis(l.id, e, e.variantes, l.photos || [], l.variante));
       }
       return h + "</div>";
     }).join("");
@@ -782,25 +782,25 @@ function pageAjouter(h) {
 function pageBrouillon(id) {
   $("#page").innerHTML = '<div class="entete"><h1 class="etire">' + L("Nouvel article", "New item") + '</h1></div><div id="b" class="carte">…</div>';
   Promise.all([api("GET", "/api/brouillons/" + id), chargerComptes()]).then(function (res) {
-    var d = res[0], f = d.fiche, type = "", variante = f.variante_choisie || "", niche = "", photos = [];
+    var d = res[0], f = d.fiche, type = "", variante = f.variante_choisie || "", niche = "", photos = [], autoVoulu = true;
+    try { autoVoulu = localStorage.getItem("va_choix_auto") !== "0"; } catch (e) { /* rien */ }
     $("#b").insertAdjacentHTML("beforebegin", '<div class="carte" id="choixNiche" style="padding-top:8px"></div>');
     choixNiche($("#choixNiche"), function (cle) { niche = cle; });
     function rendre() {
       var coches = comptesCoches();
       $("#b").innerHTML = '<div class="ligne" style="align-items:flex-start;gap:16px">' + (f.images[0] ? '<img class="vignette" style="width:110px;height:146px" src="' + esc(f.images[0]) + '" referrerpolicy="no-referrer">' : "") +
         '<div class="etire"><h2>' + esc(f.titre) + '</h2><p class="aide">' + esc(f.couleur) + " · " + esc(f.prix_texte || euros(f.prix)) + "</p></div></div>" +
-        ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") + '<div style="margin-top:14px">' + grillePhotos(d.photos, photos, variante) + blocAvis(id, d, f.variantes, photos, variante) + "</div>" +
+        ((f.variantes || []).length > 1 ? "<h3>" + L("Variante achetée", "Variant bought") + "</h3>" + grilleVariantes(f.variantes, variante) : "") + '<div style="margin-top:14px">' + photosOuAuto(id, autoVoulu, photos.length, variante, grillePhotos(d.photos, photos, variante) + blocAvis(id, d, f.variantes, photos, variante)) + "</div>" +
         "<h3>" + L("Type d'annonce", "Listing type") + "</h3>" + choixTypes(type, true) +
         "<h3>" + L("Sur quel compte ?", "On which account?") + '</h3><div id="comptes"></div>' +
-        '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">' + L("Créer les annonces", "Create the listings") + '</button><span class="aide">' + L("Sans photo choisie, le logiciel choisit d'après les avis des clients.", "With no photo chosen, the software chooses from customer reviews.") + '</span></div><p id="res"></p>';
+        '<div class="ligne" style="margin-top:16px"><button class="principal gros" id="go">' + L("Créer les annonces", "Create the listings") + '</button></div><p id="res"></p>';
       dessinerComptes($("#comptes"), res[1], type, coches);
       $$("[data-variante]").forEach(function (b) { b.onclick = function () { variante = b.dataset.variante; photos = photosPour(d.photos, photos, variante, d.avis); rendre(); }; });
       brancherGrillePhotos($("#b"), d.photos, photos, variante, function (choix) { photos = choix; rendre(); });
       brancherAvis($("#b"), id, d, variante, rendre);
       $$("[data-type]").forEach(function (b) { b.onclick = function () { type = b.dataset.type; rendre(); }; });
       $("#go").onclick = function () {
-        var seul = !photos.length;
-        try { if (localStorage.getItem("va_choix_auto") === "0") seul = false; } catch (e) { /* rien */ }
+        var seul = autoVoulu && !photos.length;
         if ((f.variantes || []).length > 1 && !variante && !seul) return toast(L("Choisis d'abord la variante achetée.", "First choose the variant you bought."));
         if (!comptesCoches().length) return toast(L("Choisis au moins un compte.", "Choose at least one account."));
         api("POST", "/api/brouillons/" + id + "/valider", { comptes: comptesCoches(), variante: variante, type: type, niche: niche, photos: photos, auto: seul }).then(function () {
@@ -859,6 +859,18 @@ function brancherGrillePhotos(racine, photos, choisies, variante, change) {
     change(choisies.filter(function (u) { return site.indexOf(u) < 0; }).concat(site).slice(0, PHOTOS_MAX));
   }; });
   $$("[data-photos-aucune]", racine).forEach(function (b) { b.onclick = function () { change([]); }; });
+}
+
+// Choix automatique : on n'affiche pas une grille qui a l'air d'attendre Ethan. Elle reste rangée dessous, s'il veut choisir lui-même.
+function photosOuAuto(pid, auto, nb, variante, choix) {
+  if (!auto || !choix) return choix;
+  return '<div class="photos-auto"><p>' + (nb ?
+    "<b>" + L("Tes photos seront gardées : le logiciel n'en choisira pas d'autres.", "Your photos will be kept: the software won't choose others.") + "</b> " + L("Clique « Aucune » pour le laisser choisir.", "Click “None” to let it choose.") :
+    "<b>✓ " + L("Photos : le logiciel s'en occupe, tu n'as rien à choisir.", "Photos: the software takes care of it, nothing for you to choose.") + "</b> " +
+      (variante ? L("Au lancement, il lit les avis de cette variante, compare les photos des clients à celles de l'annonce et garde les bonnes.", "Once started, it reads this variant's reviews, compares customer photos with the listing's and keeps the right ones.")
+        : L("Au lancement, il lit les avis, compare les photos des clients à celles de l'annonce et garde les bonnes.", "Once started, it reads the reviews, compares customer photos with the listing's and keeps the right ones.")) + " " +
+      L("Tu les verras dans Vérification.", "You'll see them in Verification.")) + "</p>" +
+    '<details data-avis-pli="' + pid + 'main"' + (nb || AVIS_OUVERTS[pid + "main"] ? " open" : "") + '><summary class="aide">' + L("Je préfère choisir les photos moi-même", "I'd rather choose the photos myself") + "</summary>" + choix + "</details></div>";
 }
 
 // Photos des avis Shein et Temu (ce que les clients ont reçu) : cherchées sur clic, pour la variante choisie. Référence pour l'IA, jamais publiées.

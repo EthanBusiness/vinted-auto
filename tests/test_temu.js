@@ -77,6 +77,7 @@ function temu(req, res) {
     await p.goto(url + "#ajouter");
     await jusqua(() => p.evaluate(() => !!document.documentElement.getAttribute("data-extension-vinted")), "extension détectée");
 
+    await p.uncheck("#toutSeul");      // choix à la main (le choix automatique est dans test_recherche.js)
     await p.fill("#lien", `https://www.temu.com/us-fr/veste-challenge-g-${GID}.html?refer_page_name=home&_x_sessn_id=abc`);
     await p.press("#lien", "Enter");
     await p.waitForSelector(".lien-prep .avis-shein", { timeout: 60000 });
