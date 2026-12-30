@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, averifier, avis, postes, multicompte
+from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, averifier, avis, postes, multicompte, choix, recherche
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -77,7 +77,7 @@ def json_annonce(a: dict, detail=False) -> dict:
             "fiche": {k: fiche.get(k) for k in ("titre", "couleur", "prix", "prix_texte", "images", "tailles", "attributs",
                                                 "categorie", "lien", "variantes", "couleurs_dispo")},
             "photos_site": atelier.photos_du_site(fiche), "avis": avis.pour_fiche(fiche), "photos_choisies": fiche.get("photos_choisies") or [],
-            "photos_max": atelier.MAX_PHOTOS_CHOISIES,
+            "photos_max": atelier.MAX_PHOTOS_CHOISIES, "verdict": fiche.get("verdict_avis"),
             "variante_a_choisir": atelier.variante_a_choisir(fiche, atelier.demande_du_produit(p)) if p else "",
             "prix_achat": atelier.prix_achat_produit(p) if p else 0,
             "prix_achat_manuel": bool(p.get("prix_achat_manuel")) if p else False,
@@ -944,7 +944,8 @@ def r_preparer_supprimer(h, pid):
 def r_lancer(h):
     d = h.corps_json()
     try:
-        r = atelier.lancer_liens(d.get("liens") or [], d.get("comptes") or [], str(d.get("type") or ""), str(d.get("niche") or ""))
+        r = atelier.lancer_liens(d.get("liens") or [], d.get("comptes") or [], str(d.get("type") or ""), str(d.get("niche") or ""),
+                                 auto=bool(d.get("auto")))
     except (TypeError, ValueError) as e:
         raise Refus(str(e))
     h.json(r)
@@ -970,7 +971,8 @@ def r_a_lire(h):
     # Étapes des ventes dans Scalency (onglet Envoi) : dans la session d'Ethan, jamais l'employée
     etapes = auto and h.role() == "admin" and bool(config.get("SCALENCY_API_KEY")) and delais.a_lire_auto(h.headers.get("X-Vinted-Extension") or "")
     # Photos d'avis demandées : à part, car une extension d'avant la 3.11 les prendrait pour des fiches
-    h.json({"produits": produits, "achats": achats, "achats_temu": achats_temu, "etapes": etapes, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "", pc)})
+    h.json({"produits": produits, "achats": achats, "achats_temu": achats_temu, "etapes": etapes, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "", pc),
+            "recherche": recherche.a_lire(h.headers.get("X-Vinted-Extension") or "", pc)})
 
 
 def r_pc_auto(h):
@@ -1020,7 +1022,7 @@ def r_brouillon_valider(h, pid):
     d = h.corps_json()
     try:
         atelier.valider_brouillon(int(pid), d.get("comptes") or [], d.get("taille") or "", str(d.get("variante") or ""),
-                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""), photos_voulues=d.get("photos") or [])
+                                  str(d.get("type") or ""), niche=str(d.get("niche") or ""), photos_voulues=d.get("photos") or [], auto=bool(d.get("auto")))
     except ValueError as e:
         raise Refus(str(e))
     h.json({"ok": True})
@@ -1590,6 +1592,8 @@ ROUTES += panier.ROUTES   # onglet « À acheter » : Ethan seul
 ROUTES += envoi.ROUTES    # onglet « Envoi » : Ethan seul
 ROUTES += dispo.ROUTES    # onglet « Stock » : Ethan seul
 ROUTES += avis.ROUTES     # photos des avis Shein (choix des photos de référence)
+ROUTES += choix.ROUTES    # variante et photos choisies d'après les avis
+ROUTES += recherche.ROUTES # onglet « Recherche produits »
 ROUTES += modifier.ROUTES # onglet « Articles », vue « Sur Vinted » : annonces en ligne et leur modification
 ROUTES += averifier.ROUTES # onglet « Articles », vue « À vérifier » : les annonces gardées après le tri d'Ethan
 ROUTES += equipe.ROUTES   # onglet « Ma journée » : la liste de tâches de l'employée (vérifier, remettre, sourcer)
@@ -1636,6 +1640,7 @@ def main():
     if config.get("ANTHROPIC_API_KEY"):
         atelier.lancer(decrire_scenes_manquantes)
     atelier.reprendre_au_demarrage()
+    recherche.reprendre_au_demarrage()
     if db.q1("SELECT COUNT(*) AS n FROM comptes")["n"] == 0 and config.get("SCALENCY_API_KEY"):
         atelier.lancer(synchroniser_comptes)
     adresse = f"http://localhost:{port}/"

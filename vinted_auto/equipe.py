@@ -15,7 +15,7 @@ import math
 import threading
 import time
 
-from . import atelier, chauffage, db, ventes
+from . import atelier, chauffage, choix, db, ventes
 
 # Fiche complète d'une annonce, telle que le site l'affiche : donnée par serveur.py au démarrage
 # (serveur.py importe ce module ; l'inverse créerait une boucle d'imports).
@@ -82,6 +82,7 @@ def carte_verif(a: dict) -> dict:
     r = {k: d.get(k) for k in garder}
     r["variante_auto"] = (p.get("variante_auto_faite") or "") if p else ""
     r["mesures"] = mesures
+    r.update(choix.pour_verification(fiche, r["images_article"] or []))
     # Pour changer la taille d'un clic : les tailles de la fiche, et celles qui sont aussi la variante achetée
     r["tailles"] = [t["taille"] for t in fiche.get("tailles") or [] if t.get("taille")]
     noms_variantes = {x.get("nom") for x in fiche.get("variantes") or []}

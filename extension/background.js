@@ -1,5 +1,5 @@
 // Lit les fiches Shein et Temu une par une dans des onglets en arrière-plan, puis les envoie au site.
-importScripts("extraction.js", "achats.js", "panier.js", "avis.js", "scalency.js");
+importScripts("extraction.js", "achats.js", "panier.js", "avis.js", "recherche.js", "scalency.js");
 
 var file = [];
 var enCours = false;
@@ -107,6 +107,13 @@ async function traiter() {
         await pause(6000 + Math.random() * 6000);
         continue;
       }
+      if (p.type === "page" || p.type === "fiche") {      // onglet « Recherche produits », lancé par Ethan
+        await faireRecherche(p);
+        delete dejaVus[p.id];
+        await pause(6000 + Math.random() * 6000);
+        await chercherALire();       // la page suivante tout de suite ; les liens collés entre-temps passent aussi
+        continue;
+      }
       var tab = null;
       try {
         tab = await chrome.tabs.create({ url: p.lien, active: false });
@@ -160,7 +167,7 @@ async function chercherALire() {
     var r = await fetch(base + "/api/a-lire", { headers: await entetes(base, extra) });
     if (!r.ok) return;
     var j = await r.json();
-    (j.produits || []).concat(j.avis || []).forEach(function (p) {
+    (j.produits || []).concat(j.avis || [], j.recherche || []).forEach(function (p) {
       if (p && p.id && p.lien && !dejaVus[p.id]) { dejaVus[p.id] = 1; file.push(p); }
     });
     traiter();

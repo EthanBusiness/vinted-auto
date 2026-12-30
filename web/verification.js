@@ -341,7 +341,10 @@ window.addEventListener("beforeunload", function (e) {
 
 function rendreCarte() {
   var a = VF.carte, r = VF.file;
-  var shein = (a.images_article || []).slice(0, 6).map(function (u, i) { return '<img src="' + esc(u) + '" data-zoom="' + esc(u) + '" referrerpolicy="no-referrer">'; }).join("");
+  // Toutes les photos envoyées à l'IA, avec leur origine : c'est à elles que les photos créées doivent ressembler
+  var shein = (a.references || []).map(function (p) {
+    return '<figure class="vf-ref"><img src="' + esc(p.url) + '" data-zoom="' + esc(p.url) + '" referrerpolicy="no-referrer"><figcaption class="' + (p.avis ? "client" : "") + '">' + (p.avis ? L("Avis client", "Customer review") : L("Annonce", "Listing")) + "</figcaption></figure>";
+  }).join("");
   var s = a.shein || {};
   var infosS = [];
   if (a.prix_achat) infosS.push("" + L("Prix d'achat ", "Purchase price ") + "<b>" + euros(a.prix_achat) + "</b>");
@@ -350,7 +353,9 @@ function rendreCarte() {
   var h = '<div class="vf-progres">' + L("Annonce ", "Listing ") + (pos + 1) + " / " + VF.ids.length + ' · <span class="aide">' + esc(a.compte) + "</span> " + badgeType(a.type) + "</div>" +
     '<div class="vf-cote-a-cote">' +
     '<div class="carte vf-col" id="vfVinted"></div>' +
-    '<div class="carte vf-col"><h2>' + L("Fiche Shein", "Shein page") + ' <a class="aide" href="' + esc(a.lien) + '" target="_blank" rel="noopener noreferrer">' + L("ouvrir ↗", "open ↗") + "</a></h2>" +
+    '<div class="carte vf-col"><h2>' + (/temu\./.test(a.lien || "") ? L("Fiche Temu", "Temu page") : L("Fiche Shein", "Shein page")) + ' <a class="aide" href="' + esc(a.lien) + '" target="_blank" rel="noopener noreferrer">' + L("ouvrir ↗", "open ↗") + "</a></h2>" +
+    '<p class="vf-appui"><b>' + L("Photos sur lesquelles l'IA s'est appuyée", "Photos the AI relied on") + "</b></p>" + blocVerdict(a.verdict) +
+    ((a.alertes || []).length ? '<p class="aide">' + L("À savoir : ", "Note: ") + esc(a.alertes.join(" · ")) + "</p>" : "") +
     '<div class="vf-photos">' + (shein || '<p class="aide">' + L("Pas de photo.", "No photo.") + "</p>") + "</div>" +
     '<h3 class="vf-titre">' + esc(s.titre || "") + "</h3>" + pastilleVariante(a) +
     '<p class="m">' + infosS.join(" · ") + "</p>" +
