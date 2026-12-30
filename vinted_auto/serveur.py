@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, averifier, avis, postes
+from . import atelier, chatgpt, chauffage, compta, config, db, delais, dispo, extension_zip, gemini, ia, maj, menage, navigateur, paquet, photos, raccourcis, reseau, scalency, transfert, ventes, equipe, panier, envoi, modifier, averifier, avis, postes, multicompte
 from .config import CODE, DONNEES, EN_LIGNE, IMAGES, VERSION
 
 WEB = CODE / "web"
@@ -1575,6 +1575,7 @@ ROUTES = [
     ("GET", r"/api/donnees.zip", r_export, PATRON),
     ("POST", r"/api/donnees", r_import, PATRON),
 ]
+ROUTES += multicompte.ROUTES   # le même article sur d'autres comptes (onglet « Articles »)
 ROUTES += ventes.ROUTES   # tes ventes Scalency regroupées par article (onglet « Best-sellers »)
 equipe.json_annonce = json_annonce
 ROUTES += compta.ROUTES   # onglet « Comptabilité » : Ethan seul

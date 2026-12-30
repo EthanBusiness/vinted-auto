@@ -106,6 +106,19 @@ change l'ordre ; la 1re est la photo de couverture. Des photos refaites revienne
 
 Toi, tu as l'onglet **👥 Équipe** (voir « Ma journée »). Sur la fiche d'une annonce pas encore vérifiée, un bouton « C'est bon » te permet de la valider toi-même.
 
+## Ajouter un article sur d'autres comptes
+
+Dans **Articles**, clique sur un article puis sur **Ajouter sur d'autres comptes** (le bouton est aussi sur chaque ligne de
+« Sur Vinted » et « À vérifier »), et coche les comptes.
+
+- **Une nouvelle annonce par compte**, avec son texte et ses photos, au même prix. Elle suit le circuit normal : photos,
+  Vérification, publication (et la limite du jour d'un compte en chauffage). L'annonce de départ ne change pas.
+- **Déjà dessus** : un compte qui a déjà l'article (même SKU ou même numéro Shein, même masqué) ne peut pas être coché. Un compte
+  en pause ou éteint non plus ; un compte banni n'apparaît pas.
+- **Article modifié** : la variante, les photos choisies et le prix de la modification sont repris.
+- **Annonce jamais faite avec Vinted Auto** : sa fiche Shein est relue, puis tu choisis la variante et les photos une seule fois
+  pour tous les comptes cochés. Lien Shein inconnu : il est demandé.
+
 ## Modifier une annonce déjà en ligne
 
 **Articles › Sur Vinted** : toutes les annonces des comptes actifs (jamais un compte banni ou éteint), relues chaque heure.
@@ -316,6 +329,7 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test du mode chauffage (limite par jour, redémarrage, pas de doublon) : `python tests/test_chauffage.py`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test des modifications d'un clic dans Vérification (Chromium) : `node tests/test_modif_verification.js`.
+- Test de l'ajout sur d'autres comptes : `python tests/test_multicompte.py` (règles) et `node tests/test_multicompte.js` (Chromium).
 - Test du portable et du mini PC (deux Chrome avec la vraie extension) : `node tests/test_deux_pc.js`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - Test du ménage des photos en ligne (Supabase) : `python tests/test_menage.py`.
