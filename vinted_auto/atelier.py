@@ -3103,7 +3103,7 @@ def boucle_suivi(stop: threading.Event, intervalle=90):
             log_erreur("suivi", e)
         try:
             from . import dispo
-            dispo.suivre_prix()            # changements de prix demandés dans « Stock Shein »
+            dispo.suivre_prix()            # changements de prix demandés dans « Stock »
         except scalency.ErreurScalency:
             pass
         except Exception as e:  # noqa

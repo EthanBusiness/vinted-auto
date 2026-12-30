@@ -186,7 +186,7 @@ function routes() {
   r.push(["bestsellers", "bestsellers", L("Best-sellers", "Best-sellers"), 0, ""]);
   if (admin) r.push(["acheter", "acheter", L("À acheter", "To buy"), 0, ""]);
   if (admin) r.push(["envoi", "envoi", L("Envoi", "Shipping"), c.envoi || 0, ""]);
-  if (admin) r.push(["dispo", "dispo", L("Stock Shein", "Shein stock"), c.dispo || 0, ""]);
+  if (admin) r.push(["dispo", "dispo", L("Stock", "Stock"), c.dispo || 0, ""]);
   if (admin) r.push(["compta", "compta", L("Comptabilité", "Accounting"), 0, ""]);
   var g = L("Annonces", "Listings");
   r.push(["ajouter", "ajouter", L("Nouvelle annonce", "New listing"), 0, g]);
@@ -464,7 +464,7 @@ function pageAccueil(h) {
       af("#photos", "📸", L("Photos à faire", "Photos to do"), f.a_photographier, "var(--orange)") +
       af("#articles?statut=prete", "🚀", L("Prêtes à publier", "Ready to publish"), f.prete, "var(--violet)") +
       af("#articles?statut=echec", "⚠️", L("Échecs à regarder", "Failures to check"), f.echec, "var(--rouge)") +
-      af("#dispo", "📦", L("Stock Shein : épuisés ou plus chers", "Shein stock: sold out or pricier"), ((ETAT.etat || {}).compteurs || {}).dispo, "var(--rouge)") +
+      af("#dispo", "📦", L("Stock : épuisés ou plus chers", "Stock: sold out or pricier"), ((ETAT.etat || {}).compteurs || {}).dispo, "var(--rouge)") +
       af("#articles?statut=programmee", "⏳", L("En attente (comptes en chauffage)", "Waiting (accounts warming up)"), f.programmee, "var(--orange)") +
       af("#articles?statut=en_file", "⏳", L("En file Scalency", "In Scalency queue"), f.en_file, "var(--bleu)");
     var total = 0, totalPub = 0; t.serie.forEach(function (s) { total += s.envoyees; totalPub += s.publiees; });
@@ -1829,7 +1829,7 @@ function cartePcAuto() {
   if (p.ici) h += '<div class="alerte vert">✔ ' + L("C'est ce PC. Laisse-le allumé, avec Chrome ouvert et connecté à Shein et à Scalency.", "It's this PC. Keep it on, with Chrome open and signed in to Shein and Scalency.") + "</div>";
   else if (p.choisi) h += '<div class="alerte ' + (s != null && s < 600 ? "vert" : "orange") + '">' + L("C'est un autre PC : ", "It's another PC: ") + quand + ".</div>";
   else h += "<p>" + L("Aucun PC choisi : le premier Chrome ouvert avec l'extension fait le travail.", "No PC chosen: the first open Chrome with the extension does the work.") + "</p>";
-  h += '<p class="aide">' + L("Le PC choisi lit tout seul tes commandes Shein, le stock Shein, les catégories et les étapes des ventes. Ce que tu lances depuis un autre PC s'ouvre sur cet autre PC. S'il ne répond plus depuis 10 minutes, un autre Chrome ouvert prend le relais.", "The chosen PC reads your Shein orders, Shein stock, categories and sale steps by itself. What you start from another PC opens on that other PC. If it hasn't answered for 10 minutes, another open Chrome takes over.") + "</p>";
+  h += '<p class="aide">' + L("Le PC choisi lit tout seul tes commandes Shein, le stock Shein et Temu, les catégories et les étapes des ventes. Ce que tu lances depuis un autre PC s'ouvre sur cet autre PC. S'il ne répond plus depuis 10 minutes, un autre Chrome ouvert prend le relais.", "The chosen PC reads your Shein orders, Shein stock, categories and sale steps by itself. What you start from another PC opens on that other PC. If it hasn't answered for 10 minutes, another open Chrome takes over.") + "</p>";
   if (numeroPc()) h += '<button id="pcOui"' + (p.ici ? "" : ' class="principal"') + ">" + (p.ici ? L("Ne plus utiliser ce PC", "Stop using this PC") : L("Ce PC fait les tâches automatiques", "This PC does the automatic tasks")) + "</button>";
   else h += '<p class="aide">' + L("Pour choisir ce PC : installe l'extension 3.13 ci-dessus, puis recharge la page.", "To choose this PC: install extension 3.13 above, then reload the page.") + "</p>";
   $("#pcAuto").innerHTML = h;

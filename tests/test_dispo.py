@@ -1,4 +1,4 @@
-"""Onglet « Stock Shein » : ce qui est signalé, ce qui ne l'est jamais à tort, rythme de lecture, accès réservé à Ethan.
+"""Onglet « Stock » : ce qui est signalé, ce qui ne l'est jamais à tort, rythme de lecture, accès réservé à Ethan.
 Lancement : python tests/test_dispo.py
 """
 import json
@@ -73,8 +73,8 @@ db.cache_set("ventes_en_ligne", [
 ])
 b = dispo.bilan()
 assert set(b["groupes"]) == {"1001|m", "1001|s", "1002|taille unique", "1003|b", "1004|"}, b
-assert b["sans_lien"] == 1 and b["temu"] == 1
-ok("Annonces regroupées par article et variante ; remise en ligne reconnue au titre ; Temu, sans lien et compte banni à part")
+assert b["sans_lien"] == 2                        # « Inconnu », et un SKU Temu dont on n'a pas le lien
+ok("Annonces regroupées par article et variante ; remise en ligne reconnue au titre ; sans lien et compte banni à part")
 
 assert not etats()
 lu("1001", [("S", 10, "0"), ("M", 10, "20")])
@@ -123,7 +123,7 @@ ok("Fiche introuvable : 2 ratés, et seulement si d'autres fiches s'ouvrent ; un
 
 db.ex("UPDATE dispo SET demande = ?", (time.time(),))
 db.ex("DELETE FROM dispo WHERE goods_id = '1002'")
-dispo.LECTURE.update(prochaine=0, bloque=0)
+dispo.LECTURE.update(prochaine=0, bloque={"shein": 0, "temu": 0})
 assert dispo.a_lire() == [{"id": "cat-1002", "lien": "https://fr.shein.com/x-p-1002.html"}]
 dispo.LECTURE["prochaine"] = 0
 assert dispo.a_lire() == [] and dispo.LECTURE["prochaine"] > time.time() + 200
@@ -135,13 +135,57 @@ ok("Une fiche à la fois, jamais lues d'abord ; un article signalé est relu au 
 dispo.recevoir("1004", {"bloque": True})
 dispo.LECTURE["prochaine"] = 0
 db.ex("DELETE FROM dispo WHERE goods_id = '1003'")
-assert dispo.a_lire() == [] and dispo.LECTURE["bloque"] > time.time() + 3 * 3600 and etats()["1004|"] == "epuise"
+assert dispo.a_lire() == [] and dispo.LECTURE["bloque"]["shein"] > time.time() + 3 * 3600 and etats()["1004|"] == "epuise"
 ok("Vérification Shein : pause de 4 h, ce qu'on savait reste affiché")
-dispo.LECTURE.update(prochaine=0, bloque=0)
+dispo.LECTURE.update(prochaine=0, bloque={"shein": 0, "temu": 0})
 vrai, dispo.bilan = dispo.bilan, lambda: 1 / 0
 assert dispo.a_lire() == [] and dispo.nb_alertes() == 0
 dispo.bilan = vrai
 ok("Une erreur ici ne bloque ni le menu, ni la lecture des liens collés")
+
+# ---- Temu : mêmes règles, pause à part
+T1, T2 = "601099512345678", "606702766230522"
+FR = "https://www.temu.com/fr/x-g-{}.html"
+avant_temu = json.loads(db.q1("SELECT valeur FROM cache WHERE cle = 'ventes_en_ligne'")["valeur"])
+produit(T1, [("Kaki / M", 8), ("Noir / M", 8)], "Kaki / M", lien=FR.format(T1), vinted="701", titre="Veste")
+db.cache_set("ventes_en_ligne", avant_temu + [ligne("701", "Veste", "TEMU-sn" + T1), ligne("702", "Tapis", "", FR.format(T2)), ligne("703", "Veste", "", "", compte="c1")])
+dispo._memo["lignes"] = None
+g = dispo.bilan()["groupes"]
+assert set(g) >= {T1 + "|kaki / m", T2 + "|"} and len(g[T1 + "|kaki / m"]["annonces"]) == 2 and g[T1 + "|kaki / m"]["boutique"] == "temu", g
+ok("Articles Temu suivis par SKU, par lien ou après une remise en ligne, sous la bonne variante")
+db.ex("UPDATE dispo SET demande = ?", (time.time(),))
+db.ex("INSERT INTO dispo(goods_id, demande) VALUES ('1003', ?) ON CONFLICT(goods_id) DO UPDATE SET demande = excluded.demande", (time.time(),))
+dispo.LECTURE.update(prochaine=0, bloque={"shein": 0, "temu": 0})
+assert dispo.a_lire("3.13.0") == [] and dispo.LECTURE["prochaine"] > time.time()
+dispo.LECTURE["prochaine"] = 0
+dispo.LECTURE["bloque"]["shein"] = time.time() + 999
+r = dispo.a_lire("3.14.0")[0]
+assert r["id"] in ("cat-" + T1, "cat-" + T2) and "temu.com/fr/goods.html?goods_id=" in r["lien"], r
+dispo.recevoir(r["id"][4:], {"bloque": True})
+assert dispo.LECTURE["bloque"]["temu"] > time.time() + 3 * 3600 and dispo.boutique_de("1004") == "shein"
+dispo.LECTURE.update(prochaine=0, bloque={"shein": 0, "temu": time.time() + 999})
+assert dispo.a_lire("3.14.0") == []
+dispo.LECTURE.update(prochaine=0, bloque={"shein": 0, "temu": 0})
+dispo.a_lire("3.14.0")
+assert {x["goods_id"] for x in db.q("SELECT goods_id FROM dispo WHERE boutique = 'temu'")} == {T1, T2}
+ok("Seule l'extension 3.14 lit Temu ; un puzzle Temu n'arrête pas Shein, ni l'inverse")
+lu(T1, [("Kaki / M", 8, 0), ("Noir / M", 8, 9)])
+assert etats()[T1 + "|kaki / m"] == "variante"
+lu(T1, [("Kaki / M", 12, 5), ("Noir / M", 8, 9)])
+assert etats()[T1 + "|kaki / m"] == "hausse" and dispo.bilan()["groupes"][T1 + "|kaki / m"]["avant"] == 8
+for _ in range(2):
+    dispo.recevoir(T2, {"erreur": "Cet article n'est plus vendu sur Temu."})
+lu("1002", [("Taille Unique", 5, "20")])
+assert T2 + "|" not in etats()                 # une fiche Shein qui s'ouvre ne prouve rien pour Temu
+lu(T1, [("Kaki / M", 12, 5), ("Noir / M", 8, 9)])
+assert etats()[T2 + "|"] == "introuvable"
+ok("Temu : variante épuisée, prix en hausse et article retiré signalés")
+dispo._accepter(dispo.bilan()["groupes"][T1 + "|kaki / m"])
+p = db.q1("SELECT * FROM produits WHERE goods_id = ?", (T1,))
+assert atelier.prix_achat_produit(p) == 12 and T1 + "|kaki / m" not in etats()
+ok("Nouveau prix Temu accepté : il devient le prix d'achat des prochaines annonces")
+db.cache_set("ventes_en_ligne", avant_temu)
+db.ex("DELETE FROM dispo WHERE boutique = 'temu'")
 
 # ---- changer le prix : demandes notées, envoyées, suivies
 def rangee():

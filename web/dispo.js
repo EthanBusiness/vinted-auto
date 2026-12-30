@@ -1,9 +1,9 @@
-/* Vinted Auto : onglet « Stock Shein » (Ethan seul) : les articles en ligne sur Vinted épuisés ou plus chers sur Shein. */
+/* Vinted Auto : onglet « Stock » (Ethan seul) : les articles en ligne sur Vinted épuisés ou plus chers sur Shein ou Temu. */
 "use strict";
 
 function pageDispo() {
-  var minuteur = null;
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Stock Shein", "Shein stock") + '</h1><p class="sous-titre">' +
+  var minuteur = null, NOMS = { shein: "Shein", temu: "Temu" };
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Stock Shein et Temu", "Shein and Temu stock") + '</h1><p class="sous-titre">' +
     L("Tes articles en ligne sur Vinted que tu ne pourrais plus acheter au même prix. Rien n'est retiré tout seul, c'est toi qui décides.", "Your live Vinted items you could no longer buy at the same price. Nothing is removed automatically, you decide.") +
     '</p></div></div><div id="di"><p class="vide">…</p></div>';
 
@@ -22,19 +22,23 @@ function pageDispo() {
     if (r.sans_cle) { $("#di").innerHTML = '<div class="carte"><p>' + L("Remplis d'abord ta clé Scalency dans ", "First fill in your Scalency key in ") + '<a href="#reglages">' + L("Réglages", "Settings") + "</a>.</p></div>"; return; }
     if (!r.pret) { $("#di").innerHTML = r.erreur ? '<div class="alerte rouge">' + esc(r.erreur) + "</div>" : '<div class="carte"><p>' + L("Lecture de tes annonces en ligne dans Scalency…", "Reading your live listings from Scalency…") + "</p></div>"; return; }
     var h = "", baisses = r.lignes.filter(function (l) { return l.etat === "baisse"; }), alertes = r.lignes.filter(function (l) { return l.etat !== "baisse"; });
-    if (r.bloque) h += '<div class="alerte orange">' + L("Shein demande une vérification : la lecture est en pause jusqu'à ", "Shein is asking for a verification: reading is paused until ") + heure(r.bloque) +
-      ". " + L("Pour reprendre plus tôt, ouvre ", "To resume earlier, open ") + '<a href="https://fr.shein.com" target="_blank" rel="noopener">Shein</a>' + L(", résous-la, puis ", ", solve it, then ") + '<a href="#" id="diReprendre">' + L("reprends la lecture", "resume reading") + "</a>.</div>";
-    else if (!r.extension && r.suivis) h += '<div class="alerte orange">' + L("La lecture attend un Chrome ouvert avec l'extension Vinted Auto. ", "Reading is waiting for an open Chrome with the Vinted Auto extension. ") + '<a href="#extension">' + L("Installer ou vérifier l'extension", "Install or check the extension") + "</a></div>";
+    ["shein", "temu"].forEach(function (b) {
+      if (!r.bloque[b]) return;
+      h += '<div class="alerte orange">' + NOMS[b] + L(" demande une vérification : sa lecture est en pause jusqu'à ", " is asking for a verification: its reading is paused until ") + heure(r.bloque[b]) +
+        ". " + L("Pour reprendre plus tôt, ouvre ", "To resume earlier, open ") + '<a href="' + (b === "temu" ? "https://www.temu.com/fr" : "https://fr.shein.com") + '" target="_blank" rel="noopener">' + NOMS[b] + "</a>" +
+        (b === "temu" ? L(" et un article, résous le puzzle ou connecte-toi, puis ", " and an item, solve the puzzle or sign in, then ") : L(", résous-la, puis ", ", solve it, then ")) + '<a href="#" data-reprendre="' + b + '">' + L("reprends la lecture", "resume reading") + "</a>.</div>";
+    });
+    if (r.extension && r.temu_sans_extension) h += '<div class="alerte orange">' + L("Tes articles Temu ne sont pas suivis : il faut l'extension 3.14 dans le Chrome qui fait les tâches automatiques. ", "Your Temu items are not followed: extension 3.14 is needed in the Chrome doing the automatic tasks. ") + '<a href="#extension">' + L("La mettre à jour", "Update it") + "</a></div>";
+    if (!r.extension && r.suivis) h += '<div class="alerte orange">' + L("La lecture attend un Chrome ouvert avec l'extension Vinted Auto. ", "Reading is waiting for an open Chrome with the Vinted Auto extension. ") + '<a href="#extension">' + L("Installer ou vérifier l'extension", "Install or check the extension") + "</a></div>";
     var debut = r.lus < r.suivis;
     var hausses = alertes.filter(function (l) { return l.a_changer && !l.en_cours; }), nb = hausses.reduce(function (s, l) { return s + l.a_changer; }, 0);
     if (hausses.length > 1) h += '<p><button class="principal" id="diTout">' + L("Appliquer les prix conseillés (", "Apply the advised prices (") + nb + L(" annonces)", " listings)") + "</button></p>";
-    h += '<div class="carte">' + (alertes.length ? table(alertes) : '<p class="vide">' + (!r.suivis ? L("Aucun article Shein en ligne à suivre.", "No live Shein item to follow.") : debut ? L("Aucun problème trouvé pour l'instant, la lecture continue.", "No problem found so far, reading goes on.") : L("Tout est disponible au même prix.", "Everything is available at the same price.")) + "</p>") + "</div>";
+    h += '<div class="carte">' + (alertes.length ? table(alertes) : '<p class="vide">' + (!r.suivis ? L("Aucun article Shein ou Temu en ligne à suivre.", "No live Shein or Temu item to follow.") : debut ? L("Aucun problème trouvé pour l'instant, la lecture continue.", "No problem found so far, reading goes on.") : L("Tout est disponible au même prix.", "Everything is available at the same price.")) + "</p>") + "</div>";
     if (baisses.length) h += '<details class="carte"><summary>' + L("Moins chers qu'avant", "Cheaper than before") + " (" + baisses.length + ")</summary>" + table(baisses) + "</details>";
     var remise = r.a_remettre || [], refus = remise.filter(function (x) { return x.etat === "echec"; })[0];
     if (remise.length) h += '<p class="aide">' + L("Republiées à leur ancien prix, le nouveau est en train d'être remis : ", "Reposted at their old price, the new one is being put back: ") + remise.length + "." + (refus ? " " + L("Dernier refus de Scalency : ", "Last Scalency refusal: ") + esc(refus.info) : "") + "</p>";
     var non = [];
-    if (r.par_boutique.sans_lien) non.push(r.par_boutique.sans_lien + L(" annonce(s) sans lien Shein connu", " listing(s) without a known Shein link"));
-    if (r.par_boutique.temu) non.push(r.par_boutique.temu + L(" annonce(s) Temu", " Temu listing(s)"));
+    if (r.sans_lien) non.push(r.sans_lien + L(" annonce(s) sans lien Shein ou Temu connu", " listing(s) without a known Shein or Temu link"));
     h += '<p class="aide">' + L("Articles vérifiés ces 2 derniers jours : ", "Items checked in the last 2 days: ") + r.lus + " / " + r.suivis + "." +
       (r.masques ? " " + L("Alertes déjà vues : ", "Alerts already seen: ") + r.masques + "." : "") + (non.length ? " " + L("Pas vérifiées : ", "Not checked: ") + non.join(", ") + "." : "") + "</p>";
     $("#di").innerHTML = h;
@@ -53,10 +57,10 @@ function pageDispo() {
     if ($("#diTout")) $("#diTout").onclick = function () {
       if (confirm(L("Passer ", "Change ") + nb + L(" annonce(s) à leur prix conseillé sur Vinted ?\nElles ne sont pas republiées.", " listing(s) to their advised price on Vinted?\nThey are not reposted."))) changer({ cles: hausses.map(function (l) { return l.cle; }) }, this);
     };
-    if ($("#diReprendre")) $("#diReprendre").onclick = function (e) {
+    $$("#di [data-reprendre]").forEach(function (a) { a.onclick = function (e) {
       e.preventDefault();
-      api("POST", "/api/dispo/reprendre").then(function () { toast(L("La lecture reprend.", "Reading resumes.")); charger(); }).catch(function (er) { toast(er.message, 6000); });
-    };
+      api("POST", "/api/dispo/reprendre", { boutique: a.dataset.reprendre }).then(function () { toast(L("La lecture reprend.", "Reading resumes.")); charger(); }).catch(function (er) { toast(er.message, 6000); });
+    }; });
   }
 
   function changer(corps, bouton) {
@@ -70,7 +74,7 @@ function pageDispo() {
   function pastille() { rafraichirEtat().then(function () { if (lireHash().page === "dispo") rendreMenu("dispo"); }); }
 
   function table(lignes) {
-    return '<div class="tableau co-table"><table><thead><tr><th>' + L("Article", "Item") + "</th><th>" + L("Sur Shein", "On Shein") + "</th><th>" + L("En ligne sur", "Live on") + "</th><th></th></tr></thead><tbody>" + lignes.map(ligne).join("") + "</tbody></table></div>";
+    return '<div class="tableau co-table"><table><thead><tr><th>' + L("Article", "Item") + "</th><th>" + L("Boutique", "Shop") + "</th><th>" + L("En ligne sur", "Live on") + "</th><th></th></tr></thead><tbody>" + lignes.map(ligne).join("") + "</tbody></table></div>";
   }
   function etat(l) {
     if (l.etat === "epuise") return '<b class="erreur">' + L("Épuisé", "Sold out") + "</b>";
@@ -91,10 +95,10 @@ function pageDispo() {
     return '<div class="di-prix"><input data-prix inputmode="decimal" aria-label="' + L("Nouveau prix", "New price") + '" value="' + l.conseille.toFixed(2).replace(".", LANGUE === "en" ? "." : ",") + '"> € <button class="petit principal" data-changer="' + esc(l.cle) + '">' + L("Changer le prix", "Change the price") + "</button></div>";
   }
   function ligne(l) {
-    var info = [l.variante ? L("variante ", "variant ") + esc(l.variante) : "", l.lu ? L("lu ", "read ") + ilYa(Date.now() / 1000 - l.lu) : "", '<a href="' + esc(l.shein) + '" target="_blank" rel="noopener">Shein</a>'];
+    var info = [l.variante ? L("variante ", "variant ") + esc(l.variante) : "", l.lu ? L("lu ", "read ") + ilYa(Date.now() / 1000 - l.lu) : "", '<a href="' + esc(l.fiche) + '" target="_blank" rel="noopener">' + NOMS[l.boutique] + "</a>"];
     return '<tr><td><div class="co-article">' + (/^https:\/\//.test(l.photo || "") ? '<img src="' + esc(l.photo) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="vignette"></div>') +
       '<div><div class="t">' + esc(l.titre) + '</div><div class="m">' + info.filter(Boolean).join(" · ") + "</div></div></div></td>" +
-      '<td data-l="' + L("Sur Shein", "On Shein") + '">' + etat(l) + '</td><td data-l="' + L("En ligne sur", "Live on") + '">' + l.annonces.map(function (a) {
+      '<td data-l="' + NOMS[l.boutique] + '">' + etat(l) + '</td><td data-l="' + L("En ligne sur", "Live on") + '">' + l.annonces.map(function (a) {
         // Annonce Vinted Auto : sa page permet de changer le prix ou de la supprimer. Sinon, l'annonce sur Vinted.
         var nom = esc(a.compte) + " · " + euros(a.prix).replace(/\s/g, "\u00a0");
         return "<div>" + (a.annonce_id ? '<a href="#article/' + a.annonce_id + '">' + nom + "</a>" : /^\d+$/.test(a.vinted_id) ? '<a href="https://www.vinted.fr/items/' + a.vinted_id + '" target="_blank" rel="noopener">' + nom + "</a>" : nom) + suivi(a.changement) + "</div>";
