@@ -128,7 +128,8 @@ Cherche par SKU, titre ou numéro, filtre par compte, état ou lien Shein, puis 
   Restent de côté, avec la raison : compte en mode vacances, en pause ou banni, et annonce jamais faite avec Vinted Auto (Scalency
   ne donne pas sa description : l'ouvrir une fois dans « Modifier »). Les envois sont étalés sur chaque compte.
 - **Copies gardées ici** : la fiche (titre, prix, SKU, lien) et les photos de chaque annonce de la liste sont copiées sur le site,
-  pour pouvoir la refaire une fois supprimée de Vinted. Le nombre de copies est affiché en haut.
+  les validées d'abord, pour pouvoir la refaire une fois supprimée de Vinted. Le nombre de copies est affiché en haut.
+- Dans « Validées », chaque annonce dit si elle est **prête à repartir**, **à ouvrir dans « Modifier »** (avec la raison) ou déjà repartie.
 
 ### Photos des avis clients
 

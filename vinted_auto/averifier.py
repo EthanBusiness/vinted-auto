@@ -231,10 +231,13 @@ def _fichiers(l: dict) -> list:
 
 def _copies() -> dict:
     """{"fiches", "photos" (annonces dont toutes les photos sont ici), "total"}"""
-    lignes = db.q("SELECT copie FROM a_verifier")
-    fiches = [json.loads(r["copie"]) for r in lignes if r["copie"]]
-    return {"total": len(lignes), "fiches": len(fiches),
-            "photos": sum(bool(l["photos"]) and all((config.IMAGES / n).is_file() for n in _fichiers(l)) for l in fiches)}
+    lignes = db.q("SELECT copie, validee_le FROM a_verifier")
+
+    def compte(lot):
+        fiches = [json.loads(r["copie"]) for r in lot if r["copie"]]
+        return {"total": len(lot), "fiches": len(fiches),
+                "photos": sum(bool(l["photos"]) and all((config.IMAGES / n).is_file() for n in _fichiers(l)) for l in fiches)}
+    return dict(compte(lignes), validees=compte([r for r in lignes if r["validee_le"]]))
 
 
 def _telecharger(url: str) -> bytes:
@@ -258,7 +261,7 @@ def sauvegarder():
         config.IMAGES.mkdir(parents=True, exist_ok=True)
         lues = {l["id"]: dict(l, compte_id=cid) for cid, d in modifier._cache().items() for l in d["lignes"]}
         erreurs = {}
-        for r in db.q("SELECT id, vinted_id, copie FROM a_verifier WHERE vinted_id != '' ORDER BY id"):
+        for r in db.q("SELECT id, vinted_id, copie FROM a_verifier WHERE vinted_id != '' ORDER BY validee_le = 0, id"):
             l = json.loads(r["copie"] or "{}")
             if l.get("id") != r["vinted_id"]:
                 l = lues.get(r["vinted_id"])
@@ -320,6 +323,22 @@ def _source_complete(l: dict) -> list:
     return atelier.verifier(dict(s, prix=l["prix"]))
 
 
+def _etat(l: dict) -> tuple:
+    """-> (la modification ou None, « partie » / « prete » / « ouvrir » (à finir dans « Modifier ») / « compte », ce qui bloque)."""
+    a = db.q1("SELECT * FROM annonces WHERE id = ?", (l["modif"]["id"],)) if l["modif"] else None
+    if a and (a["modif_etat"] not in ("preparation", "validee") or a["statut"] in ("programmee", "envoi", "en_file", "publiee")) \
+            or not a and db.q1("SELECT 1 FROM annonces WHERE vinted_id = ? AND remplace_vinted_id != ''", (l["id"],)):
+        return a, "partie", []           # partie, en route, ou déjà remplacée : jamais deux fois
+    if not a:
+        pb = _source_complete(l)
+    elif a["statut"] not in ("prete", "echec", "annulee"):
+        pb = ["modification pas terminée (variante, texte ou photos)"]
+    else:
+        pb = atelier.verifier(a)
+    compte = [x for x in pb if x.startswith("le compte ")]
+    return a, "prete" if not pb else "compte" if len(compte) == len(pb) else "ouvrir", pb
+
+
 def plan() -> dict:
     """Ce que ferait le bouton : {"remplacer", "bloquees" (avec la raison), "parties" (déjà renvoyées)}.
     « id » : n° de la modification, ou « v » + n° Vinted si l'annonce n'a jamais été ouverte dans « Modifier »."""
@@ -331,18 +350,11 @@ def plan() -> dict:
         if not l:
             p["bloquees"].append({"id": "", "titre": r["titre"], "compte": r["compte"], "raison": "annonce pas retrouvée ou compte inactif"})
             continue
-        a = db.q1("SELECT * FROM annonces WHERE id = ?", (l["modif"]["id"],)) if l["modif"] else None
-        if a and (a["modif_etat"] not in ("preparation", "validee") or a["statut"] in ("programmee", "envoi", "en_file", "publiee")) \
-                or not a and db.q1("SELECT 1 FROM annonces WHERE vinted_id = ? AND remplace_vinted_id != ''", (l["id"],)):
-            p["parties"] += 1            # partie, en route, ou déjà remplacée : jamais deux fois
+        a, etat, pb = _etat(l)
+        if etat == "partie":
+            p["parties"] += 1
             continue
         x = {"id": str(a["id"]) if a else "v" + l["id"], "titre": l["titre"], "compte": l["compte"]}
-        if not a:
-            pb = _source_complete(l)
-        elif a["statut"] not in ("prete", "echec", "annulee"):
-            pb = ["modification pas terminée (variante, texte ou photos)"]
-        else:
-            pb = atelier.verifier(a)
         if not pb:
             if l["compte_id"] not in vacances:
                 vacances[l["compte_id"]] = _en_vacances(l["compte_id"])
@@ -396,6 +408,10 @@ def r_liste(h):
         return h.json({"sans_cle": True, "lignes": []})
     modifier.relire_si_vieux()
     d = liste()
+    for r in d["lignes"]:                # dans « Validées » : lesquelles sont prêtes, lesquelles restent à ouvrir
+        if r["validee_le"]:
+            _, r["depart"], pb = _etat(r["annonce"]) if r["annonce"] else (None, "ouvrir", ["annonce pas retrouvée ou compte inactif"])
+            r["manque"] = ", ".join(pb)
     sauvegarder_si_besoin()
     h.json(d)
 

@@ -142,7 +142,7 @@ ok("Valider, puis réimporter : la validation reste ; on peut la remettre à vé
 from vinted_auto import atelier, config, scalency  # noqa: E402
 
 atelier.lancer = lambda fn, *x: fn(*x)
-atelier.verifier = lambda x: [] if atelier.compte_publiable(db.q1("SELECT * FROM comptes WHERE id = ?", (x["compte_id"],))) else ["compte en pause"]
+atelier.verifier = lambda x: [] if atelier.compte_publiable(db.q1("SELECT * FROM comptes WHERE id = ?", (x["compte_id"],))) else ["le compte ne peut pas publier (en pause)"]
 publiees, actives = [], {"c1"}
 atelier.publier_plusieurs = lambda ids, *x: publiees.append(list(ids))
 supprimees = set()
@@ -184,7 +184,7 @@ p = averifier.plan()
 assert [x["id"] for x in p["remplacer"]] == [str(contenu), str(prix), str(rien)] and p["parties"] == 1, p
 assert raisons(p) == {"Lampe Pas finie": "modification pas terminée (variante, texte ou photos)", "Lampe Prix sans photo":
                       "modification pas terminée (variante, texte ou photos)", "Lampe Jamais ouverte": averifier.PAS_ICI,
-                      "Lampe en pause": "compte en pause"}, p
+                      "Lampe en pause": "le compte ne peut pas publier (en pause)"}, p
 ok("Plan : toutes les validées repartent, même sans changement ; raison claire sinon ; jamais une déjà partie ni une non validée")
 
 # Jamais ouverte, mais faite avec Vinted Auto : elle repart de sa fiche, son texte et ses photos
@@ -203,7 +203,15 @@ scalency.annonce = lambda i: {"id": i, "account_id": "c1", "title": "?", "status
 lignes = [dict(l, photos=[f"https://images/{l['id']}"]) for l in modifier._cache()["c1"]["lignes"]]
 poser("c1", *lignes)
 averifier.sauvegarder()
-assert len(lues) == len(NOMS) and averifier._copies() == {"total": 9, "fiches": 9, "photos": 8}
+assert len(lues) == len(NOMS) and lues[-1] == "https://images/504", "les validées d'abord"
+c = averifier._copies()
+assert (c["total"], c["fiches"], c["photos"], c["validees"]) == (9, 9, 8, {"total": 8, "fiches": 8, "photos": 7}), c
+modifier.relire_si_vieux = averifier.sauvegarder_si_besoin = lambda: None
+h = H({})
+averifier.r_liste(h)
+assert {x["titre"][6:]: x.get("depart") for x in h.rendu["lignes"]} == {
+    "Contenu": "prete", "Prix": "prete", "Rien": "prete", "Pas finie": "ouvrir", "Pas validée": None, "Prix sans photo": "ouvrir",
+    "Partie": "partie", "Jamais ouverte": "prete", "en pause": "compte"}, h.rendu["lignes"]
 averifier.sauvegarder()
 assert len(lues) == len(NOMS)
 ok("Copie : fiche et photos gardées ici, téléchargées une seule fois")
