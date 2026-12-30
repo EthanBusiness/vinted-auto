@@ -190,7 +190,8 @@ function extraireFicheTemu() {
     var erreurTemu = (((window.rawData || {}).store || {}).error) || null;
     var puzzle = /v[ée]rification de (la )?s[ée]curit[ée]|security verification|compl[ée]ter le puzzle/i.test((document.body && document.body.innerText || "").slice(0, 5000));
     if ((erreurTemu && (erreurTemu.verifyAuthToken || erreurTemu.errorCode)) || puzzle ||
-        /captcha|verif|challenge|bgn_verification/i.test(location.pathname + " " + document.title)) {
+        // le nom d'un article peut contenir « challenge » ou « vérif » : on ne s'y fie pas sur une fiche
+        (!/-g-\d{6,}\.html|goods\.html/.test(location.pathname) && /captcha|verif|challenge/i.test(location.pathname + " " + document.title))) {
       return { pret: false, bloque: true, raison: "Temu demande une vérification de sécurité (puzzle) : résous-la dans l'onglet Temu ouvert, puis clique sur « Relire »." };
     }
     var texte = function (el) { return el ? (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim() : ""; };
@@ -213,6 +214,81 @@ function extraireFicheTemu() {
 
     // Identifiant du produit : « ...-g-601099512345678.html » ou « goods_id=... »
     var gid = (/-g-(\d{6,})\.html/.exec(location.pathname) || /goods_id=(\d{6,})/.exec(url) || [])[1] || "";
+
+    // 0. Fiche complète dans window.rawData.store (relevée sur le vrai Temu le 2026-12-30) : exacte, sans les photos des articles
+    // recommandés plus bas dans la page. Si Temu change cette forme, la recherche large ci-dessous prend le relais.
+    var st = (window.rawData || {}).store || {}, art = st.goods || {};
+    if (/plus au catalogue|no longer available/i.test(document.title) && !art.goodsName) {
+      return { pret: false, bloque: false, raison: "Cet article n'est plus vendu sur Temu." };
+    }
+    if (art.goodsName && Array.isArray(art.gallery) && art.gallery.length && Array.isArray(st.sku)) {
+      // type 18 = vidéo d'un avis client
+      var photosDe = function (l) { return uniques((l || []).filter(function (x) { return x && !x.videoUrl && x.type !== 18; }).map(function (x) { return propre(x.url); }).filter(estPhoto)); };
+      var parCouleur = {};       // chaque couleur a ses photos, souvent absentes de la galerie principale
+      (art.skc || []).forEach(function (c) { if (c && c.specId != null) parCouleur[String(c.specId)] = photosDe(c.gallery); });
+      var estTaille = function (cle) { return /taille|size|pointure/i.test(cle || ""); };
+      var taillesVues = {}, listeTailles = [], valeurs = {};
+      var vs = st.sku.filter(function (k) { return k && k.skuId && Array.isArray(k.specs); }).map(function (k) {
+        var image = propre(k.thumbUrl || k.specShowImageUrl || ""), photos = [], mes = [];
+        k.specs.forEach(function (x) {
+          valeurs[x.specValue] = 1;
+          photos = photos.concat(parCouleur[String(x.specValueId)] || []);
+        });
+        (k.sizeDescHoverLists || []).forEach(function (b) {
+          ((b && b.sizeDescList) || []).forEach(function (d) { if (d && d.content) mes.push((d.name ? d.name + " " : "") + d.content); });
+        });
+        var mesures = mes.join(", ");
+        k.specs.forEach(function (x) {
+          if (!estTaille(x.specKey) || taillesVues[x.specValue]) return;
+          taillesVues[x.specValue] = 1;
+          var m = {};
+          mesures.split(/,\s+/).forEach(function (t) { var p = t.split(/\s*:\s*/); if (p.length === 2 && /\d/.test(p[1])) m[p[0]] = p[1]; });
+          listeTailles.push({ taille: x.specValue, mesures: m });
+        });
+        var cents = k.salePrice || k.normalPrice;
+        return {
+          nom: k.specs.map(function (x) { return String(x.specValue || "").replace(/\s+/g, " ").trim(); }).filter(Boolean).join(" / "),
+          prix: cents ? (cents / 100).toFixed(2) + " €" : (k.normalPriceStr || ""),
+          stock: k.isOnsale === 0 ? 0 : (k.stockQuantity == null ? null : k.stockQuantity), id: String(k.skuId),
+          image: estPhoto(image) ? image : "", images: uniques(photos).slice(0, 8), mesures: mesures,
+          valeurs: k.specs.map(function (x) { return x.specValue; }), specs: k.specs
+        };
+      }).filter(function (v) { return v.nom; });
+      // Variante du lien (sku_id=…), sinon celle cochée sur la page. Temu coche souvent une couleur d'office
+      // (currentSpecIdSelect) : on ne la prend que si tu as coché au moins une option toi-même.
+      var idLien = (/[?&]sku_id=(\d+)/.exec(url) || [])[1] || "", laVariante = null;
+      vs.forEach(function (v) { if (idLien && v.id === idLien) laVariante = v; });
+      var cochees = [].map.call(document.querySelectorAll('[role="radio"][aria-checked="true"]'), function (e) { return e.getAttribute("aria-label") || ""; })
+        .filter(function (t) { return valeurs[t]; });
+      var office = {};
+      Object.keys(st.currentSpecIdSelect || {}).forEach(function (k) { if (st.currentSpecIdSelect[k] != null) office[String(st.currentSpecIdSelect[k])] = 1; });
+      if (!laVariante) {
+        var possibles = vs.filter(function (v) { return cochees.length && cochees.every(function (t) { return v.valeurs.indexOf(t) >= 0; }); });
+        if (possibles.length === 1 && possibles[0].specs.some(function (x) { return cochees.indexOf(x.specValue) >= 0 && !office[String(x.specValueId)]; })) laVariante = possibles[0];
+      }
+      var deLaVariante = function (test) { return laVariante ? (laVariante.specs.filter(function (x) { return test(x.specKey); })[0] || {}).specValue || "" : ""; };
+      var couleursTemu = uniques([].concat.apply([], vs.map(function (v) { return v.specs.filter(function (x) { return /couleur|colou?r/i.test(x.specKey || ""); }).map(function (x) { return x.specValue; }); })));
+      var fil = (st.crumbOptList || []).map(function (c) { return c && c.optName; }).filter(Boolean);
+      return {
+        pret: true, source: "temu",
+        lien: location.origin + location.pathname + (/-g-\d{6,}\.html/.test(location.pathname) ? "" : "?goods_id=" + (art.goodsId || gid)),
+        goods_id: String(art.goodsId || gid), sku: String(art.goodsId || gid),
+        titre: String(art.goodsName).trim(),
+        couleur: deLaVariante(function (c) { return /couleur|colou?r/i.test(c || ""); }) || (couleursTemu.length === 1 ? couleursTemu[0] : ""),
+        categorie: fil.length > 1 ? fil[fil.length - 1] : "",
+        prix: laVariante ? laVariante.prix : (art.minOnSalePriceStr || (vs[0] || {}).prix || ""),
+        variantes: vs.slice(0, 200).map(function (v) { return { nom: v.nom, prix: v.prix, stock: v.stock, id: v.id, image: v.image, images: v.images, mesures: v.mesures }; }),
+        variante_choisie: laVariante ? laVariante.nom : "",
+        images: photosDe(art.gallery).slice(0, 30),
+        attributs: (st.goodsProperty || art.goodsProperty || []).filter(function (p) { return p && p.key && Array.isArray(p.values); })
+          .map(function (p) { return p.key + " : " + p.values.join(", "); }).slice(0, 60),
+        tailles: listeTailles.slice(0, 30), nb_photos_couleur: null,
+        taille_choisie: deLaVariante(estTaille),
+        en_vente: String(art.isOnsale == null ? "" : art.isOnsale),
+        stock_total: vs.length ? vs.reduce(function (n, v) { return n + (v.stock || 0); }, 0) : null,
+        description: ""
+      };
+    }
 
     // 1. Données de la page (window.rawData chez Temu) : parcours prudent, limité en profondeur
     var brut = window.rawData || window.__INITIAL_STATE__ || window.__NEXT_DATA__ || null;

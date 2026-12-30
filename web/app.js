@@ -848,14 +848,15 @@ function brancherGrillePhotos(racine, photos, choisies, variante, change) {
   $$("[data-photos-aucune]", racine).forEach(function (b) { b.onclick = function () { change([]); }; });
 }
 
-// Photos des avis Shein (ce que les clients ont reçu) : cherchées sur clic, pour la variante choisie. Référence pour l'IA, jamais publiées.
+// Photos des avis Shein et Temu (ce que les clients ont reçu) : cherchées sur clic, pour la variante choisie. Référence pour l'IA, jamais publiées.
 var AVIS_OUVERTS = {}, AVIS_SUIVIS = {}, AVIS_EN_COURS = ["attente", "lecture", "verification", "tri"];
 function lectureAvis(avis, variante) { return avis && avis.lectures ? avis.lectures[(avis.cles || {})[variante] || ""] : null; }
 function blocAvis(pid, cible, variantes, choisies, variante) {
   if (!cible.avis || !cible.avis.lectures || !pleinAcces()) return "";
   var lu = lectureAvis(cible.avis, variante), manque = (variantes || []).length > 1 && !variante, cle = (cible.avis.cles || {})[variante] || "";
   if (manque) lu = null;
-  var actif = lu && AVIS_EN_COURS.indexOf(lu.etat) >= 0, v = versionExtension(), vieille = !!v[0] && (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < 11));
+  var actif = lu && AVIS_EN_COURS.indexOf(lu.etat) >= 0, v = versionExtension(), mini = cible.avis.extension || [3, 11], num = mini.join("."),
+    vieille = !!v[0] && (v[0] < mini[0] || (v[0] === mini[0] && (v[1] || 0) < mini[1])), site = cible.avis.boutique || "Shein";
   function vue(p) {
     var n = choisies.indexOf(p.url) >= 0;
     var note = !p.meme ? p.achat || L("variante inconnue", "unknown variant") : p.bonne === false ? p.raison : p.bonne ? L("vérifiée", "checked") : L("pas vérifiée", "not checked");
@@ -868,12 +869,12 @@ function blocAvis(pid, cible, variantes, choisies, variante) {
   }
   var h = '<div class="choix-photos avis-shein"><div class="ligne"><b class="etire">' + L("Photos des avis clients", "Customer review photos") + "</b>" +
     '<button type="button" class="petit" data-avis="' + pid + '"' + (actif || manque || vieille ? " disabled" : "") + ">" + (actif ? L("Recherche en cours…", "Searching…") : lu ? L("Chercher à nouveau", "Search again") : L("Chercher les photos d'avis", "Find review photos")) + "</button></div>";
-  if (vieille) h += '<p class="aide">' + L("Il faut l'extension 3.11 : ", "Extension 3.11 is needed: ") + '<a href="#extension">' + L("la mettre à jour", "update it") + "</a>.</p>";
+  if (vieille) h += '<p class="aide">' + L("Il faut l'extension " + num + " : ", "Extension " + num + " is needed: ") + '<a href="#extension">' + L("la mettre à jour", "update it") + "</a>.</p>";
   else if (manque) h += '<p class="aide">' + L("Choisis d'abord la variante.", "First choose the variant.") + "</p>";
   else if (!lu) h += '<p class="aide">' + (cle ? L("On prend les avis de ceux qui ont acheté la même variante.", "Uses reviews from people who bought the same variant.") : L("On prend tous les avis de cet article (de la même couleur s'il y en a plusieurs).", "Uses all reviews of this item (same colour if there are several).")) + " " +
-    L("Shein s'ouvre un court moment dans un onglet. Ces photos guident l'IA et ne sont jamais publiées.", "Shein opens briefly in a tab. These photos guide the AI and are never published.") + "</p>";
+    L(site + " s'ouvre un court moment dans un onglet. Ces photos guident l'IA et ne sont jamais publiées.", site + " opens briefly in a tab. These photos guide the AI and are never published.") + "</p>";
   if (lu) {
-    var texte = lu.message || (lu.etat === "attente" ? L("En attente de l'extension…", "Waiting for the extension…") : lu.etat === "lecture" ? L("Lecture des avis sur Shein…", "Reading reviews on Shein…") : lu.etat === "tri" ? L("L'IA vérifie les photos…", "The AI is checking the photos…") : "");
+    var texte = lu.message || (lu.etat === "attente" ? L("En attente de l'extension…", "Waiting for the extension…") : lu.etat === "lecture" ? L("Lecture des avis sur " + site + "…", "Reading reviews on " + site + "…") : lu.etat === "tri" ? L("L'IA vérifie les photos…", "The AI is checking the photos…") : "");
     if (texte) h += lu.etat === "verification" ? '<div class="alerte orange">' + esc(texte) + "</div>" : '<p class="' + (lu.etat === "erreur" ? "erreur" : "aide") + '">' + esc(texte) + "</p>";
     if (lu.etat !== "tri") {
       var bonnes = lu.memes.filter(function (p) { return p.bonne !== false; });

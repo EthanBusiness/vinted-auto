@@ -1,6 +1,6 @@
-"""Photos des avis Shein : ce que les clients ont vraiment reçu, à côté des photos de la boutique (parfois faites par IA).
+"""Photos des avis Shein et Temu : ce que les clients ont vraiment reçu, à côté des photos de la boutique (parfois faites par IA).
 
-Sur clic d'Ethan seulement : l'extension (3.11) ouvre les avis de l'article dans son Chrome et relève les photos avec la
+Sur clic d'Ethan seulement : l'extension (3.11, et 3.14 pour Temu) ouvre les avis de l'article dans son Chrome et relève les photos avec la
 variante achetée par chaque client. Ici on garde celles de la variante choisie, l'IA écarte celles qui ne montrent pas bien
 l'article, puis Ethan choisit. Ces photos servent de référence à l'IA et ne sont JAMAIS publiées : elles sont à des clients.
 Ni le nom ni le commentaire des clients ne sont lus par le site."""
@@ -15,11 +15,23 @@ from . import atelier, db, ia, postes
 MAX_MEMES = 16               # photos de la bonne variante, regardées par l'IA
 MAX_AUTRES = 16              # autres variantes (ou ancien nom de la même) : montrées à part, sans tri
 COTE_MIN = 300               # en dessous, on ne voit pas assez l'article
-VU = {"quand": 0.0}          # dernier passage d'une extension qui sait lire les avis
-SANS_NOUVELLES = 25 * 60     # la vérification Shein peut attendre 20 minutes
+VU = {"shein": 0.0, "temu": 0.0}     # dernier passage d'une extension qui sait lire les avis
+SANS_NOUVELLES = 25 * 60     # la vérification Shein ou Temu peut attendre 20 minutes
 # Taille de vêtement ou de chaussure : S et M sont le même article sur la photo
 RE_TAILLE = re.compile(r"(?:\d{0,2}X{0,5}[SL]|M|EUR?\s?\d{2}(?:[.,]5)?|\d{2}(?:[.,]5)?|(?:taille )?unique|one[- ]size)(?:\s*\([^)]*\))?", re.I)
+NOMS = {"shein": "Shein", "temu": "Temu"}
+EXTENSION = {"shein": [3, 11], "temu": [3, 14]}          # première extension qui sait lire les avis de chaque boutique
+RE_CORPS = re.compile(r"poitrine|buste|hanche|tour de taille|manche|[ée]paule|entrejambe|cuisse|pied|semelle", re.I)
 _verrou = threading.Lock()
+
+
+def _boutique(fiche: dict, lien: str = "") -> str:
+    return atelier.boutique(fiche.get("lien") or lien)
+
+
+def _sans_taille(nom: str) -> str:
+    """« Noir / M » -> « Noir » : chez Temu la couleur et la taille sont dans la même variante, et M ou L se voient pareil."""
+    return " / ".join(x for x in nom.split(" / ") if not RE_TAILLE.fullmatch(x.strip()))
 
 
 def cle(fiche: dict, nom: str) -> str:
@@ -33,13 +45,22 @@ def cle(fiche: dict, nom: str) -> str:
     images = {x.get("image") for x in vs if x.get("image")}
     if all(RE_TAILLE.fullmatch(x["nom"].strip()) and not x.get("mesures") for x in vs) and len(images) < 2:
         return ""
+    # Un panier S ou L ne se ressemble pas ; un vêtement si (ses mesures sont celles du corps)
+    if _boutique(fiche) == "temu" and all(not x.get("mesures") or RE_CORPS.search(x["mesures"]) for x in vs):
+        return _sans_taille(nom)
     return nom
+
+
+def _memes_variantes(fiche: dict, c: str) -> list:
+    """Les variantes de la fiche que désigne cette clé (chez Temu, une couleur dans toutes ses tailles)."""
+    return [v for v in fiche.get("variantes") or [] if c and cle(fiche, v["nom"]) == c]
 
 
 def pour_fiche(fiche: dict) -> dict:
     """Ce que la page montre : {"cles": {variante: clé}, "lectures": {clé: {etat, message, depuis, memes, autres}}}."""
-    if not fiche.get("goods_id") or atelier.boutique(fiche.get("lien") or "") != "shein":
+    if not fiche.get("goods_id") or _boutique(fiche) not in NOMS:
         return {}
+    b = _boutique(fiche)
     lectures = {}
     for a in db.q("SELECT * FROM avis_shein WHERE goods_id = ?", (fiche["goods_id"],)):
         photos = json.loads(a["photos"] or "[]")
@@ -49,11 +70,11 @@ def pour_fiche(fiche: dict) -> dict:
             etat, message = "erreur", "Chrome n'a pas répondu : relance la recherche."
         elif etat == "attente" and age > 90 and a["pc"] and not postes.present(a["pc"]):
             message = "Ça attend le PC où tu l'as demandé : ouvre Chrome dessus. Sinon, relance la recherche depuis ce PC."
-        elif etat == "attente" and age > 90 and time.time() - VU["quand"] > 120:
-            message = "Aucun Chrome ouvert n'a l'extension 3.11 : installe-la, la recherche partira toute seule."
+        elif etat == "attente" and age > 90 and time.time() - VU[b] > 120:
+            message = f"Aucun Chrome ouvert n'a l'extension {'.'.join(map(str, EXTENSION[b]))} : installe-la, la recherche partira toute seule."
         lectures[a["variante"]] = {"etat": etat, "message": message,
                                    "memes": [p for p in photos if p["meme"]], "autres": [p for p in photos if not p["meme"]]}
-    return {"cles": {v["nom"]: cle(fiche, v["nom"]) for v in fiche.get("variantes") or []}, "lectures": lectures}
+    return {"boutique": NOMS[b], "extension": EXTENSION[b], "cles": {v["nom"]: cle(fiche, v["nom"]) for v in fiche.get("variantes") or []}, "lectures": lectures}
 
 
 def urls(fiche: dict) -> set:
@@ -68,8 +89,8 @@ def demander(produit_id: int, variante: str = "") -> dict:
     if not p or p["statut"] != "lu":
         raise ValueError("La fiche produit n'a pas encore été lue.")
     fiche = json.loads(p["donnees"] or "{}")
-    if not fiche.get("goods_id") or atelier.boutique(fiche.get("lien") or p["lien"]) != "shein":
-        raise ValueError("Les photos d'avis ne se lisent que sur Shein.")
+    if not fiche.get("goods_id") or _boutique(fiche, p["lien"]) not in NOMS:
+        raise ValueError("Les photos d'avis ne se lisent que sur Shein et Temu.")
     if len(fiche.get("variantes") or []) > 1 and variante not in {v["nom"] for v in fiche["variantes"]}:
         raise ValueError("Choisis d'abord la variante : on prend les avis de ceux qui ont acheté la même.")
     c = cle(fiche, variante)
@@ -84,13 +105,16 @@ def demander(produit_id: int, variante: str = "") -> dict:
 
 
 def a_lire(version: str, pc: str = "") -> list:
-    """Prochaine recherche pour une extension 3.11 ou plus (une à la fois : Shein bloque quand on va trop vite)."""
+    """Prochaine recherche que cette extension sait faire (une à la fois : les boutiques bloquent quand on va trop vite)."""
     n = [int(x) for x in re.findall(r"\d+", version)[:2]]
-    if n < [3, 11]:
+    lisibles = [b for b in NOMS if n >= EXTENSION[b]]
+    if not lisibles:
         return []
-    VU["quand"] = time.time()
+    for b in lisibles:
+        VU[b] = time.time()
     with _verrou:
-        a = next((x for x in db.q("SELECT * FROM avis_shein WHERE etat = 'attente' ORDER BY quand") if postes.avis_pour(x["pc"] or "", pc)), None)
+        a = next((x for x in db.q("SELECT * FROM avis_shein WHERE etat = 'attente' ORDER BY quand") 
+                  if atelier.boutique(x["lien"]) in lisibles and postes.avis_pour(x["pc"] or "", pc)), None)
         if not a:
             return []
         _etat(a["id"], "lecture")
@@ -102,14 +126,16 @@ def _etat(i: int, etat: str, message: str = "", photos=None):
           (etat, message, time.time()) + ((json.dumps(photos, ensure_ascii=False),) if photos is not None else ()) + (i,))
 
 
-def _valeurs(achat: str) -> set:
-    """« Couleur: Multicolore, Taille: 4 pièces - Or » -> {"multicolore", "4 pièces - or"}"""
+def _valeurs(achat: str, b: str = "shein") -> set:
+    """« Couleur: Multicolore, Taille: 4 pièces - Or » -> {"multicolore", "4 pièces - or"} ; Temu : « Kaki / Taille de l'étiquette : M »"""
+    if b == "temu":
+        return {atelier._norm(re.sub(r"^[^:]*[ée]tiquette\s*:\s*", "", x.strip())) for x in achat.split(" / ")}
     return {atelier._norm(x.split(":", 1)[1]) for x in re.split(r",\s+(?=[^:,]{2,30}:)", achat) if ":" in x}
 
 
-def _photo_shein(u: str) -> bool:
+def _photo_boutique(u: str, b: str) -> bool:
     x = urlsplit(u)
-    return x.scheme == "https" and bool(re.search(r"(^|\.)(shein|ltwebstatic)\.com$", x.hostname or ""))
+    return x.scheme == "https" and bool(re.search(r"(^|\.)(kwcdn|temu)\.com$" if b == "temu" else r"(^|\.)(shein|ltwebstatic)\.com$", x.hostname or ""))
 
 
 def recevoir(i: int, d: dict):
@@ -117,8 +143,10 @@ def recevoir(i: int, d: dict):
     a = db.q1("SELECT * FROM avis_shein WHERE id = ?", (i,))
     if not a or a["etat"] not in ("lecture", "verification"):
         return
+    b = atelier.boutique(a["lien"])
     if d.get("verification"):
-        return _etat(i, "verification", "Shein demande de confirmer que tu es humain : fais-le dans l'onglet Shein ouvert, la suite reprend toute seule.")
+        return _etat(i, "verification", ("Temu demande une vérification (puzzle ou connexion) : fais-la dans l'onglet Temu ouvert, la suite reprend toute seule." if b == "temu" else
+                                         "Shein demande de confirmer que tu es humain : fais-le dans l'onglet Shein ouvert, la suite reprend toute seule."))
     if d.get("reprise"):
         return _etat(i, "lecture")
     if d.get("erreur"):
@@ -131,11 +159,11 @@ def recevoir(i: int, d: dict):
     memes, autres, vues = [], [], set()
     for x in (d.get("photos") or [])[:80]:
         u = str(x.get("url") or "")[:400] if isinstance(x, dict) else ""
-        if not _photo_shein(u) or u in vues:
+        if not _photo_boutique(u, b) or u in vues:
             continue
         vues.add(u)
         achat = str(x.get("achat") or "")[:200]
-        meme = voulus <= _valeurs(achat)
+        meme = voulus <= _valeurs(achat, b)
         petite = 0 < int(x.get("cote") or 0) < COTE_MIN
         (memes if meme else autres).append({"url": u, "achat": achat, "meme": meme, "bonne": False if petite else None,
                                             "raison": "photo trop petite" if petite else ""})
@@ -165,16 +193,19 @@ def trier(i: int, fiche: dict):
                     a_voir.append(p)
                 except RuntimeError:
                     p.update(bonne=False, raison="photo impossible à ouvrir")
-        v = next((x for x in fiche.get("variantes") or [] if x["nom"] == a["variante"]), None)
+        vs = _memes_variantes(fiche, a["variante"])
+        v = next((x for x in vs if x.get("image")), vs[0] if vs else None)
         reference = None
         try:
             u = (v or {}).get("image") or (fiche.get("images") or [""])[0]
             reference = charger(u) if u else None
         except RuntimeError:
             pass
+        if v and len(vs) > 1:
+            v = dict(v, nom=a["variante"], prix=0)          # la couleur seule, pas « Noir / M à 8 € »
         if images:
             texte = ", ".join(x for x in (atelier.texte_variante(fiche, v) if v else "", fiche.get("couleur") or "") if x)
-            autres = [x["nom"] for x in fiche.get("variantes") or [] if x is not v][:15] if v else []
+            autres = list(dict.fromkeys(cle(fiche, x["nom"]) for x in fiche.get("variantes") or [] if x not in vs))[:15] if v else []
             avis = ia.trier_photos_avis(reference, images, fiche.get("titre") or "", texte, autres)
             for n, p in enumerate(a_voir):
                 if n in avis:

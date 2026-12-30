@@ -152,15 +152,16 @@ Cherche par SKU, titre ou numéro, filtre par compte, état ou lien Shein, puis 
 
 ### Photos des avis clients
 
-Sous les photos du site, **Chercher les photos d'avis** (extension 3.11) ouvre un court moment les avis Shein dans ton Chrome et
+Sous les photos du site, **Chercher les photos d'avis** (extension 3.11, ou 3.14 pour Temu) ouvre un court moment les avis Shein ou Temu dans ton Chrome et
 rapporte les photos des clients qui ont acheté **la même variante** (tous les avis s'il n'y a pas de variante, ou si la variante
 n'est qu'une taille de vêtement ; la même couleur s'il y en a plusieurs). L'IA vérifie chaque photo : les floues, trop petites,
 emballées ou d'une autre version sont rangées dans « Écartées », avec la raison. Tu choisis ensuite, comme pour les photos du site.
 
 - Ces photos servent de **référence à l'IA et ne sont jamais publiées** : elles appartiennent aux clients.
 - Shein renomme parfois ses variantes : les avis sous un autre nom sont dans « Autres variantes, ou ancien nom de la même ».
-- Si Shein demande de confirmer que tu es humain, fais-le dans l'onglet ouvert : la lecture reprend toute seule. L'extension ne
+- Si Shein ou Temu demande de confirmer que tu es humain (Temu : un puzzle, puis parfois ta connexion), fais-le dans l'onglet ouvert : la lecture reprend toute seule. L'extension ne
   le fait jamais à ta place.
+- **Temu** met la couleur et la taille dans la même variante : pour « Kaki / M », on prend les avis de tous ceux qui ont acheté le Kaki.
 
 ## Best-sellers : tes propres ventes
 
@@ -293,11 +294,11 @@ Le site fait seul, sans aucun PC : ventes (toutes les heures), comptes, suivi de
 Ce qui passe par Shein, Temu ou la session Scalency demande un Chrome ouvert avec l'extension : fiches collées, commandes
 Shein, stock Shein, catégories, photos d'avis, « J'ai expédié ». Pour le confier au mini PC, toujours allumé :
 
-1. Sur le mini PC, dans Chrome : ouvre l'adresse en ligne (`….up.railway.app`), connecte-toi, page Extension, installe l'extension (3.13).
+1. Sur le mini PC, dans Chrome : ouvre l'adresse en ligne (`….up.railway.app`), connecte-toi, page Extension, installe l'extension (3.14).
 2. En bas de cette page : **Ce PC fait les tâches automatiques**.
-3. Dans ce même Chrome : connecte-toi à fr.shein.com et à app.scalencyai.com.
+3. Dans ce même Chrome : connecte-toi à fr.shein.com, à temu.com et à app.scalencyai.com.
 4. Windows : mise en veille sur **Jamais**, et un raccourci de Chrome dans le dossier `shell:startup`. Laisse une fenêtre de Chrome ouverte.
-5. Sur le portable : mets aussi l'extension en 3.13 et recharge le site. Ne clique pas sur le bouton.
+5. Sur le portable : mets aussi l'extension en 3.14 et recharge le site. Ne clique pas sur le bouton.
 
 - Une fiche ou des photos d'avis lancées sur le portable s'ouvrent sur le portable, jamais en double. Portable fermé depuis 2 minutes :
   le mini PC finit les fiches. Les photos d'avis attendent le portable (l'onglet s'ouvre devant, avec parfois un puzzle).

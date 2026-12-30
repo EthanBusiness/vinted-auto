@@ -144,19 +144,23 @@ def _corriger_cache(compte_id: str, vinted_id: str, change=None):
 
 def _reconnaitre(lignes: list):
     """Complète chaque ligne avec la fiche Shein (lien, variante) et l'annonce de Vinted Auto qui lui correspondent."""
-    catalogue = panier.Catalogue(compta.unites_achetees())
+    catalogue, chez_temu = panier.Catalogue(compta.unites_achetees()), panier.Catalogue([], "temu")
     locales = {str(a["vinted_id"]): a for a in db.q("SELECT id, vinted_id, compte_id FROM annonces WHERE vinted_id != ''")}
     for l in lignes:
         locale = next((locales[i] for i in [l["id"]] + l["avant"] if i in locales and locales[i]["compte_id"] == l["compte_id"]), None)
         l["annonce_id"] = locale["id"] if locale else 0
         l["variante"] = ""
-        if locale and l["id"] not in catalogue.par_vinted:
-            catalogue.par_vinted[l["id"]] = catalogue.par_vinted[str(locale["vinted_id"])]
-        if atelier.boutique(l["lien"]) != "temu" and not l["sku"].upper().startswith("TEMU-"):
-            art = catalogue.article({"lien": l["lien"], "sku": l["sku"], "vinted_id": l["id"], "compte": l["compte"]}, {})
-            l["variante"] = art.get("variante") or ""
-            if art["gid"] and not l["lien"]:
-                l["lien"] = f"https://fr.shein.com/x-p-{art['gid']}.html"
+        for c in (catalogue, chez_temu):
+            if locale and l["id"] not in c.par_vinted:
+                c.par_vinted[l["id"]] = c.par_vinted[str(locale["vinted_id"])]
+        ici = {"lien": l["lien"], "sku": l["sku"], "vinted_id": l["id"], "compte": l["compte"]}
+        temu = atelier.boutique(l["lien"]) == "temu" or l["sku"].upper().startswith("TEMU-")
+        art = {"gid": ""} if temu else catalogue.article(ici, {})
+        if not art["gid"] and atelier.boutique(l["lien"]) != "shein" and not l["sku"].upper().startswith("SHEIN-"):
+            art, temu = chez_temu.article(ici, {}), True
+        l["variante"] = art.get("variante") or ""
+        if art["gid"] and not l["lien"]:
+            l["lien"] = atelier.lien_temu(art["gid"]) if temu else f"https://fr.shein.com/x-p-{art['gid']}.html"
         if locale and not l["sku"]:
             p = db.q1("SELECT p.* FROM produits p JOIN annonces a ON a.produit_id = p.id WHERE a.id = ?", (locale["id"],))
             l["sku"] = atelier.sku_de(p) if p else ""
@@ -268,7 +272,7 @@ def preparer(vinted_id: str, lien: str = "") -> dict:
         raise ValueError("Colle le lien de l'article sur Shein ou Temu (il contient un numéro d'article).")
     pid = db.ex("INSERT INTO produits(lien, goods_id, taille_demandee, statut, ajoute_par, pc, cree, maj) "
                 "VALUES (?, ?, ?, 'lecture', 'modification', ?, ?, ?)",
-                (lien, atelier.goods_id_de(lien), l["variante"][:60], db.pc_actuel(), now, now))
+                (lien, atelier.goods_id_de(lien), l["variante"][:atelier.MAX_VARIANTE], db.pc_actuel(), now, now))
     aid = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, cree, maj) VALUES (?, ?, 'lecture', ?, ?)",
                 (pid, l["compte_id"], now, now))
     db.maj("annonces", aid, **commun, remplace_annonce_id=source["id"] if source else 0)
