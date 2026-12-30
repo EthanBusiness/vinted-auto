@@ -125,7 +125,7 @@ def test_zoom_sur_la_partie_du_corps_ou_se_porte_l_article():
     for analyse in cas:
         face, dos = atelier.construire_prompts(analyse, FICHE, SCENE, 1)
         assert "CADRAGE SERRÉ" in face and "RAPPEL DU CADRAGE" in face and "MÊME POINT DE VUE" not in face, analyse
-        assert "même cadrage" in dos                     # la 3e photo garde le zoom de la 1re
+        assert "même cadrage" in dos or "même distance que la 1re" in dos      # la 3e photo garde le zoom de la 1re
     # Les objets ne changent pas : leur cadrage convient à Ethan
     objet = {"type": "objet", "famille": "maison_deco", "presentation": "objet_seul", "fond_compte": True, "type_article": "Lampe"}
     assert "CADRAGE SERRÉ" not in atelier.construire_prompts(objet, FICHE, SCENE, 1)[0]
@@ -149,7 +149,7 @@ def test_objet_pose_sur_un_meuble_du_logement():
     assert "REMPLIT 50 à 70 %" in face and "N'invente AUCUN meuble" in face and "jamais seul au milieu" in face
     assert "Ignore leur décor" in face and "PRODUIT EN ACTION, quel qu'il soit" in face and "à côté de l'évier" in face and "DIFFÉRENTES de celles du site" in face and "ni trop lumineuse" in face          # pas la mise en scène Shein, pas surexposé
     assert "n'apparaît pas" in face                 # la femme de la scène n'est pas sur la photo de l'objet
-    assert "AUTRE ANGLE" in dos and "câble" in dos and "RETOUCHE de la 1re photo" in dos and "même tasse" in dos
+    assert "CHANGEMENT DE POINT DE VUE" in dos and "câble" in dos and "même tasse" in dos
     assert "taille réelle" in face.lower() or "TAILLE RÉELLE" in face
 
 
@@ -157,11 +157,47 @@ def test_accessoire_et_autre():
     sac = {"type": "vetement", "famille": "sac", "presentation": "femme_du_compte", "type_article": "Sac", "fond_compte": True}
     assert atelier.style_de(sac) == "objet"              # sac : posé sur un meuble, sans mannequin
     face, dos = atelier.construire_prompts(sac, FICHE, atelier.compte_photos(sac, SCENE), 2)
-    assert "LOOK DU JOUR" not in face and "n'apparaît pas" in face and "AUTRE ANGLE" in dos
+    assert "LOOK DU JOUR" not in face and "n'apparaît pas" in face and "CHANGEMENT DE POINT DE VUE" in dos
     enfant = {"type": "vetement", "famille": "vetement", "presentation": "autre_personne", "fond_compte": True,
               "porteur": "un petit garçon de 4 ans", "type_article": "Pull"}
     face, dos = atelier.construire_prompts(enfant, FICHE, atelier.compte_photos(enfant, SCENE), 2)
     assert "petit garçon" in face and "LOGEMENT" in face and "AUTRE ANGLE" in dos
+
+
+def test_photo3_objet_change_de_point_de_vue_pas_l_article():
+    """Rideau de four du 30/12 : le four restait de face et seul le rideau pivotait. Aucune consigne ne doit plus dire de
+    garder le décor figé en tournant l'article, même avec une ancienne analyse qui parle d'un objet « tourné »."""
+    objets = [{"type": "objet", "famille": "maison_deco", "presentation": "objet_seul", "fond_compte": f, "type_article": "Rideau",
+               "second_angle": "le rideau tourné vers la gauche"} for f in (True, False)]
+    objets += [{"type": "objet", "famille": "animaux", "presentation": "autre_personne", "porteur": "un chat", "type_article": "Panier"},
+               {"type": "vetement", "famille": "chaussures", "presentation": "femme_du_compte", "type_article": "Bottines"},
+               {"type": "vetement", "famille": "sac", "presentation": "femme_du_compte", "type_article": "Sac"}]
+    for analyse in objets:
+        textes = set()
+        for graine in range(1, 9):
+            _, dos = atelier.construire_prompts(analyse, FICHE, atelier.compte_photos(analyse, SCENE), graine)
+            envoi = atelier.prompt_api(dos, ["article", "photo1"], atelier.SUITE_DOS if atelier.est_retouche(dos) else atelier.SUITE_VUE)
+            assert "CHANGEMENT DE POINT DE VUE" in envoi and "UNE SEULE PERSPECTIVE" in envoi and "REPÈRE" in envoi
+            for interdit in ("RETOUCHE de la 1re", "BASE À RETOUCHER", "même point de vue,", "fais-le pivoter", "Tout y reste",
+                             "exactement celui de la 1re", "reste de la photo est inchangé", "base à retoucher"):
+                assert interdit not in envoi, (analyse, interdit)
+            textes.add(dos)
+        assert len(textes) >= 4                          # gauche, droite, plus haut : pas toujours la même vue
+    # Article porté : la personne se retourne sur place, le décor reste donc le même (inchangé)
+    robe = {"type": "vetement", "famille": "vetement", "presentation": "femme_du_compte", "type_article": "Robe"}
+    _, dos = atelier.construire_prompts(robe, FICHE, SCENE, 1)
+    assert atelier.est_retouche(dos) and "BASE À RETOUCHER" in atelier.prompt_api(dos, ["article", "photo1"])
+
+
+def test_refaire_les_photos_prend_les_consignes_du_moment():
+    db.ex("INSERT OR REPLACE INTO comptes(id, login) VALUES ('r1', 'refaire')")
+    pid = db.ex("INSERT INTO produits(lien, statut, donnees, analyse, cree, maj) VALUES ('l', 'lu', '{}', "
+                "'{\"type\": \"objet\", \"famille\": \"maison_deco\", \"presentation\": \"objet_seul\"}', 0, 0)")
+    aid = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, titre_base, prompt_face, prompt_dos, photo_face, photo_dos, cree, maj) "
+                "VALUES (?, 'r1', 'prete', 'Rideau', 'ancien', 'ancien', 'a.jpg', 'b.jpg', 0, 0)", (pid,))
+    atelier.refaire_photos(aid)
+    a = db.q1("SELECT * FROM annonces WHERE id = ?", (aid,))
+    assert a["statut"] == "a_photographier" and not a["photo_dos"] and "CHANGEMENT DE POINT DE VUE" in a["prompt_dos"]
 
 
 def test_fonds_du_compte_a_partir_de_la_scene():
