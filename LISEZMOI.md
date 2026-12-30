@@ -93,6 +93,9 @@ Onglet **🔎 Vérification** (« Checking » en anglais) : dès que les photos 
 l'annonce Vinted (3 photos, titre, prix, taille, variante, description) à gauche, avec dessous **les fonds choisis
 pour le compte** (logement avec la mannequin, décor des objets, mannequin des bijoux ; celui de l'annonce est encadré)
 pour voir si les photos ont bien été prises dedans ; la fiche Shein (photos, variante, mesures, caractéristiques) à droite.
+**Un clic sur le titre, le prix, la taille, les couleurs, la catégorie ou la description** permet de les changer sur place.
+Entrée ou un clic ailleurs enregistre (dans la description, Entrée va à la ligne), Échap annule. Tant qu'un champ est ouvert,
+Entrée ne valide pas l'annonce ; « Valider » enregistre d'abord le champ ouvert.
 - ✅ **Valider** (« Approve », touche Entrée) → l'annonce peut partir ;
 - 🔁 **Refaire par l'IA** (« Redo with AI », R) → un clic sur la raison : nouvelles photos API ;
 - ✋ **Refaire moi-même** (M) → images à télécharger, prompts à copier dans Gemini ou ChatGPT, zones où déposer les
@@ -310,6 +313,7 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de l'onglet Stock Shein : `python tests/test_dispo.py` (règles) et `node tests/test_dispo.js` (extension et faux Shein).
 - Test du mode chauffage (limite par jour, redémarrage, pas de doublon) : `python tests/test_chauffage.py`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
+- Test des modifications d'un clic dans Vérification (Chromium) : `node tests/test_modif_verification.js`.
 - Test du portable et du mini PC (deux Chrome avec la vraie extension) : `node tests/test_deux_pc.js`.
 - Test du site en ligne (mots de passe, employée, extension, transfert des données) : `python tests/test_en_ligne.py`.
 - Test du ménage des photos en ligne (Supabase) : `python tests/test_menage.py`.

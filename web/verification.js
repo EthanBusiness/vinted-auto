@@ -1,12 +1,13 @@
 /* Vinted Auto : onglet « Vérification ». Une annonce à la fois : à gauche l'annonce Vinted telle qu'elle sera publiée,
    à droite la fiche Shein, avec sous l'annonce les fonds choisis pour le compte. Gros boutons + clavier :
-   Entrée = valider, R = refaire par l'IA, M = refaire moi-même, S = signaler à Ethan, → = passer. */
+   Entrée = valider, R = refaire par l'IA, M = refaire moi-même, S = signaler à Ethan, → = passer.
+   Un clic sur le titre, le prix, la taille, les couleurs, la catégorie ou la description permet de les changer sur place. */
 "use strict";
 
-var VF = { ids: [], i: 0, passees: {}, carte: null, file: null, panneau: "" };
+var VF = { ids: [], i: 0, passees: {}, carte: null, file: null, panneau: "", edit: null, envoi: null };
 
 function pageVerification(h) {
-  VF.i = 0; VF.panneau = ""; VF.carte = null;
+  VF.i = 0; VF.panneau = ""; VF.carte = null; VF.edit = null;
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Vérification", "Checking") + '</h1><p class="sous-titre" id="vfSous">…</p></div>' +
     '<button id="vfMaj">' + L("Actualiser", "Refresh") + '</button></div><div id="vfHaut"></div><div id="vf"><p class="vide">…</p></div>';
   $("#vfMaj").onclick = function () { VF.passees = {}; chargerFile(); };
@@ -47,7 +48,7 @@ function chargerFile(sansCarte) {
 }
 
 function afficher(id) {
-  VF.panneau = "";
+  VF.panneau = ""; VF.edit = null;
   api("GET", "/api/verification/" + id).then(function (a) {
     if (!vfLibre()) return;
     VF.carte = a;
@@ -72,15 +73,215 @@ function fondsCompte(a) {
   }).join("") + "</div></div>";
 }
 
+// Ce qui se change d'un clic (l'accès limité voit la même chose, sans pouvoir cliquer)
+function champ(nom, contenu, classe) {
+  if (!pleinAcces()) return '<span class="' + (classe || "") + '">' + contenu + "</span>";
+  return '<span class="vf-champ ' + (classe || "") + '" data-champ="' + nom + '" role="button" tabindex="0" title="' + esc(L("Cliquer pour modifier", "Click to edit")) + '">' + contenu + "</span>";
+}
+
+function colonneVinted(a) {
+  var photos = (a.photos || []).map(function (n, i) { return '<img src="' + img(n) + '" data-zoom="' + img(n) + '">'; }).join("");
+  var infosV = [];
+  var manque = function (nom, fr, en) { if (pleinAcces()) infosV.push(champ(nom, "+ " + L(fr, en), "aide")); };
+  if (a.prix) infosV.push(champ("prix", "<b>" + euros(a.prix) + "</b>")); else manque("prix", "prix", "price");
+  var tailles = (a.tailles || []).length > 0, texteTaille = L("Taille ", "Size ") + "<b>" + esc(a.taille) + "</b>";
+  if (a.taille) infosV.push(tailles ? champ("taille", texteTaille) : texteTaille); else if (tailles && a.taille_requise) manque("taille", "taille", "size");
+  if (a.couleurs && a.couleurs.length) infosV.push(champ("couleurs", esc(a.couleurs.join(", ")))); else manque("couleurs", "couleurs", "colours");
+  if (a.catalogue) infosV.push(champ("categorie", esc(a.catalogue))); else manque("categorie", "catégorie", "category");
+  return "<h2>" + L("Annonce Vinted", "Vinted listing") + ' <span class="aide">' + L("(ce qui sera publié)", "(what will be published)") + "</span></h2>" +
+    '<div class="vf-photos">' + photos + "</div>" + fondsCompte(a) +
+    '<h3 class="vf-titre">' + champ("titre", esc(a.titre), "vf-bloc") + "</h3>" + pastilleVariante(a) +
+    '<p class="m">' + infosV.join(" · ") + '</p><div id="vfEditeur"></div>' +
+    (a.mesures ? '<p class="aide">' + esc(a.mesures) + "</p>" : "") +
+    champ("description", esc(a.description || ""), "vf-desc vf-bloc");
+}
+
+function rendreColonne() {
+  var col = $("#vfVinted"); if (!col) return;
+  col.innerHTML = colonneVinted(VF.carte);
+  brancherZoom(col);
+  $$("[data-champ]", col).forEach(function (c) {
+    c.onclick = function () { ouvrirChamp(c.dataset.champ); };
+    c.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) ouvrirChamp(c.dataset.champ); } };
+  });
+}
+
+function brancherZoom(ou) { $$("[data-zoom]", ou).forEach(function (im) { im.onclick = function () { vfZoom(im.dataset.zoom); }; }); }
+
+// Un seul champ ouvert à la fois : ouvrir le suivant enregistre d'abord celui d'avant
+function ouvrirChamp(nom) {
+  var id = VF.carte && VF.carte.id;
+  enregistrerChamp().then(function (ok) {
+    if (!ok || !vfLibre() || !VF.carte || VF.carte.id !== id) return;
+    var zone = $('#vfVinted [data-champ="' + nom + '"]');
+    if (zone) EDITEURS[nom](VF.carte, zone);
+  });
+}
+
+function erreurChamp(fr, en) { return new Error(L(fr, en) + L(" (Échap pour annuler)", " (Esc to cancel)")); }
+
+// Champ écrit à la place du texte : Entrée ou un clic ailleurs enregistre, Échap annule (dans la description, Entrée va à la ligne)
+function editeurTexte(zone, el, lire) {
+  var h = zone.offsetHeight;
+  zone.replaceWith(el);
+  if (el.tagName === "TEXTAREA") el.style.height = Math.max(h, 140) + "px";
+  VF.edit = { el: el, lire: lire };
+  el.onkeydown = function (e) {
+    if (e.key === "Enter" && !e.isComposing && (el.tagName !== "TEXTAREA" || e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) enregistrerChamp(); }
+  };
+  el.onblur = function () { if (VF.edit && VF.edit.el === el && document.hasFocus()) enregistrerChamp(); };
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "nearest" });
+}
+
+function saisie(type, classe, valeur) {
+  var el = document.createElement(type);
+  el.className = classe; el.value = valeur;
+  return el;
+}
+
+// Éditeur ouvert sous la ligne prix · taille · couleurs · catégorie
+function editeurBloc(html, lire) {
+  var el = $("#vfEditeur");
+  el.className = "vf-editeur"; el.innerHTML = html + '<div class="ligne" style="margin-top:8px"><button class="principal petit" id="vfChampOk">' + L("Enregistrer", "Save") + '</button><button class="petit fantome" id="vfChampNon">' + L("Annuler", "Cancel") + "</button></div>";
+  VF.edit = { el: el, lire: lire };
+  $("#vfChampOk").onclick = enregistrerChamp;
+  $("#vfChampNon").onclick = annulerChamp;
+  el.scrollIntoView({ block: "nearest" });
+  return el;
+}
+
+var EDITEURS = {
+  titre: function (a, zone) {
+    var el = saisie("input", "vf-saisie", a.titre); el.maxLength = 100;
+    editeurTexte(zone, el, function () {
+      var t = el.value.trim();
+      if (t === a.titre) return null;
+      if (t.length < 5) throw erreurChamp("Le titre est trop court.", "The title is too short.");
+      return { titre: t };
+    });
+  },
+  description: function (a, zone) {
+    var el = saisie("textarea", "vf-desc vf-saisie", a.description || ""); el.maxLength = 2000;
+    var avant = el.value;
+    editeurTexte(zone, el, function () {
+      if (el.value === avant) return null;
+      if (el.value.trim().length < 5) throw erreurChamp("La description est trop courte.", "The description is too short.");
+      return { description: el.value.trim() };
+    });
+  },
+  prix: function (a, zone) {
+    var el = saisie("input", "vf-saisie vf-prix", a.prix ? String(a.prix).replace(".", LANGUE === "fr" ? "," : ".") : ""); el.inputMode = "decimal";
+    editeurTexte(zone, el, function () {
+      var t = el.value.replace(/[\s€]/g, "").replace(",", "."), p = Math.round(Number(t) * 100) / 100;
+      if (!/^\d+(\.\d*)?$/.test(t) || p < 1) throw erreurChamp("Indique un prix d'au moins 1 €.", "Enter a price of at least €1.");
+      return p === a.prix ? null : { prix: p };
+    });
+    el.select();
+  },
+  taille: function (a) {
+    var variantes = a.tailles_variantes || [];
+    var bloc = editeurBloc("<b>" + L("Taille", "Size") + '</b><select id="vfTaille">' + (a.tailles.indexOf(a.taille) < 0 ? '<option value="">' + esc(a.taille || "—") + "</option>" : "") +
+      a.tailles.map(function (t) { return '<option value="' + esc(t) + '"' + (t === a.taille ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" +
+      '<p class="aide">' + L("Le titre et la description sont réécrits avec cette taille et ses mesures : change la taille avant de corriger le texte.", "The title and description are rewritten with this size and its measurements: change the size before correcting the text.") +
+      (variantes.length ? " " + L("Ici la taille est aussi la variante achetée : le prix et les photos peuvent se refaire.", "Here the size is also the variant bought: the price and photos may be redone.") : "") + "</p>", function () {
+      var t = $("#vfTaille", bloc).value;
+      return !t || t === a.taille ? null : { taille: t };
+    });
+    $("#vfTaille", bloc).focus({ preventScroll: true });
+  },
+  couleurs: function (a) {
+    var avant = (a.color_ids || []).map(Number), bloc = editeurBloc("<b>" + L("Couleurs (2 max)", "Colours (2 max)") + '</b><div class="cases">' + Object.keys(COULEURS).map(function (k) {
+      var c = avant.indexOf(Number(k)) >= 0;
+      return '<label class="' + (c ? "coche" : "") + '"><input type="checkbox" value="' + k + '"' + (c ? " checked" : "") + "> " + COULEURS[k] + "</label>";
+    }).join("") + "</div>", function () {
+      var ids = $$("input:checked", bloc).map(function (c) { return Number(c.value); });
+      return ids.slice().sort().join() === avant.slice().sort().join() ? null : { color_ids: ids };
+    });
+    $$("input", bloc).forEach(function (c) {
+      c.onchange = function () {
+        if ($$("input:checked", bloc).length > 2) { c.checked = false; toast(L("2 couleurs maximum.", "2 colours maximum.")); }
+        c.parentNode.classList.toggle("coche", c.checked);
+      };
+    });
+  },
+  categorie: function (a) {
+    var bloc = editeurBloc("<b>" + L("Catégorie Vinted", "Vinted category") + '</b><input id="vfCatFiltre" placeholder="' + esc(L("Chercher une catégorie (ex : robe, porte-revues, collier)", "Search a category (e.g. robe, porte-revues, collier)")) + '"><select id="vfCat" size="7" style="margin-top:6px"><option disabled>…</option></select>', function () {
+      var c = Number($("#vfCat", bloc).value);
+      // Changer de catégorie recalcule la taille et réécrit le texte : on renvoie le texte affiché pour ne rien perdre
+      return !c || c === a.catalog_id ? null : { catalog_id: c, titre: a.titre, description: a.description };
+    });
+    var filtre = $("#vfCatFiltre", bloc), sel = $("#vfCat", bloc);
+    function remplir() {
+      var mots = filtre.value.toLowerCase().split(/\s+/).filter(Boolean), choisie = Number(sel.value) || a.catalog_id;
+      sel.innerHTML = (ETAT.toutesCats || []).filter(function (c) {
+        var t = c.chemin.toLowerCase();
+        return c.id === choisie || mots.every(function (m) { return t.indexOf(m) >= 0; });
+      }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === choisie ? " selected" : "") + ">" + esc(c.chemin.split(" > ").join(" › ")) + "</option>"; }).join("");
+    }
+    filtre.oninput = remplir;
+    filtre.focus({ preventScroll: true });
+    (ETAT.toutesCats ? Promise.resolve() : api("GET", "/api/categories?tout=1").then(function (r) { ETAT.toutesCats = r.categories; })).then(remplir)
+      .catch(function (e) { toast(e.message, 6000); });
+  }
+};
+
+function annulerChamp() { VF.edit = null; rendreColonne(); }
+
+// Ne rien redessiner pendant un clic : le bouton visé changerait de place sous la souris et le clic serait perdu
+var VF_APPUI = false;
+document.addEventListener("pointerdown", function () { VF_APPUI = true; }, true);
+["pointerup", "pointercancel"].forEach(function (n) { document.addEventListener(n, function () { VF_APPUI = false; }, true); });
+function apresClic() {
+  return new Promise(function (fini) {
+    (function voir() { if (VF_APPUI) setTimeout(voir, 20); else setTimeout(fini, 0); })();
+  });
+}
+
+// Enregistre le champ ouvert. Promesse : true = rien en attente, on peut continuer ; false = refusé, le champ reste ouvert
+function enregistrerChamp() {
+  if (VF.envoi) return VF.envoi;
+  if (!VF.edit) return Promise.resolve(true);
+  var edit = VF.edit, a = VF.carte, corps, change = false;
+  function ici() { return vfLibre() && VF.carte && VF.carte.id === a.id; }
+  try { corps = edit.lire(); } catch (e) { toast(e.message, 5000); return Promise.resolve(false); }
+  edit.el.classList.add("vf-envoi");
+  VF.envoi = (corps ? api("POST", "/api/annonces/" + a.id, corps).then(function () {
+    change = true;
+    return api("GET", "/api/verification/" + a.id);
+  }) : Promise.resolve(a)).then(function (n) {
+    return apresClic().then(function () {
+      VF.envoi = null;
+      if (VF.edit === edit) VF.edit = null;
+      if (!ici()) return true;
+      VF.carte = n;
+      if (change && ["prete", "echec"].indexOf(n.statut) < 0) {
+        toast(L("Taille changée : l'annonce se refait et reviendra ici ensuite.", "Size changed: the listing is being redone and will come back here."), 6000);
+        suivante();
+        return false;
+      }
+      rendreColonne();
+      if (change) toast(L("Enregistré ✔", "Saved ✔"), 1500);
+      return true;
+    });
+  }).catch(function (e) {
+    VF.envoi = null;
+    edit.el.classList.remove("vf-envoi");
+    toast(L("Pas enregistré : ", "Not saved: ") + e.message, 7000);
+    return false;
+  });
+  return VF.envoi;
+}
+window.addEventListener("hashchange", function () { if (VF.edit) enregistrerChamp(); }, true);
+window.addEventListener("beforeunload", function (e) {
+  var reste = !!VF.envoi;
+  if (VF.edit && !reste) { try { reste = !!VF.edit.lire(); } catch (x) { reste = true; } }
+  if (reste) { e.preventDefault(); e.returnValue = ""; }
+});
+
 function rendreCarte() {
   var a = VF.carte, r = VF.file;
-  var photos = (a.photos || []).map(function (n, i) { return '<img src="' + img(n) + '" data-zoom="' + img(n) + '">'; }).join("");
   var shein = (a.images_article || []).slice(0, 6).map(function (u, i) { return '<img src="' + esc(u) + '" data-zoom="' + esc(u) + '" referrerpolicy="no-referrer">'; }).join("");
-  var infosV = [];
-  if (a.prix) infosV.push("<b>" + euros(a.prix) + "</b>");
-  if (a.taille) infosV.push("" + L("Taille ", "Size ") + "<b>" + esc(a.taille) + "</b>");
-  if (a.couleurs && a.couleurs.length) infosV.push("" + esc(a.couleurs.join(", ")));
-  if (a.catalogue) infosV.push("" + esc(a.catalogue));
   var s = a.shein || {};
   var infosS = [];
   if (a.prix_achat) infosS.push("" + L("Prix d'achat ", "Purchase price ") + "<b>" + euros(a.prix_achat) + "</b>");
@@ -88,12 +289,7 @@ function rendreCarte() {
   var pos = VF.ids.indexOf(a.id);
   var h = '<div class="vf-progres">' + L("Annonce ", "Listing ") + (pos + 1) + " / " + VF.ids.length + ' · <span class="aide">' + esc(a.compte) + "</span> " + badgeType(a.type) + "</div>" +
     '<div class="vf-cote-a-cote">' +
-    '<div class="carte vf-col"><h2>' + L("Annonce Vinted", "Vinted listing") + ' <span class="aide">' + L("(ce qui sera publié)", "(what will be published)") + "</span></h2>" +
-    '<div class="vf-photos">' + photos + "</div>" + fondsCompte(a) +
-    '<h3 class="vf-titre">' + esc(a.titre) + "</h3>" + pastilleVariante(a) +
-    '<p class="m">' + infosV.join(" · ") + "</p>" +
-    (a.mesures ? '<p class="aide">' + esc(a.mesures) + "</p>" : "") +
-    '<div class="vf-desc">' + esc(a.description || "") + "</div></div>" +
+    '<div class="carte vf-col" id="vfVinted"></div>' +
     '<div class="carte vf-col"><h2>' + L("Fiche Shein", "Shein page") + ' <a class="aide" href="' + esc(a.lien) + '" target="_blank" rel="noopener noreferrer">' + L("ouvrir ↗", "open ↗") + "</a></h2>" +
     '<div class="vf-photos">' + (shein || '<p class="aide">' + L("Pas de photo.", "No photo.") + "</p>") + "</div>" +
     '<h3 class="vf-titre">' + esc(s.titre || "") + "</h3>" + pastilleVariante(a) +
@@ -110,7 +306,8 @@ function rendreCarte() {
     '<button class="fantome" data-vf="passer">⏭ ' + L("Passer", "Skip") + " <kbd>→</kbd></button>" +
     panneauRaisons(a, r) + "</div>";
   $("#vf").innerHTML = h;
-  $$("[data-zoom]", $("#vf")).forEach(function (im) { im.onclick = function () { vfZoom(im.dataset.zoom); }; });
+  brancherZoom($("#vf"));
+  rendreColonne();
   $$("[data-vf]").forEach(function (b) { b.onclick = function () { action(b.dataset.vf); }; });
   $$("[data-raison]").forEach(function (b) { b.onclick = function () { envoyer(VF.panneau, b.dataset.raison); }; });
 }
@@ -133,8 +330,15 @@ function suivante() {
   chargerFile();
 }
 
+// Un champ encore ouvert est d'abord enregistré : l'annonce ne part jamais avec l'ancien texte
 function action(quoi) {
   var a = VF.carte; if (!a) return;
+  if (!VF.edit && !VF.envoi) return agir(quoi);
+  enregistrerChamp().then(function (ok) { if (ok && VF.carte && VF.carte.id === a.id) agir(quoi); });
+}
+
+function agir(quoi) {
+  var a = VF.carte;
   if (quoi === "ok") return decider({ decision: "ok" }, function (x) { toast(x.message, 3000); suivante(); });
   if (quoi === "passer") { VF.passees[a.id] = 1; return suivante(); }
   if (quoi === "moi") {
@@ -146,7 +350,7 @@ function action(quoi) {
 
 function envoyer(type, raison) {
   var note = ($("#vfNote") || {}).value || "";
-  decider({ decision: type, raison: raison, note: note }, function (x) { toast(x.message, 4000); suivante(); });
+  enregistrerChamp().then(function (ok) { if (ok) decider({ decision: type, raison: raison, note: note }, function (x) { toast(x.message, 4000); suivante(); }); });
 }
 
 function decider(corps, ok) {
@@ -187,6 +391,7 @@ function vfZoom(src) {
 document.addEventListener("keydown", function (e) {
   if (!vfLibre() || !VF.carte || VF.panneau === "moi" || e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.querySelector(".jr-zoom")) { if (e.key === "Escape") document.querySelector(".jr-zoom").remove(); return; }
+  if (VF.edit || VF.envoi) { if (e.key === "Escape" && VF.edit && !VF.envoi) annulerChamp(); return; }   // on écrit : aucun raccourci
   var tape = e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
   if (VF.panneau && (e.key === "Escape")) { VF.panneau = ""; rendreCarte(); return; }
   if (VF.panneau && !tape && /^[0-9]$/.test(e.key)) {
@@ -196,7 +401,7 @@ document.addEventListener("keydown", function (e) {
   }
   if (tape) return;
   var k = e.key.toLowerCase();
-  if (e.key === "Enter" && !VF.panneau) { e.preventDefault(); action("ok"); }
+  if (e.key === "Enter" && !VF.panneau) { e.preventDefault(); if (!e.repeat) action("ok"); }
   else if (k === "r") { e.preventDefault(); action("photos"); }
   else if (k === "m") { e.preventDefault(); action("moi"); }
   else if (k === "s") { e.preventDefault(); action("signaler"); }
