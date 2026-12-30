@@ -155,7 +155,8 @@ async function chercherALire() {
     var base = await site();
     // Version envoyée au site : il ne demande la catégorie des best-sellers qu'aux extensions qui savent la lire
     var extra = { "X-Vinted-Extension": chrome.runtime.getManifest().version };
-    if (await librePourAchats()) extra["X-Vinted-Achats"] = "1";
+    if (await librePourAchats("shein")) extra["X-Vinted-Achats"] = "1";
+    if (await librePourAchats("temu")) extra["X-Vinted-Achats-Temu"] = "1";
     var r = await fetch(base + "/api/a-lire", { headers: await entetes(base, extra) });
     if (!r.ok) return;
     var j = await r.json();
@@ -164,7 +165,8 @@ async function chercherALire() {
     });
     traiter();
     if (j.etapes) lireScalency();        // « J'ai expédié » de tes ventes en cours, pour l'onglet Envoi
-    if (j.achats) lireAchats(true);      // relecture automatique de tes commandes Shein, plusieurs fois par jour
+    if (j.achats) lireAchats(true);      // relecture automatique de tes commandes, plusieurs fois par jour
+    if (j.achats_temu) lireAchats(true, "temu");
   } catch (e) { /* site fermé : on réessaiera */ }
 }
 
@@ -195,8 +197,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender) {
       chrome.storage.local.set({ jetons: j });
     });
   }
-  if (msg && msg.type === "achats") lireAchatsDemande();      // onglet Comptabilité : lire tes commandes Shein
-  if (msg && msg.type === "panier") remplirPanier();   // onglet À acheter : mettre au panier Shein
+  if (msg && msg.type === "achats") lireAchatsDemande();      // onglet Comptabilité : lire tes commandes Shein et Temu
+  if (msg && msg.type === "panier") remplirPanier();   // onglet À acheter : mettre au panier Shein et Temu
   if (msg && msg.type === "scalency") lireScalency();  // onglet Envoi : lire les étapes maintenant
   if (msg && msg.type === "avis") chercherALire();     // photos des avis demandées : on va les chercher tout de suite
   if (msg && msg.type === "lire") {

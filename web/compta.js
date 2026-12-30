@@ -1,4 +1,4 @@
-/* Vinted Auto : onglet « Comptabilité » (Ethan seul) : ventes Scalency rapprochées des commandes Shein. */
+/* Vinted Auto : onglet « Comptabilité » (Ethan seul) : ventes Scalency rapprochées des commandes Shein et Temu. */
 "use strict";
 
 var COMPTA = { ouvert: "", deplies: {}, aRemplir: false, periode: "tout", du: "", au: "", onglet: "ventes", fixe: true, modifier: null };
@@ -25,7 +25,7 @@ function pageCompta() {
   var minuteur = null, donnees = null, enRendu = false, numero = 0, frappe = null;
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Comptabilité", "Accounting") + '</h1><p class="sous-titre">' +
     L("Tes ventes, tes achats, tes dépenses, tes impôts et ce qui reste dans ta poche. Toi seul vois cette page.", "Your sales, purchases, expenses, taxes and what's left in your pocket. Only you can see this page.") + '</p></div>' +
-    '<button id="coAchats" class="principal">' + L("Lire mes achats Shein", "Read my Shein orders") + '</button></div>' +
+    '<button id="coAchats" class="principal">' + L("Lire mes achats", "Read my orders") + '</button></div>' +
     '<div class="ligne" style="margin-bottom:14px"><div class="segment gros" id="coPeriode"></div><span class="ligne" id="coDates" style="display:none">' + L("du", "from") + ' <input type="date" id="coDu" style="width:auto"> ' + L("au", "to") + ' <input type="date" id="coAu" style="width:auto"></span></div>' +
     '<div id="co"><p class="vide">…</p></div>';
   periodes();
@@ -70,7 +70,7 @@ function pageCompta() {
     if (!comptaExtensionOk()) { toast(L("Mets d'abord l'extension à jour (version 3.6).", "First update the extension (version 3.6)."), 6000); location.hash = "#extension"; return; }
     var partir = function () {
       window.postMessage({ source: "vinted-auto-site", type: "achats" }, location.origin);
-      toast(L("Lecture de tes commandes Shein… Garde Chrome ouvert.", "Reading your Shein orders… Keep Chrome open."), 6000);
+      toast(L("Lecture de tes commandes… Garde Chrome ouvert.", "Reading your orders… Keep Chrome open."), 6000);
       attendre(3000);
     };
     if (ETAT.etat && ETAT.etat.local) return partir();
@@ -102,11 +102,11 @@ function pageCompta() {
     }
     var l = r.achats.lecture, h = alerteErreur(r);
     if (r.perime) h += '<div class="alerte bleu">' + L("Lecture des ventes plus anciennes en cours : les chiffres vont changer.", "Reading older sales: the figures will change.") + "</div>";
-    if (lectureActive(r)) h += '<div class="alerte bleu">' + L("Lecture de tes commandes Shein… ", "Reading your Shein orders… ") + (l.total ? l.faites + " / " + l.total : "") + "</div>";
+    if (lectureActive(r)) h += '<div class="alerte bleu">' + L("Lecture de tes commandes " + l.boutique + "… ", "Reading your " + l.boutique + " orders… ") + (l.total ? l.faites + " / " + l.total : "") + "</div>";
     else if (l.erreur) h += '<div class="alerte rouge">' + esc(l.erreur) + (pcAutre() ? " " + L("À faire sur le PC des tâches automatiques.", "Do this on the PC for automatic tasks.") : "") + "</div>";
-    else if (l.en_cours) h += '<div class="alerte orange">' + L("La lecture de Shein s'est arrêtée avant la fin : relance-la, elle reprendra où elle en était.", "Reading Shein stopped before the end: start it again, it will pick up where it left off.") + "</div>";
-    else if (!l.finie_le) h += '<div class="alerte orange">' + L("Tes achats Shein n'ont pas encore été lus : clique sur « Lire mes achats Shein » dans le Chrome où tu es connecté à Shein.", "Your Shein orders haven't been read yet: click “Read my Shein orders” in the Chrome where you're signed in to Shein.") + "</div>";
-    else if (r.achats_a_relire) h += '<div class="alerte orange">' + L("Tes achats Shein de cette période n'ont pas encore été lus : clique sur « Lire mes achats Shein ».", "Your Shein orders from this period haven't been read yet: click “Read my Shein orders”.") + "</div>";
+    else if (l.en_cours) h += '<div class="alerte orange">' + L("La lecture de " + l.boutique + " s'est arrêtée avant la fin : relance-la, elle reprendra où elle en était.", "Reading " + l.boutique + " stopped before the end: start it again, it will pick up where it left off.") + "</div>";
+    else if (l.jamais.length) h += '<div class="alerte orange">' + L("Tes achats " + l.jamais.join(" et ") + " n'ont pas encore été lus : clique sur « Lire mes achats » dans le Chrome où tu es connecté à " + l.jamais.join(" et ") + (l.jamais.indexOf("Temu") >= 0 ? " (extension 3.15)" : "") + ".", "Your " + l.jamais.join(" and ") + " orders haven't been read yet: click “Read my orders” in the Chrome where you're signed in to " + l.jamais.join(" and ") + (l.jamais.indexOf("Temu") >= 0 ? " (extension 3.15)" : "") + ".") + "</div>";
+    else if (r.achats_a_relire) h += '<div class="alerte orange">' + L("Tes achats de cette période n'ont pas encore été lus : clique sur « Lire mes achats ».", "Your orders from this period haven't been read yet: click “Read my orders”.") + "</div>";
     if (l.problemes && l.problemes.length) h += '<div class="alerte orange">' + l.problemes.map(esc).join("<br>") + "</div>";
 
     function kpi(v, nom, aide, coul) { return '<div class="kpi" style="--k:' + coul + '"><div class="v">' + v + '</div><div class="l">' + nom + '</div><div class="aide" style="order:3">' + aide + "</div></div>"; }
@@ -144,8 +144,8 @@ function pageCompta() {
     var vendus = r.lignes.filter(function (v) { return ["encaissee", "en_cours", "sans_achat", "a_acheter"].indexOf(v.groupe) >= 0; });
     var manquants = vendus.filter(function (v) { return v.cout == null; });
     if (!manquants.length) COMPTA.aRemplir = false;
-    if (manquants.length) h += '<div class="alerte orange">' + L("<b>" + c.manquants + " article(s) vendu(s) introuvable(s) dans tes achats Shein</b> (" + euros(c.ventes_manquants) + " de ventes) : Temu, autre SKU, ou pas encore acheté. Tape leur prix d'achat dans la liste, le bénéfice se met à jour.",
-      "<b>" + c.manquants + " sold item(s) not found in your Shein orders</b> (" + euros(c.ventes_manquants) + " of sales): Temu, another SKU, or not bought yet. Type their purchase price in the list and the profit updates.") + "</div>";
+    if (manquants.length) h += '<div class="alerte orange">' + L("<b>" + c.manquants + " article(s) vendu(s) introuvable(s) dans tes achats</b> (" + euros(c.ventes_manquants) + " de ventes) : autre SKU, ou pas encore acheté. Tape leur prix d'achat dans la liste, le bénéfice se met à jour.",
+      "<b>" + c.manquants + " sold item(s) not found in your orders</b> (" + euros(c.ventes_manquants) + " of sales): another SKU, or not bought yet. Type their purchase price in the list and the profit updates.") + "</div>";
     h += '<div class="carte"><div class="ligne" style="margin-bottom:10px"><h2 style="margin:0">' + L("Articles vendus", "Items sold") + "</h2>" +
       (manquants.length ? '<div class="segment"><button data-remplir="" class="' + (COMPTA.aRemplir ? "" : "actif") + '">' + L("Tous", "All") + " (" + vendus.length + ')</button><button data-remplir="1" class="' + (COMPTA.aRemplir ? "actif" : "") + '">' + L("À remplir", "To fill in") + " (" + manquants.length + ")</button></div>" : "") +
       '<span class="etire"></span><a class="bouton petit" href="' + esc(adresse("/api/compta/tableur.csv", nomPeriode())) + '" download>' + L("Télécharger pour Excel", "Download for Excel") + "</a></div>" +
@@ -153,11 +153,11 @@ function pageCompta() {
         '<p class="vide">' + L("Aucune vente sur cette période.", "No sales in this period.") + "</p>") + "</div>";
 
     // Ce qui n'est pas dans la liste reste visible, replié : rien ne disparaît en silence
-    h += replie("restants", r.restants, "cout", L("Achetés sur Shein mais pas vendus, pas comptés", "Bought on Shein but not sold, not counted"), L("Prix d'achat", "Purchase price"), ligneAchat) +
+    h += replie("restants", r.restants, "cout", L("Achetés mais pas vendus, pas comptés", "Bought but not sold, not counted"), L("Prix d'achat", "Purchase price"), ligneAchat) +
       replie("autres", r.lignes.filter(function (v) { return vendus.indexOf(v) < 0; }), "prix", L("Ventes annulées, suspendues ou écartées, pas comptées", "Cancelled, suspended or left-out sales, not counted"), L("Prix de vente", "Sale price"), ligneVente);
-    h += '<p class="aide">' + L("Prix d'achat = ce que tu as payé à Shein après bons de réduction, livraison comprise (une carte cadeau compte comme de l'argent). Le bénéfice de chaque ligne est avant dépenses, cotisations et impôt.", "Purchase price = what you paid Shein after coupons, shipping included (a gift card counts as money). Each line's profit is before expenses, contributions and tax.") +
+    h += '<p class="aide">' + L("Prix d'achat = ce que tu as payé à Shein ou Temu après bons de réduction, livraison et frais d'importation compris (une carte cadeau compte comme de l'argent). Le bénéfice de chaque ligne est avant dépenses, cotisations et impôt.", "Purchase price = what you paid Shein or Temu after coupons, shipping and import fees included (a gift card counts as money). Each line's profit is before expenses, contributions and tax.") +
       " " + L("Ventes lues ", "Sales read ") + ilYa(r.age) + (l.finie_le ? L(", achats lus ", ", purchases read ") + ilYa(Date.now() / 1000 - l.finie_le) : "") + '. <a href="#" id="coMaj">' + L("Relire les ventes", "Read sales again") + "</a><br>" +
-      L("Mise à jour automatique : les ventes toutes les heures, les achats Shein toutes les 2 heures de 9 h à 21 h (Chrome ouvert et connecté à Shein, extension 3.8).", "Automatic update: sales every hour, Shein orders every 2 hours from 9 am to 9 pm (Chrome open and signed in to Shein, extension 3.8).") + "</p>";
+      L("Mise à jour automatique : les ventes toutes les heures, les achats toutes les 2 heures de 9 h à 21 h (Chrome ouvert et connecté à Shein et Temu, extension 3.15 pour Temu).", "Automatic update: sales every hour, orders every 2 hours from 9 am to 9 pm (Chrome open and signed in to Shein and Temu, extension 3.15 for Temu).") + "</p>";
     return h;
   }
 
@@ -248,9 +248,9 @@ function pageCompta() {
   function ligneVendue(v) {
     var tape = v.source === "saisi", manque = v.cout == null;
     var info = [L("vendu le ", "sold ") + dateCourte(v.date), esc(v.compte), v.achat ? L("acheté le ", "bought ") + jour(v.achat.date) : "", v.temu ? "Temu" : "",
-      v.achat && v.achat.retour ? L("retour Shein en cours", "being returned to Shein") : "", v.groupe === "a_acheter" ? L("colis pas encore envoyé", "parcel not shipped yet") : ""];
+      v.achat && v.achat.retour ? L("retour en cours", "being returned") : "", v.groupe === "a_acheter" ? L("colis pas encore envoyé", "parcel not shipped yet") : ""];
     var achat = manque || tape ? '<input data-prix="' + esc(v.id) + '" inputmode="decimal" placeholder="' + L("à remplir", "fill in") + '" aria-label="' + L("Prix d'achat", "Purchase price") + '" value="' + (tape ? euros(v.cout).replace(/[^0-9.,]/g, "") : "") + '">' +
-      (manque ? '<div class="co-manque">' + L("pas trouvé sur Shein", "not found on Shein") + "</div>" : "") : euros(v.cout);
+      (manque ? '<div class="co-manque">' + L("pas trouvé dans tes achats", "not found in your orders") + "</div>" : "") : euros(v.cout);
     return "<tr" + (manque ? ' class="co-a-remplir"' : "") + ">" + article(v.photo, v.titre, info, v.id) + sku(v.sku || (v.achat && v.achat.sku)) +
       prix(L("Prix de vente", "Sale price"), v.prix == null ? "?" : euros(v.prix)) + prix(L("Prix d'achat", "Purchase price"), achat) +
       prix(L("Bénéfice", "Profit"), v.benefice == null ? "–" : '<b class="' + (v.benefice >= 0 ? "ok" : "erreur") + '">' + (v.benefice > 0 ? "+" : "") + euros(v.benefice) + "</b>") + "</tr>" + detail(v, 5);
@@ -261,13 +261,13 @@ function pageCompta() {
   }
   function ligneAchat(a) {
     var etat = { annulee: L("vente annulée", "sale cancelled"), a_verifier: L("vente suspendue ou à vérifier", "sale suspended or to check"), ecartee: L("vente écartée", "sale left out") }[a.vente_etat];
-    return "<tr>" + article(a.photo, a.titre, [L("acheté le ", "bought ") + jour(a.date), esc(a.variante), etat, a.suivi === "retour" ? L("retour Shein en cours", "being returned to Shein") : ""], "") + sku(a.sku) +
+    return "<tr>" + article(a.photo, a.titre, [L("acheté le ", "bought ") + jour(a.date), esc(a.variante), etat, a.boutique === "temu" ? "Temu" : "", a.suivi === "retour" ? L("retour en cours", "being returned") : ""], "") + sku(a.sku) +
       prix(L("Prix d'achat", "Purchase price"), euros(a.cout)) + "</tr>";
   }
   function detail(v, colonnes) {
     if (!v || COMPTA.ouvert !== v.id) return "";
     return '<tr class="co-ligne-detail"><td colspan="' + colonnes + '"><div class="co-detail">' +
-        '<label>' + L("L'achat Shein qui correspond", "The matching Shein purchase") + '</label><div class="ligne"><select id="coAchat" class="etire"><option value="">' + L("Choisir dans tes achats sans vente…", "Pick from your purchases without a sale…") + "</option>" +
+        '<label>' + L("L'achat qui correspond", "The matching purchase") + '</label><div class="ligne"><select id="coAchat" class="etire"><option value="">' + L("Choisir dans tes achats sans vente…", "Pick from your purchases without a sale…") + "</option>" +
         donnees.libres.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(new Date(a.date * 1000).toLocaleDateString(loc()) + " · " + euros(a.cout) + " · " + a.titre.slice(0, 70) + (a.variante ? " · " + a.variante : "")) + "</option>"; }).join("") + '</select><button id="coLier">' + L("Relier", "Link") + "</button></div>" +
         (v.prix_scalency ? '<p class="aide">' + L("Scalency indique un prix d'achat de ", "Scalency says the purchase price is ") + euros(v.prix_scalency) + "</p>" : "") +
         '<label style="margin-top:10px">' + L("Ou le prix payé (€)", "Or the price paid (€)") + '</label><div class="ligne"><input id="coPrix" inputmode="decimal" style="width:120px" placeholder="7,50"><button id="coSaisir">' + L("Enregistrer", "Save") + "</button></div>" +

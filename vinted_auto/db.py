@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS envois (
     quand REAL, publie_le REAL DEFAULT 0,
     attente INTEGER DEFAULT 0               -- 1 = sortie de l'attente du mode chauffage
 );
--- Comptabilité : commandes Shein d'Ethan lues par l'extension (articles = JSON, une entrée par article acheté)
+-- Comptabilité : commandes Shein et Temu d'Ethan lues par l'extension (articles = JSON, une entrée par article acheté)
 CREATE TABLE IF NOT EXISTS achats (
     no TEXT PRIMARY KEY, date REAL, signature TEXT DEFAULT '', frais REAL DEFAULT 0, articles TEXT DEFAULT '[]', lu REAL
 );
@@ -164,6 +164,7 @@ REGLAGES_DEFAUT = {
     "compta_depuis": "2026-09-01",   # onglet Comptabilité : date de départ des comptes (« Tout »)
     "compta_lire_depuis": "",    # plus ancien encore, si Ethan a regardé une période d'avant
     "compta_lecture": "{}",      # où en est la lecture des commandes Shein (JSON)
+    "compta_lecture_temu": "{}",
     "pc_auto": "{}",             # PC choisi pour les tâches automatiques de l'extension (JSON, postes.py)
     "panier_etat": "{}",         # onglet « À acheter » : où en est le remplissage du panier Shein (JSON)
     "envoi_session": "{}",       # onglet « Envoi » : dernier lot de bordereaux, dans l'ordre d'impression (JSON)
@@ -221,6 +222,7 @@ COLONNES_AJOUTEES = {
                  "variante_auto": "INTEGER DEFAULT 0",
                  "variante_auto_faite": "TEXT DEFAULT ''",   # variante choisie toute seule (montrée à la vérification)
                  "pc": "TEXT DEFAULT ''"},               # PC d'où la lecture est lancée (postes.py)
+    "achats": {"boutique": "TEXT DEFAULT 'shein'"},
     "dispo": {"boutique": "TEXT DEFAULT 'shein'"},      # shein / temu
     "avis_shein": {"pc": "TEXT DEFAULT ''"},            # PC d'où les photos d'avis sont demandées (postes.py)
 }

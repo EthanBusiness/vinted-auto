@@ -1,12 +1,12 @@
-"""Onglet « Comptabilité » (Ethan seul) : ce qui a été vendu (Scalency) rapproché de ce qui a été payé (Shein).
+"""Onglet « Comptabilité » (Ethan seul) : ce qui a été vendu (Scalency) rapproché de ce qui a été payé (Shein, Temu).
 
 - Ventes : GET /orders de Scalency, relues en arrière-plan.
-- Achats : les commandes Shein d'Ethan, lues par l'extension Chrome dans SA session Shein (extension/achats.js).
-  Aucun mot de passe Shein ne passe par ici. Prix retenu = ce qui a été payé après bons de réduction, livraison répartie.
+- Achats : les commandes Shein et Temu d'Ethan, lues par l'extension Chrome dans SES sessions (extension/achats.js).
+  Aucun mot de passe ne passe par ici. Prix retenu = ce qui a été payé après bons de réduction, livraison répartie.
 - Rapprochement : un article acheté = une seule vente, par SKU (goods_sn) ou numéro de fiche (goods_id).
 
 La page = la liste de tous les articles VENDUS (demande d'Ethan, 2026-12-22), chacun avec son prix de vente, puis son prix
-d'achat retrouvé sur Shein. Pas retrouvé (Temu, autre SKU, pas encore acheté) : signalé dans la liste, et Ethan tape le prix.
+d'achat retrouvé dans ses commandes. Pas retrouvé (autre SKU, pas encore acheté) : signalé dans la liste, et Ethan tape le prix.
 Rien n'est estimé : sans prix d'achat, pas de bénéfice pour cette ligne, et la page dit combien de lignes attendent.
 """
 import csv
@@ -26,7 +26,9 @@ MAX_PAGES = 100
 ETAT = {"en_cours": False, "erreur": ""}
 _verrou = threading.Lock()
 
-# État d'un article dans une commande Shein (relevé sur de vraies commandes le 2026-12-22)
+NOMS = {"shein": "Shein", "temu": "Temu"}
+
+# État d'un article dans une commande Shein (relevé sur de vraies commandes le 2026-12-22). Ceux de Temu y sont ramenés (achats.js)
 REMBOURSE = 7                # « Remboursé » (ou commande annulée)
 RETOUR = (126, 127, 172)     # « Retour en cours »
 LIVRE = (18, 54)             # colis signé (18 dans le détail d'une commande, 54 dans la liste) ; 16 = expédié, 23 = en préparation
@@ -149,12 +151,55 @@ def lancer_rafraichir():
         threading.Thread(target=rafraichir, daemon=True).start()
 
 
-# ---------------------------------------------------------------- achats (Shein, envoyés par l'extension)
+# ---------------------------------------------------------------- achats (Shein et Temu, envoyés par l'extension)
 
-# Relecture automatique toutes les 2 heures en journée (Ethan veut savoir vite ce qui est livré). Pas plus : Shein affiche une
+def boutiques_des_annonces() -> dict:
+    """{numéro Vinted: boutique} d'après l'article de Vinted Auto qui a créé l'annonce."""
+    return {str(a["vinted_id"]): atelier.boutique(a["lien"] or "") for a in
+            db.q("SELECT a.vinted_id, p.lien FROM annonces a JOIN produits p ON p.id = a.produit_id WHERE a.vinted_id != ''")}
+
+
+def boutique_vente(v: dict, annonces: dict) -> str:
+    """'shein' ou 'temu' : le lien de la vente, sinon son SKU, sinon l'annonce ; Shein si rien ne le dit."""
+    sku = v["sku"].upper()
+    return atelier.boutique(v["lien"]) or ("temu" if sku.startswith("TEMU-") else "shein" if sku.startswith("SHEIN-") else "") \
+        or annonces.get(v["vinted_id"] or "-") or "shein"
+
+
+def _cle_lecture(boutique: str) -> str:
+    return "compta_lecture_temu" if boutique == "temu" else "compta_lecture"
+
+
+def lecture(boutique: str = "shein") -> dict:
+    """Où en est la lecture des commandes de cette boutique."""
+    return json.loads(db.reglage(_cle_lecture(boutique)) or "{}")
+
+
+def boutiques_utiles() -> list:
+    """Les boutiques dont il faut lire les commandes : Shein, et Temu dès qu'un article Temu a été acheté ou vendu."""
+    if lecture("temu").get("finie_le") or db.q1("SELECT 1 FROM achats WHERE boutique = 'temu'"):
+        return ["shein", "temu"]
+    c, annonces = db.q1("SELECT valeur FROM cache WHERE cle = 'compta_ventes'"), boutiques_des_annonces()
+    vendus = json.loads(c["valeur"])["unites"] if c else []
+    return ["shein"] + (["temu"] if any(boutique_vente(v, annonces) == "temu" for v in vendus) else [])
+
+
+def lecture_commune() -> dict:
+    """Les lectures de toutes les boutiques utiles en une seule, pour l'affichage. finie_le = la plus ancienne ; jamais = pas encore lues."""
+    ls = {b: lecture(b) for b in boutiques_utiles()}
+    en_cours = {b: l for b, l in ls.items() if l.get("en_cours")}
+    b = max(en_cours, key=lambda b: en_cours[b].get("maj", 0)) if en_cours else "shein"
+    return {"boutique": NOMS[b], "en_cours": bool(en_cours), **{k: ls[b].get(k) or 0 for k in ("maj", "faites", "total")},
+            "finie_le": min([l["finie_le"] for l in ls.values() if l.get("finie_le")] or [0]),
+            "jamais": [NOMS[x] for x, l in ls.items() if not l.get("finie_le")],
+            "erreur": " ".join(l["erreur"] for l in ls.values() if l.get("erreur")),
+            "problemes": [p for l in ls.values() for p in l.get("problemes") or []]}
+
+
+# Relecture automatique toutes les 2 heures en journée (Ethan veut savoir vite ce qui est livré). Pas plus : la boutique affiche une
 # vérification si on vient trop souvent.
 HEURES_ACHATS = (9, 11, 13, 15, 17, 19, 21)
-ACHATS_AUTO = {"prochain": 0.0}      # pas de nouvelle demande avant (une lecture vient d'être confiée à un Chrome)
+ACHATS_AUTO = {"shein": 0.0, "temu": 0.0}      # pas de nouvelle demande avant (une lecture vient d'être confiée à un Chrome)
 
 
 def dernier_passage(t: float) -> float:
@@ -163,19 +208,19 @@ def dernier_passage(t: float) -> float:
     return max(x for x in (time.mktime((a, m, j - veille, h, 0, 0, 0, 0, -1)) for veille in (0, 1) for h in HEURES_ACHATS) if x <= t)
 
 
-def achats_a_relire_auto() -> bool:
-    """Vrai si l'extension doit relire les commandes Shein toute seule. PC éteint à l'heure prévue : ce sera dès que Chrome est ouvert.
+def achats_a_relire_auto(boutique: str = "shein") -> bool:
+    """Vrai si l'extension doit relire les commandes de cette boutique toute seule. PC éteint à l'heure prévue : ce sera dès que Chrome est ouvert.
     La toute première lecture reste un clic d'Ethan (elle est longue)."""
     now = time.time()
-    lecture = json.loads(db.reglage("compta_lecture") or "{}")
-    if not lecture.get("finie_le") or lecture["finie_le"] >= dernier_passage(now):
+    l = lecture(boutique)
+    if not l.get("finie_le") or l["finie_le"] >= dernier_passage(now):
         return False
-    if lecture.get("en_cours") and now - lecture.get("maj", 0) < 180:
+    if any(x.get("en_cours") and now - x.get("maj", 0) < 180 for x in (lecture(b) for b in NOMS)):      # une boutique à la fois
         return False
     with _verrou:
-        if now < ACHATS_AUTO["prochain"]:
+        if now < ACHATS_AUTO[boutique]:
             return False
-        ACHATS_AUTO["prochain"] = now + 600
+        ACHATS_AUTO[boutique] = now + 600
     return True
 
 
@@ -183,28 +228,32 @@ def _texte(v, n=200) -> str:
     return str(v if v is not None else "")[:n]
 
 
-def enregistrer_commande(c: dict) -> str:
-    """Une commande Shein lue par l'extension. Refusée si elle est incomplète : mieux vaut un achat manquant (montré) qu'un prix faux.
+def enregistrer_commande(c: dict, boutique: str = "shein") -> str:
+    """Une commande lue par l'extension. Refusée si elle est incomplète : mieux vaut un achat manquant (montré) qu'un prix faux.
     Renvoie une remarque à montrer à Ethan, ou ''."""
-    no = _texte(c.get("no"), 40)
+    nom, no = NOMS[boutique], _texte(c.get("no"), 40)
     date, frais = _nombre(c.get("date")), _nombre(c.get("frais"))
-    if not re.fullmatch(r"[A-Z0-9]{8,40}", no) or not date or frais is None or frais < 0:
-        raise ValueError("Commande Shein illisible.")
+    if not re.fullmatch(r"[A-Z0-9-]{8,40}", no) or not date or frais is None or frais < 0:
+        raise ValueError(f"Commande {nom} illisible.")
     if (c.get("devise") or "EUR") != "EUR":
-        raise ValueError(f"La commande Shein {no} n'est pas en euros.")
+        raise ValueError(f"La commande {nom} {no} n'est pas en euros.")
     articles = []
     for a in c.get("articles") or []:
         prix, etat = _nombre(a.get("prix")), _nombre(a.get("etat"))
         qte = int(_nombre(a.get("quantite")) or 0)
         if prix is None or prix < 0 or etat is None or not 1 <= qte <= 200:
-            raise ValueError(f"Commande Shein {no} : article illisible.")
+            raise ValueError(f"Commande {nom} {no} : article illisible.")
         articles += [{"goods_id": _texte(a.get("goods_id"), 30), "skus": [_texte(s, 60) for s in (a.get("skus") or [])[:4] if s],
                       "titre": _texte(a.get("titre")), "variante": _texte(a.get("variante"), 100), "photo": _texte(a.get("photo"), 400),
-                      "prix": prix, "etat": int(etat)}] * qte
-    db.ex("INSERT INTO achats(no, date, signature, frais, articles, lu) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(no) DO UPDATE SET "
+                      "prix": prix, "etat": int(etat), "variante_id": _texte(a.get("variante_id"), 40)}] * qte
+    if c.get("nb") is not None and _nombre(c["nb"]) != len(articles):      # la liste et le détail ne disent pas la même chose
+        raise ValueError(f"Commande {nom} {no} : il manque des articles, elle n'est pas comptée.")
+    db.ex("INSERT INTO achats(no, date, signature, frais, articles, lu, boutique) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(no) DO UPDATE SET "
           "date = excluded.date, signature = excluded.signature, frais = excluded.frais, articles = excluded.articles, lu = excluded.lu",
-          (no, date, _texte(c.get("signature"), 2000), frais, json.dumps(articles, ensure_ascii=False), time.time()))
-    return "" if articles else f"Commande Shein {no} sans article (abonnement ou carte Shein ?) : pas comptée."
+          (no, date, _texte(c.get("signature"), 2000), frais, json.dumps(articles, ensure_ascii=False), time.time(), boutique))
+    if c.get("apres_vente"):
+        return f"Commande {nom} {no} : un article a une demande de retour ou de remboursement. Il compte encore comme gardé, vérifie-le."
+    return "" if articles else f"Commande {nom} {no} sans article (abonnement ou carte {nom} ?) : pas comptée."
 
 
 def unites_achetees() -> list:
@@ -221,7 +270,7 @@ def unites_achetees() -> list:
                 dernier = a is gardes[-1] and n == max(i for i, x in enumerate(articles) if x["etat"] != REMBOURSE)
                 part = round(reste, 2) if dernier else round(c["frais"] * (a["prix"] / base if base else 1 / len(gardes)), 2)
                 reste -= part
-            res.append(dict(a, id=f"{c['no']}#{n}", commande=c["no"], date=c["date"], cout=round(a["prix"] + part, 2),
+            res.append(dict(a, boutique=c["boutique"], id=f"{c['no']}#{n}", commande=c["no"], date=c["date"], cout=round(a["prix"] + part, 2),
                             suivi="rembourse" if a["etat"] == REMBOURSE else "retour" if a["etat"] in RETOUR else "garde"))
     return res
 
@@ -236,21 +285,21 @@ def _sn(sku: str) -> str:
 def rapprocher(vendus: list, achetes: list, manuels: dict) -> dict:
     """{id de vente: {"cout", "source", "achat"}}. Chaque article acheté ne sert qu'une fois."""
     connus = ventes.Cles()
-    gid_de = {_sn(s): g for s, g in connus.sku_vers_gid.items() if s.upper().startswith("SHEIN-")}
+    gid_de = {_sn(s): g for s, g in connus.sku_vers_gid.items() if s.upper().startswith(("SHEIN-", "TEMU-"))}
+    annonces = boutiques_des_annonces()
     for a in achetes:
         for s in a["skus"]:
             if a["goods_id"]:
                 gid_de[_sn(s)] = a["goods_id"]
 
     def cle_vente(v):
-        if v["sku"].upper().startswith("TEMU-") or atelier.boutique(v["lien"]) == "temu":
-            return ""
-        gid = atelier.goods_id_de(v["lien"]) if atelier.boutique(v["lien"]) == "shein" else ""
+        b = boutique_vente(v, annonces)
+        gid = atelier.goods_id_de(v["lien"]) if atelier.boutique(v["lien"]) == b else ""
         gid = gid or gid_de.get(_sn(v["sku"]), "")
         if not gid and v["vinted_id"] in connus.produit_par_vinted:
             pid = connus.produit_par_vinted[v["vinted_id"]]
             p = db.q1("SELECT lien FROM produits WHERE id = ?", (pid,))
-            if p and atelier.boutique(p["lien"] or "") == "shein":
+            if p and atelier.boutique(p["lien"] or "") == b:
                 gid = connus.gid_du_produit.get(pid, "")
         return gid or _sn(v["sku"])
 
@@ -275,7 +324,7 @@ def rapprocher(vendus: list, achetes: list, manuels: dict) -> dict:
     # Dates décroissantes pour le stock : l'achat le plus proche avant la vente.
     ordre = sorted((v for v in vendus if v["id"] not in res), key=lambda v: v["date"])
     for reelles in (True, False):
-        if not reelles:      # un article en cours de retour chez Shein vient forcément d'une vente annulée
+        if not reelles:      # un article en cours de retour vient forcément d'une vente annulée
             for a in achetes:
                 if a["suivi"] == "retour" and a["id"] not in pris:
                     libres[a["goods_id"] or (_sn(a["skus"][0]) if a["skus"] else "")].append(a)
@@ -330,7 +379,7 @@ def bilan(de: float | None = None, a_: float | None = None) -> dict:
     t0 = _ts(depuis() + "T00:00:00") if de is None else de
     t1 = float("inf") if a_ is None else a_
 
-    lignes = []
+    lignes, annonces = [], boutiques_des_annonces()
     for v in vendus:
         if not t0 <= _ts(v["date"]) < t1:
             continue
@@ -341,8 +390,8 @@ def bilan(de: float | None = None, a_: float | None = None) -> dict:
         a = (r or {}).get("achat")
         l = dict(v, cout=cout, source=(r or {}).get("source", ""), ecartee=bool((manuels.get(v["id"]) or {}).get("ecartee")),
                  benefice=round(v["prix"] - cout, 2) if compte and cout is not None else None,
-                 temu=v["sku"].upper().startswith("TEMU-") or atelier.boutique(v["lien"]) == "temu",
-                 achat={"id": a["id"], "commande": a["commande"], "date": a["date"], "titre": a["titre"], "variante": a["variante"],
+                 temu=boutique_vente(v, annonces) == "temu",
+                 achat={"id": a["id"], "boutique": a["boutique"], "commande": a["commande"], "date": a["date"], "titre": a["titre"], "variante": a["variante"],
                         "sku": a["skus"][0] if a["skus"] else "", "retour": a["suivi"] == "retour"} if a else None)
         if not calculable and v["famille"] != "annulee":
             l["famille"] = "a_verifier"
@@ -359,7 +408,7 @@ def bilan(de: float | None = None, a_: float | None = None) -> dict:
         v = vente_de.get(a["id"])
         if a["suivi"] == "rembourse" or (v and v["famille"] in ("encaissee", "en_cours") and v["id"] not in ecartees):
             continue
-        libres.append({k: a[k] for k in ("id", "commande", "date", "titre", "variante", "photo", "cout", "suivi")} |
+        libres.append({k: a[k] for k in ("id", "boutique", "commande", "date", "titre", "variante", "photo", "cout", "suivi")} |
                       {"sku": a["skus"][0] if a["skus"] else "", "vente": v["titre"] if v else "",
                        "vente_etat": "" if not v else "ecartee" if v["id"] in ecartees else v["famille"]})
     libres.sort(key=lambda a: a["date"], reverse=True)
@@ -373,13 +422,13 @@ def bilan(de: float | None = None, a_: float | None = None) -> dict:
                 "benefice": _somme(l["benefice"] for l in g(nom))}
 
     periode = [a for a in achetes if t0 <= a["date"] < t1]
-    etat_achats = json.loads(db.reglage("compta_lecture") or "{}")
+    lues = [l for l in map(lecture, boutiques_utiles()) if l.get("finie_le")]
     recap = recapitulatif(lignes)
     frais = depenses.total(t0, a_)
-    lu_depuis = etat_achats.get("lu_depuis", _ts(depuis() + "T00:00:00") - MARGE_AVANT)
+    lu_depuis = max([l.get("lu_depuis", _ts(depuis() + "T00:00:00") - MARGE_AVANT) for l in lues] or [0])
     return {
         "pret": True, "perime": perime, "age": int(time.time() - c["quand"]), "depuis": depuis(),
-        "achats_a_relire": bool(etat_achats.get("finie_le")) and lu_depuis > max(debut_lecture(), t0 - MARGE_AVANT),
+        "achats_a_relire": lu_depuis > max(debut_lecture(), t0 - MARGE_AVANT),
         "totaux": {n: total(n) for n in ("encaissee", "en_cours", "sans_achat", "a_acheter", "annulee", "a_verifier", "ecartee")},
         "recap": recap, "depenses": frais,
         "net": depenses.vrai_benefice(recap["recolte"] - recap["ventes_manquants"], recap["depense"], recap["recolte"] - recap["a_recevoir"], frais["total"]),
@@ -389,7 +438,7 @@ def bilan(de: float | None = None, a_: float | None = None) -> dict:
                    "rembourses": _somme(a["cout"] for a in periode if a["suivi"] == "rembourse"),
                    "sans_vente": _somme(a["cout"] for a in restants if a["suivi"] == "garde"),
                    "retours": _somme(a["cout"] for a in restants if a["suivi"] == "retour"),
-                   "lecture": etat_achats},
+                   "lecture": lecture_commune()},
     }
 
 
@@ -438,28 +487,38 @@ def r_depuis(h):
 
 def r_a_lire(h):
     """Pour l'extension : jusqu'où remonter, et les commandes déjà lues (relues seulement si leur état a changé)."""
-    h.json({"depuis": debut_lecture(), "connues": {c["no"]: c["signature"] for c in db.q("SELECT no, signature FROM achats")}})
+    b = _boutique_dite(h.params.get("boutique"))
+    h.json({"depuis": debut_lecture(), "connues": {c["no"]: c["signature"] for c in db.q("SELECT no, signature FROM achats WHERE boutique = ?", (b,))}})
 
 
-def _noter_lecture(**champs):
-    etat = json.loads(db.reglage("compta_lecture") or "{}")
+def r_boutiques(h):
+    """Pour l'extension (3.15) : les boutiques à lire quand Ethan demande de lire ses achats."""
+    h.json({"boutiques": boutiques_utiles()})
+
+
+def _boutique_dite(b) -> str:
+    return "temu" if b == "temu" else "shein"          # l'extension d'avant la 3.15 ne dit rien : elle ne lit que Shein
+
+
+def _noter_lecture(boutique: str, **champs):
+    etat = lecture(boutique)
     etat.update(champs, maj=time.time())
-    db.set_reglage("compta_lecture", json.dumps(etat, ensure_ascii=False))
+    db.set_reglage(_cle_lecture(boutique), json.dumps(etat, ensure_ascii=False))
 
 
 def r_achats(h):
-    """Reçoit les commandes Shein au fil de la lecture, puis fini = true (ou une erreur à montrer à Ethan)."""
+    """Reçoit les commandes Shein ou Temu au fil de la lecture, puis fini = true (ou une erreur à montrer à Ethan)."""
     d = h.corps_json()
-    refus, remarques = [], []
+    b, refus, remarques = _boutique_dite(d.get("boutique")), [], []
     for c in (d.get("commandes") or [])[:50]:
         try:
-            remarque = enregistrer_commande(c)
+            remarque = enregistrer_commande(c, b)
             if remarque:
                 remarques.append(remarque)
         except (ValueError, TypeError, AttributeError) as e:
             refus.append(str(e))
     if d.get("debut"):
-        _noter_lecture(en_cours=True, visee=debut_lecture(), erreur="", faites=0, total=0, problemes=[])
+        _noter_lecture(b, en_cours=True, visee=debut_lecture(), erreur="", faites=0, total=0, problemes=[])
     else:
         champs = {"en_cours": not (d.get("fini") or d.get("erreur"))}
         if d.get("erreur"):
@@ -467,13 +526,13 @@ def r_achats(h):
         if d.get("total") is not None:
             champs.update(total=int(_nombre(d["total"]) or 0), faites=int(_nombre(d.get("faites")) or 0))
         if refus or remarques:
-            anciens = json.loads(db.reglage("compta_lecture") or "{}").get("problemes") or []
+            anciens = lecture(b).get("problemes") or []
             champs["problemes"] = (anciens + refus + remarques)[:20]
         if d.get("fini"):
             champs["finie_le"] = time.time()
-            ACHATS_AUTO["prochain"] = 0.0
-            champs["lu_depuis"] = json.loads(db.reglage("compta_lecture") or "{}").get("visee", debut_lecture())
-        _noter_lecture(**champs)
+            ACHATS_AUTO[b] = 0.0
+            champs["lu_depuis"] = lecture(b).get("visee", debut_lecture())
+        _noter_lecture(b, **champs)
     h.json({"ok": True, "refus": refus})
 
 
@@ -521,8 +580,8 @@ def tableur(b: dict) -> bytes:
     s = io.StringIO()
     w = csv.writer(s, delimiter=";", lineterminator="\r\n")
     w.writerow(["Article", "SKU", "Prix de vente (€)", "Prix d'achat (€)", "Bénéfice (€)", "Situation", "Date de vente", "Compte Vinted",
-                "N° transaction Vinted", "Date d'achat", "Commande Shein", "Origine du prix d'achat", "Montant non compté (€)"])
-    origine = {"sku": "Shein (SKU)", "choisi": "Shein (choisi)", "saisi": "Prix tapé"}
+                "N° transaction Vinted", "Date d'achat", "Commande", "Origine du prix d'achat", "Montant non compté (€)"])
+    origine = {"sku": "SKU", "choisi": "choisi", "saisi": "Prix tapé"}
 
     def date(ts):
         return time.strftime("%Y-%m-%d", time.gmtime(ts))
@@ -532,7 +591,7 @@ def tableur(b: dict) -> bytes:
         compte, a = l["groupe"] in VENDU, l["achat"] or {}
         w.writerow([cel(x) for x in (l["titre"], l["sku"] or a.get("sku"), l["prix"] if compte else None, l["cout"] if compte else None,
                                      l["benefice"] if compte else None, GROUPES[l["groupe"]], l["date"][:10], l["compte"], l["transaction"],
-                                     date(a["date"]) if a else "", a.get("commande"), origine.get(l["source"], ""), None if compte else l["prix"])])
+                                     date(a["date"]) if a else "", a.get("commande"), f"{NOMS[a['boutique']]} ({origine[l['source']]})" if a else origine.get(l["source"], ""), None if compte else l["prix"])])
     # Dépenses, cotisations et impôt en négatif : la colonne Bénéfice additionnée donne le vrai bénéfice de la page
     for d in b["depenses"]["liste"]:
         if d["fois"]:
@@ -543,7 +602,7 @@ def tableur(b: dict) -> bytes:
         w.writerow([cel(x) for x in ("Cotisations sociales, formation, chambre de commerce", "", None, None, -n["cotisations"], "Calcul")])
         w.writerow([cel(x) for x in ("Impôt sur le revenu (versement libératoire)", "", None, None, -n["impot"], "Calcul")])
     for a in b["restants"]:
-        w.writerow([cel(x) for x in (a["titre"], a["sku"], None, None, None, "Achat sans vente" if a["suivi"] == "garde" else "Retour Shein en cours",
+        w.writerow([cel(x) for x in (a["titre"], a["sku"], None, None, None, "Achat sans vente" if a["suivi"] == "garde" else f"Retour {NOMS[a['boutique']]} en cours",
                                      "", "", "", date(a["date"]), a["commande"], "", a["cout"])])
     return ("\ufeff" + s.getvalue()).encode("utf-8")
 
@@ -568,6 +627,7 @@ ROUTES = [
     ("GET", r"/api/compta", r_compta, PATRON),
     ("GET", r"/api/compta/tableur.csv", r_tableur, PATRON),
     ("GET", r"/api/compta/a-lire", r_a_lire, PATRON),
+    ("GET", r"/api/compta/boutiques", r_boutiques, PATRON),
     ("POST", r"/api/compta/actualiser", r_actualiser, PATRON),
     ("POST", r"/api/compta/depuis", r_depuis, PATRON),
     ("POST", r"/api/compta/achats", r_achats, PATRON),
