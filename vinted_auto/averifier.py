@@ -3,7 +3,8 @@
 Le fichier s'importe depuis l'onglet et reste dans la base (jamais dans le code : le dépôt GitHub est public). Il ne donne pas
 le numéro Vinted : chaque ligne est rapprochée une fois de la liste « Sur Vinted » (modifier.py), puis suivie par son numéro,
 même quand l'annonce est remplacée. Valider une annonce ne fait que la cocher ici : rien n'est envoyé à Vinted. Le bouton
-« Remettre les validées sur Vinted » fait ensuite partir d'un coup les modifications préparées sur les annonces validées.
+« Remettre les validées sur Vinted » refait ensuite d'un coup toutes les annonces validées, modifiées ou non, même si
+l'ancienne est déjà supprimée. sauvegarder() garde pour ça la fiche et les photos de chaque annonce de la liste.
 """
 import io
 import json
@@ -11,6 +12,7 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.request
 import zipfile
 from xml.etree import ElementTree
 
@@ -171,6 +173,18 @@ def _associer(lignes: list, prises: set):
             reste.remove(r)
 
 
+def _supprimee(r: dict, compte: dict) -> dict:
+    """La ligne d'une annonce qui n'est plus sur Vinted, refaite avec la copie gardée ici."""
+    l = dict(json.loads(r["copie"]), etat="supprimee", compte=compte["login"], compte_id=compte["id"])
+    modifier._reconnaitre([l])
+    m = db.q1("SELECT id, statut, modif_etat FROM annonces WHERE remplace_vinted_id = ? ORDER BY id DESC", (l["id"],))
+    l["modif"] = {"id": m["id"], "etat": m["modif_etat"], "statut": m["statut"]} if m else None
+    l["photo"] = next((f"/fichiers/{n}" for n in _fichiers(l) if (config.IMAGES / n).is_file()), "")
+    l["anciens_numeros"] = l.pop("avant")
+    l.pop("photos")
+    return l
+
+
 def liste() -> dict:
     d = modifier.liste()
     anciennes = {i: x["par"] for c in modifier._cache().values() for i, x in (c.get("anciennes") or {}).items()}
@@ -194,67 +208,165 @@ def liste() -> dict:
         if r["vinted_id"] not in par_id:
             souci = ("lecture" if any(not c["lu"] for c in actifs) else "partie" if r["vinted_id"] and actifs else "introuvable" if actifs
                      else "compte_inactif" if any(_du_compte(r["compte"], c["login"]) for c in tous) else "compte_inconnu")
+        l = par_id.get(r["vinted_id"])
+        if not l and actifs and r["copie"] and json.loads(r["copie"])["id"] == r["vinted_id"]:
+            l = _supprimee(r, actifs[0])
         res.append({**{k: r[k] for k in ("id", "compte", "titre", "sku", "vues", "favoris", "prix", "categorie", "note", "validee_le")},
-                    "annonce": par_id.get(r["vinted_id"]), "souci": souci})
+                    "annonce": l, "souci": souci})
     infos = {a["id"]: a["erreur"] or a["modif_info"] for a in db.q("SELECT id, erreur, modif_info FROM annonces WHERE remplace_vinted_id != ''")}
     for r in res:
         r["info"] = infos.get(((r["annonce"] or {}).get("modif") or {}).get("id")) or ""
-    return {"lignes": res, "envoi": ENVOI["en_cours"], **{k: d[k] for k in ("quand", "manquants", "en_cours", "progression", "erreur")}}
+    return {"lignes": res, "envoi": ENVOI["en_cours"], "copies": _copies(), **{k: d[k] for k in ("quand", "manquants", "en_cours", "progression", "erreur")}}
+
+
+# ---------------------------------------------------------------- garder une copie avant que l'annonce disparaisse
+
+COPIE = {"essai": 0.0}
+_verrou_copie = threading.Lock()
+
+
+def _fichiers(l: dict) -> list:
+    return [f"copie-{l['id']}-{n}.jpg" for n in range(1, len(l["photos"]) + 1)]
+
+
+def _copies() -> dict:
+    """{"fiches", "photos" (annonces dont toutes les photos sont ici), "total"}"""
+    lignes = db.q("SELECT copie FROM a_verifier")
+    fiches = [json.loads(r["copie"]) for r in lignes if r["copie"]]
+    return {"total": len(lignes), "fiches": len(fiches),
+            "photos": sum(bool(l["photos"]) and all((config.IMAGES / n).is_file() for n in _fichiers(l)) for l in fiches)}
+
+
+def _telecharger(url: str) -> bytes:
+    if not url.startswith("https://"):
+        raise ValueError("lien de photo inattendu")
+    req = urllib.request.Request(url, headers={"User-Agent": "VintedAuto/" + config.VERSION, "Accept": "image/jpeg,image/*"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        contenu = r.read(15 * 1024 * 1024)
+    if contenu[:3] != b"\xff\xd8\xff" and contenu[:4] not in (b"RIFF", b"\x89PNG"):
+        raise ValueError("ce n'est pas une photo")
+    return contenu
+
+
+def sauvegarder():
+    """Garde ici la fiche (titre, prix, SKU, lien) et les photos des annonces de la liste. Lecture seule. Scalency ne donne pas
+    la description : seules les annonces faites avec Vinted Auto l'ont. Ce qui manque est retenté plus tard."""
+    if not _verrou_copie.acquire(blocking=False):
+        return
+    try:
+        COPIE["essai"] = time.time()
+        config.IMAGES.mkdir(parents=True, exist_ok=True)
+        lues = {l["id"]: dict(l, compte_id=cid) for cid, d in modifier._cache().items() for l in d["lignes"]}
+        erreurs = {}
+        for r in db.q("SELECT id, vinted_id, copie FROM a_verifier WHERE vinted_id != '' ORDER BY id"):
+            l = json.loads(r["copie"] or "{}")
+            if l.get("id") != r["vinted_id"]:
+                l = lues.get(r["vinted_id"])
+                if not l:
+                    try:
+                        x = scalency.annonce(r["vinted_id"])
+                    except scalency.ErreurScalency as e:
+                        erreurs[str(e)] = e
+                        continue
+                    finally:
+                        time.sleep(modifier.PAUSE)
+                    l = dict(modifier._ligne(x), avant=[], compte_id=x.get("account_id") or "")
+                db.ex("UPDATE a_verifier SET copie = ? WHERE id = ?", (json.dumps(l, ensure_ascii=False), r["id"]))
+            for url, nom in zip(l["photos"], _fichiers(l)):
+                if not (config.IMAGES / nom).is_file():
+                    try:
+                        (config.IMAGES / nom).write_bytes(_telecharger(url))
+                    except (OSError, ValueError) as e:
+                        erreurs[str(e)] = e
+        for e in list(erreurs.values())[:3]:
+            atelier.log_erreur("copie des annonces à vérifier", e)
+    finally:
+        _verrou_copie.release()
+
+
+def sauvegarder_si_besoin():
+    c = _copies()
+    if min(c["fiches"], c["photos"]) < c["total"] and time.time() - COPIE["essai"] > 600:
+        atelier.lancer(sauvegarder)
 
 
 # ---------------------------------------------------------------- remettre toutes les validées sur Vinted
 
 ENVOI = {"en_cours": False}
 _verrou_envoi = threading.Lock()
-
-
-def _sans_changement(a: dict) -> bool:
-    """Modification ouverte puis laissée telle quelle. Un prix changé suffit à en refaire une annonce (choix d'Ethan)."""
-    s = db.q1("SELECT * FROM annonces WHERE id = ?", (a["remplace_annonce_id"],)) if a["remplace_annonce_id"] else None
-    ancien = json.loads(a["modif_ancienne"] or "{}").get("prix")
-    return bool(s) and all(a[k] == s[k] for k in modifier.COPIES) and abs(a["prix"] - (ancien or 0)) < 0.005
+PAS_ICI = "pas faite avec Vinted Auto, description inconnue : ouvre « Modifier » une fois pour la refaire"
 
 
 def _en_vacances(compte_id: str) -> bool:
-    """Presque tout le compte est masqué : une nouvelle annonce serait refusée ou masquée par Vinted. (Scalency laisse
-    parfois quelques annonces « actives » pendant les vacances : relevé le 29/12/2026, 8 sur une centaine.)"""
-    r = scalency.appel("GET", "/items", params={"account_id": compte_id, "status": "active", "limit": 100})
-    visibles = sum(x.get("status") == "active" for x in r.get("data", []))
-    total = len((modifier._cache().get(compte_id) or {}).get("lignes") or [])
-    return visibles < max(1, min(total / 2, 50))
+    """Il reste surtout des annonces masquées : une nouvelle serait refusée ou masquée par Vinted. (Scalency laisse parfois
+    quelques annonces « actives » pendant les vacances : relevé le 29/12/2026, 8 sur une centaine.) Celles déjà supprimées,
+    que Scalency montre encore masquées un moment, ne comptent pas : un dressing vidé n'est pas en vacances."""
+    actives = scalency.tout_lire("/items", {"account_id": compte_id, "status": "active"}, max_pages=1)
+    visibles = {str(x.get("id")) for x in actives if x.get("status") == "active"}
+    parties = {str(j.get("new_item_id") or j.get("item_id")) for j in
+               scalency.tout_lire("/jobs", {"account_id": compte_id, "type": "delete", "status": "done"}, max_pages=5)}
+    masquees = {l["id"] for l in (modifier._cache().get(compte_id) or {}).get("lignes") or []} - visibles - parties
+    return len(visibles) < min(len(masquees), 50)
+
+
+def _source_complete(l: dict) -> list:
+    """Annonce jamais modifiée : peut-elle repartir telle quelle ? -> ce qui manque (vide = oui)."""
+    s = db.q1("SELECT * FROM annonces WHERE id = ?", (l["annonce_id"],)) if l["annonce_id"] else None
+    p = db.q1("SELECT statut FROM produits WHERE id = ?", (s["produit_id"],)) if s else None
+    if not s or not p or p["statut"] != "lu" or not s["titre_base"]:
+        return [PAS_ICI]
+    if not all(s[k] and (config.IMAGES / s[k]).is_file() for k in ("photo_face", "photo_dos")):
+        return ["photos d'origine perdues : ouvre « Modifier » pour les refaire"]
+    return atelier.verifier(dict(s, prix=l["prix"]))
 
 
 def plan() -> dict:
-    """Ce que ferait le bouton : {"remplacer", "bloquees" (avec la raison), "rien" (validées sans changement)}."""
-    p, vacances = {"remplacer": [], "bloquees": [], "rien": 0}, {}
+    """Ce que ferait le bouton : {"remplacer", "bloquees" (avec la raison), "parties" (déjà renvoyées)}.
+    « id » : n° de la modification, ou « v » + n° Vinted si l'annonce n'a jamais été ouverte dans « Modifier »."""
+    p, vacances = {"remplacer": [], "bloquees": [], "parties": 0}, {}
     for r in liste()["lignes"]:
         if not r["validee_le"]:
             continue
         l = r["annonce"]
-        a = db.q1("SELECT * FROM annonces WHERE id = ?", (l["modif"]["id"],)) if l and l["modif"] else None
-        if not a or a["modif_etat"] not in ("preparation", "validee") or a["statut"] in ("programmee", "envoi", "en_file", "publiee") or _sans_changement(a):
-            p["rien"] += 1
+        if not l:
+            p["bloquees"].append({"id": "", "titre": r["titre"], "compte": r["compte"], "raison": "annonce pas retrouvée ou compte inactif"})
             continue
-        x = {"id": a["id"], "titre": l["titre"], "compte": l["compte"]}
-        if a["statut"] not in ("prete", "echec", "annulee"):
+        a = db.q1("SELECT * FROM annonces WHERE id = ?", (l["modif"]["id"],)) if l["modif"] else None
+        if a and (a["modif_etat"] not in ("preparation", "validee") or a["statut"] in ("programmee", "envoi", "en_file", "publiee")) \
+                or not a and db.q1("SELECT 1 FROM annonces WHERE vinted_id = ? AND remplace_vinted_id != ''", (l["id"],)):
+            p["parties"] += 1            # partie, en route, ou déjà remplacée : jamais deux fois
+            continue
+        x = {"id": str(a["id"]) if a else "v" + l["id"], "titre": l["titre"], "compte": l["compte"]}
+        if not a:
+            pb = _source_complete(l)
+        elif a["statut"] not in ("prete", "echec", "annulee"):
             pb = ["modification pas terminée (variante, texte ou photos)"]
         else:
             pb = atelier.verifier(a)
         if not pb:
             if l["compte_id"] not in vacances:
                 vacances[l["compte_id"]] = _en_vacances(l["compte_id"])
-            pb = ["compte en mode vacances"] if vacances[l["compte_id"]] else []
+            pb = ["compte encore en mode vacances d'après Scalency"] if vacances[l["compte_id"]] else []
         p["bloquees" if pb else "remplacer"].append(dict(x, raison=", ".join(pb)) if pb else x)
     return p
 
 
 def _envoyer(remplacer: list):
     try:
+        ids = []
         for x in remplacer:
-            db.maj("annonces", x["id"], modif_etat="validee", modif_info="", modif_le=time.time())
-            db.noter("modif_lancee", x["titre"], annonce_id=x["id"])
+            try:
+                i = modifier.preparer(x["id"][1:]).get("annonce_id") if x["id"].startswith("v") else int(x["id"])
+            except (ValueError, scalency.ErreurScalency) as e:      # une annonce qui coince n'arrête pas les autres
+                atelier.log_erreur(f"remise en ligne de {x['titre']}", e)
+                continue
+            if not i:
+                continue
+            db.maj("annonces", i, modif_etat="validee", modif_info="", modif_le=time.time())
+            db.noter("modif_lancee", x["titre"], annonce_id=i)
+            ids.append(i)
         # Étalées par compte, limite du chauffage, vendues entre-temps et doublons : comme « Remplacer sur Vinted »
-        atelier.publier_plusieurs([x["id"] for x in remplacer])
+        atelier.publier_plusieurs(ids)
     finally:
         ENVOI["en_cours"] = False
 
@@ -283,7 +395,9 @@ def r_liste(h):
     if not config.get("SCALENCY_API_KEY"):
         return h.json({"sans_cle": True, "lignes": []})
     modifier.relire_si_vieux()
-    h.json(liste())
+    d = liste()
+    sauvegarder_si_besoin()
+    h.json(d)
 
 
 def r_importer(h):
@@ -303,7 +417,7 @@ def r_plan(h):
 
 def r_envoyer(h):
     ids = h.corps_json().get("ids")
-    h.json(modifier._refus(tout_envoyer, ids if isinstance(ids, list) else []))
+    h.json(modifier._refus(tout_envoyer, [str(i) for i in ids] if isinstance(ids, list) else []))
 
 
 ROUTES = [

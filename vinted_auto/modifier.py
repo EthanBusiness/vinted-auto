@@ -194,11 +194,26 @@ def trouver(vinted_id: str) -> dict:
                 return l
     x = actuelle(vinted_id)
     c = comptes.get((x or {}).get("account_id"))
+    if not x or x.get("status") == "deleted" and not x.get("sold"):
+        l = copie(vinted_id)             # supprimée de Vinted, mais gardée dans « À vérifier » : on peut la refaire
+        if l and l["compte_id"] in comptes:
+            l = dict(l, etat="supprimee", compte=comptes[l["compte_id"]]["login"])
+            _reconnaitre([l])
+            return l
     if not x or not c or not _encore_la(x):
         raise ValueError("Cette annonce n'est plus sur Vinted, ou son compte n'est pas actif.")
     l = dict(_ligne(x), avant=[vinted_id] if vinted_id != str(x["id"]) else [], compte_id=c["id"], compte=c["login"])
     _reconnaitre([l])
     return l
+
+
+def copie(vinted_id: str) -> dict:
+    """La fiche gardée par averifier.sauvegarder, ou {}."""
+    for r in db.q("SELECT copie FROM a_verifier WHERE vinted_id = ? AND copie != ''", (vinted_id,)):
+        l = json.loads(r["copie"])
+        if l["id"] == vinted_id:
+            return l
+    return {}
 
 
 def actuelle(vinted_id: str):
@@ -265,6 +280,8 @@ def changer_prix(vinted_id: str, prix: float) -> str:
     if not 1 <= prix <= 5000:
         raise ValueError("Le prix doit être entre 1 et 5000 €.")
     l = trouver(vinted_id)
+    if l["etat"] == "supprimee":
+        raise ValueError("Cette annonce n'est plus sur Vinted : change son prix dans « Modifier », il partira avec la nouvelle.")
     scalency.changer_prix(l["id"], prix, l["compte_id"])
     prix = round(prix, 2)
     _corriger_cache(l["compte_id"], l["id"], lambda x: dict(x, prix=prix))
@@ -363,8 +380,8 @@ def _finir(a: dict):
     if x and x.get("sold"):
         db.maj("annonces", i, modif_etat="gardee", modif_info="L'ancienne annonce a été vendue pendant le remplacement : elle est gardée.")
         return
-    if x and x.get("status") != "deleted":
-        scalency.supprimer_item(str(x["id"]))
+    # Scalency laisse un moment « inactive » une annonce déjà supprimée : il répond alors « already_deleted »
+    if x and x.get("status") != "deleted" and scalency.supprimer_item(str(x["id"])).get("status") != "already_deleted":
         db.noter("modif_faite", a["titre"], annonce_id=i, produit_id=a["produit_id"])
         db.maj("annonces", i, modif_etat="suppression", modif_le=time.time(), remplace_vinted_id=str(x["id"]),
                modif_info="Nouvelle annonce en ligne. Suppression de l'ancienne demandée à Scalency.")

@@ -139,13 +139,15 @@ ok("Valider, puis réimporter : la validation reste ; on peut la remettre à vé
 
 
 # ---- remettre toutes les validées sur Vinted
-from vinted_auto import atelier, scalency  # noqa: E402
+from vinted_auto import atelier, config, scalency  # noqa: E402
 
 atelier.lancer = lambda fn, *x: fn(*x)
 atelier.verifier = lambda x: [] if atelier.compte_publiable(db.q1("SELECT * FROM comptes WHERE id = ?", (x["compte_id"],))) else ["compte en pause"]
 publiees, actives = [], {"c1"}
 atelier.publier_plusieurs = lambda ids, *x: publiees.append(list(ids))
-scalency.appel = lambda m, c, **k: {"data": [{"status": "active"}] * (8 if k["params"]["account_id"] in actives else 2)}
+supprimees = set()
+scalency.appel = lambda m, c, **k: {"data": [{"new_item_id": i} for i in supprimees] if c == "/jobs" else
+                                    [{"id": f"x{j}", "status": "active"} for j in range(20 if k["params"]["account_id"] in actives else 2)]}
 db.ex("DELETE FROM a_verifier")
 db.ex("DELETE FROM annonces")
 NOMS = ["Contenu", "Prix", "Rien", "Pas finie", "Pas validée", "Prix sans photo", "Partie", "Jamais ouverte"]
@@ -166,32 +168,84 @@ def modif(vid, compte="c1", statut="prete", prix=20.0, etat="preparation", **plu
 
 
 contenu, prix = modif("500", photo_face="neuve.jpg", prix=25.0), modif("501", prix=22.0)
-modif("502")
+rien = modif("502")
 modif("503", statut="variante", photo_face="x.jpg")
 modif("504", photo_face="neuve.jpg")
 modif("505", statut="a_photographier", prix=18.0, photo_face="", photo_dos="", titre="Texte de l'IA")
 modif("506", statut="en_file", etat="validee", photo_face="neuve.jpg")
 modif("600", "c2", photo_face="neuve.jpg")
+
+
+def raisons(p):
+    return {x["titre"]: x["raison"] for x in p["bloquees"]}
+
+
 p = averifier.plan()
-assert [x["id"] for x in p["remplacer"]] == [contenu, prix] and p["rien"] == 3, p
-assert [(db.q1("SELECT remplace_vinted_id v FROM annonces WHERE id = ?", (x["id"],))["v"], x["raison"]) for x in p["bloquees"]] == [("503", "modification pas terminée (variante, texte ou photos)"),
-                                                               ("505", "modification pas terminée (variante, texte ou photos)"),
-                                                               ("600", "compte en pause")], p
-ok("Plan : remplacées (même pour un prix), pas prêtes avec la raison ; ni non validée, ni sans changement, ni déjà partie")
+assert [x["id"] for x in p["remplacer"]] == [str(contenu), str(prix), str(rien)] and p["parties"] == 1, p
+assert raisons(p) == {"Lampe Pas finie": "modification pas terminée (variante, texte ou photos)", "Lampe Prix sans photo":
+                      "modification pas terminée (variante, texte ou photos)", "Lampe Jamais ouverte": averifier.PAS_ICI,
+                      "Lampe en pause": "compte en pause"}, p
+ok("Plan : toutes les validées repartent, même sans changement ; raison claire sinon ; jamais une déjà partie ni une non validée")
+
+# Jamais ouverte, mais faite avec Vinted Auto : elle repart de sa fiche, son texte et ses photos
+config.IMAGES.mkdir(parents=True, exist_ok=True)
+for f in ("f.jpg", "d.jpg"):
+    (config.IMAGES / f).write_bytes(b"photo")
+pid = db.ex("INSERT INTO produits(lien, goods_id, sku, statut, donnees, cree, maj) VALUES ('https://fr.shein.com/x-p-1.html', '1', 's1', 'lu', '{}', 0, 0)")
+ici = db.ex("INSERT INTO annonces(produit_id, compte_id, cree, maj) VALUES (?, 'c1', 0, 0)", (pid,))
+db.maj("annonces", ici, **CONTENU, titre_base="Lampe", vinted_id="507", statut="publiee", prix=20.0)
+assert averifier.plan()["remplacer"][-1]["id"] == "v507"
+
+# Copie gardée, puis suppression sur Vinted
+lues = []
+averifier._telecharger = lambda url: lues.append(url) or b"\xff\xd8\xffphoto"
+scalency.annonce = lambda i: {"id": i, "account_id": "c1", "title": "?", "status": "deleted", "photos": []}
+lignes = [dict(l, photos=[f"https://images/{l['id']}"]) for l in modifier._cache()["c1"]["lignes"]]
+poser("c1", *lignes)
+averifier.sauvegarder()
+assert len(lues) == len(NOMS) and averifier._copies() == {"total": 9, "fiches": 9, "photos": 8}
+averifier.sauvegarder()
+assert len(lues) == len(NOMS)
+ok("Copie : fiche et photos gardées ici, téléchargées une seule fois")
+
 actives.clear()
 assert not averifier.plan()["remplacer"] and "vacances" in str(averifier.plan()["bloquees"])
 try:
-    averifier.tout_envoyer([contenu])
+    averifier.tout_envoyer([str(contenu)])
     raise AssertionError("aurait dû être refusé")
 except ValueError:
     pass
 assert not publiees and not averifier.ENVOI["en_cours"]
 ok("Mode vacances : rien n'est publié")
-actives.add("c1")
-assert averifier.tout_envoyer([prix]) == {"remplacer": 1}
-assert publiees == [[prix]] and not averifier.ENVOI["en_cours"]
-assert db.q1("SELECT modif_etat FROM annonces WHERE id = ?", (prix,))["modif_etat"] == "validee"
+supprimees.update(l["id"] for l in lignes)
+assert len(averifier.plan()["remplacer"]) == 4
+ok("Annonces supprimées encore montrées masquées par Scalency : pas confondu avec le mode vacances")
+
+poser("c1")
+modifier._corriger_cache("c1", "507")
+l = {x["titre"]: x for x in averifier.liste()["lignes"]}["Lampe Jamais ouverte"]
+assert l["souci"] == "partie" and l["annonce"]["etat"] == "supprimee" and l["annonce"]["photo"] == "/fichiers/copie-507-1.jpg"
+assert [x["id"] for x in averifier.plan()["remplacer"]] == [str(contenu), str(prix), str(rien), "v507"]
+atelier.refaire_prompts = lambda i: None
+assert averifier.tout_envoyer([str(prix), "v507"]) == {"remplacer": 2}
+neuve = db.q1("SELECT * FROM annonces WHERE remplace_vinted_id = '507'")
+assert publiees == [[prix, neuve["id"]]] and not averifier.ENVOI["en_cours"]
+assert (neuve["titre"], neuve["prix"], neuve["photo_face"], neuve["modif_etat"], neuve["remplace_annonce_id"]) == ("Lampe", 20.0, "f.jpg", "validee", ici)
 assert db.q1("SELECT modif_etat FROM annonces WHERE id = ?", (contenu,))["modif_etat"] == "preparation"
-ok("Envoi : seulement ce qui a été confirmé")
+ok("Déjà supprimées de Vinted : elles repartent quand même, et seulement ce qui a été confirmé")
+
+db.maj("annonces", neuve["id"], statut="publiee", vinted_id="907", modif_etat="faite")
+poser("c1", ann("907", "Lampe"))
+p = averifier.plan()
+assert "v907" not in [x["id"] for x in p["remplacer"]] and p["parties"] == 2, p
+ok("Une annonce déjà repartie ne repart pas une deuxième fois")
+
+scalency.annonces_du_compte = lambda c: []
+scalency.demandes_actives = lambda c: [{"type": "delete", "refs": {"sku": "SHEIN-s9"}}]
+a9, p9 = {"compte_id": "c1", "id": 0, "remplace_vinted_id": "1"}, {"id": 9, "sku": "s9", "goods_id": "", "lien": ""}
+assert atelier.doublon(a9, p9, {}) == ""
+scalency.demandes_actives = lambda c: [{"type": "publish", "refs": {"sku": "SHEIN-s9"}}]
+assert atelier.doublon(a9, p9, {})
+ok("Suppression en attente au même SKU : pas un doublon ; publication en attente : doublon")
 
 print("\n  TOUT EST OK\n")

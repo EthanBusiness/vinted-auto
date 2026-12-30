@@ -11,7 +11,7 @@ function basculeArticles(vue) {
 }
 function sansAccent(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
 function joursDepuis(ts) { return ts ? Math.max(0, Math.floor((Date.now() / 1000 - ts) / 86400)) : null; }
-function texteEtatVinted(etat) { return etat === "en_ligne" ? L("En ligne", "Online") : L("Masquée", "Hidden"); }
+function texteEtatVinted(etat) { return etat === "en_ligne" ? L("En ligne", "Online") : etat === "supprimee" ? L("Plus sur Vinted", "No longer on Vinted") : L("Masquée", "Hidden"); }
 
 function pageSurVinted(h) {
   if (h && h.q && h.q.q != null) FV.q = h.q.q;
