@@ -79,8 +79,67 @@ function champ(nom, contenu, classe) {
   return '<span class="vf-champ ' + (classe || "") + '" data-champ="' + nom + '" role="button" tabindex="0" title="' + esc(L("Cliquer pour modifier", "Click to edit")) + '">' + contenu + "</span>";
 }
 
+// Les photos qui partent, dans l'ordre (la 1re est la couverture) : ✕ retire, ‹ › ou glisser change l'ordre
+function photosVinted(a) {
+  var n = a.photos.length;
+  function bouton(quoi, cle, signe, fr, en) {
+    return '<button class="vf-ph-' + quoi + '" data-ph="' + quoi + '" data-cle="' + cle + '" title="' + esc(L(fr, en)) + '" aria-label="' + esc(L(fr, en)) + '">' + signe + "</button>";
+  }
+  return '<div class="vf-photos">' + a.photos.map(function (p, i) {
+    return '<div class="vf-ph" draggable="' + (n > 1) + '" data-cle="' + p.cle + '"><img draggable="false" src="' + img(p.fichier) + '" data-zoom="' + img(p.fichier) + '"><span class="vf-ph-no">' + (i + 1) + "</span>" +
+      (n > 1 ? bouton("retirer", p.cle, "✕", "Retirer cette photo", "Remove this photo") : "") +
+      (i > 0 ? bouton("avant", p.cle, "‹", "Mettre avant", "Move earlier") : "") +
+      (i < n - 1 ? bouton("apres", p.cle, "›", "Mettre après", "Move later") : "") + "</div>";
+  }).join("") + "</div>" +
+    (a.photos_retirees.length ? '<div class="vf-retirees"><span class="aide">' + L("Ne part pas :", "Not sent:") + "</span>" + a.photos_retirees.map(function (p) {
+      return '<img src="' + img(p.fichier) + '" data-zoom="' + img(p.fichier) + '"><button class="petit" data-ph="remettre" data-cle="' + p.cle + '">' + L("Remettre", "Put back") + "</button>";
+    }).join("") + "</div>" : "");
+}
+
+function brancherPhotosVinted(col) {
+  function deplacer(cle, vers) { changerPhotos(function (o) { var i = o.indexOf(cle); if (i < 0) return null; o.splice(i, 1); o.splice(vers(i), 0, cle); return o; }); }
+  $$("[data-ph]", col).forEach(function (b) {
+    var cle = b.dataset.cle;
+    b.onkeydown = function (e) { if (e.key === "Enter") e.stopPropagation(); };      // Entrée appuie sur ce bouton, ne valide pas l'annonce
+    b.onclick = function () {
+      if (b.dataset.ph === "retirer") changerPhotos(function (o) { return o.length > 1 ? o.filter(function (k) { return k !== cle; }) : null; });
+      else if (b.dataset.ph === "remettre") changerPhotos(function (o) { return o.indexOf(cle) < 0 ? o.concat(cle) : null; });
+      else deplacer(cle, function (i) { return Math.max(0, i + (b.dataset.ph === "avant" ? -1 : 1)); });
+    };
+  });
+  var prise = "";
+  $$(".vf-ph", col).forEach(function (t) {
+    t.ondragstart = function (e) { prise = t.dataset.cle; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", prise); };
+    t.ondragend = function () { prise = ""; VF_APPUI = false; };
+    t.ondragover = function (e) { if (prise) { e.preventDefault(); t.classList.toggle("vise", prise !== t.dataset.cle); } };
+    t.ondragleave = function () { t.classList.remove("vise"); };
+    t.ondrop = function (e) {
+      e.preventDefault(); t.classList.remove("vise");
+      var cle = prise, place = $$(".vf-ph", col).indexOf(t);
+      if (cle && cle !== t.dataset.cle) deplacer(cle, function () { return place; });
+    };
+  });
+}
+
+// « Valider » attend la fin de l'enregistrement (VF.envoi) : l'annonce ne part jamais avec les anciennes photos
+function changerPhotos(calcul) {
+  var id = VF.carte && VF.carte.id;
+  enregistrerChamp().then(function (ok) {
+    if (!ok || !vfLibre() || !VF.carte || VF.carte.id !== id) return;
+    if (VF.envoi) return changerPhotos(calcul);
+    var ordre = calcul(VF.carte.photos.map(function (p) { return p.cle; }));
+    if (!ordre) return;
+    VF.envoi = api("POST", "/api/verif/" + id + "/photos", { ordre: ordre }).then(function (n) {
+      return apresClic().then(function () {
+        VF.envoi = null;
+        if (vfLibre() && VF.carte && VF.carte.id === id) { VF.carte = n; rendreColonne(); }
+        return true;
+      });
+    }).catch(function (e) { VF.envoi = null; toast(L("Pas enregistré : ", "Not saved: ") + e.message, 7000); return false; });
+  });
+}
+
 function colonneVinted(a) {
-  var photos = (a.photos || []).map(function (n, i) { return '<img src="' + img(n) + '" data-zoom="' + img(n) + '">'; }).join("");
   var infosV = [];
   var manque = function (nom, fr, en) { if (pleinAcces()) infosV.push(champ(nom, "+ " + L(fr, en), "aide")); };
   if (a.prix) infosV.push(champ("prix", "<b>" + euros(a.prix) + "</b>")); else manque("prix", "prix", "price");
@@ -89,7 +148,7 @@ function colonneVinted(a) {
   if (a.couleurs && a.couleurs.length) infosV.push(champ("couleurs", esc(a.couleurs.join(", ")))); else manque("couleurs", "couleurs", "colours");
   if (a.catalogue) infosV.push(champ("categorie", esc(a.catalogue))); else manque("categorie", "catégorie", "category");
   return "<h2>" + L("Annonce Vinted", "Vinted listing") + ' <span class="aide">' + L("(ce qui sera publié)", "(what will be published)") + "</span></h2>" +
-    '<div class="vf-photos">' + photos + "</div>" + fondsCompte(a) +
+    photosVinted(a) + fondsCompte(a) +
     '<h3 class="vf-titre">' + champ("titre", esc(a.titre), "vf-bloc") + "</h3>" + pastilleVariante(a) +
     '<p class="m">' + infosV.join(" · ") + '</p><div id="vfEditeur"></div>' +
     (a.mesures ? '<p class="aide">' + esc(a.mesures) + "</p>" : "") +
@@ -100,6 +159,7 @@ function rendreColonne() {
   var col = $("#vfVinted"); if (!col) return;
   col.innerHTML = colonneVinted(VF.carte);
   brancherZoom(col);
+  brancherPhotosVinted(col);
   $$("[data-champ]", col).forEach(function (c) {
     c.onclick = function () { ouvrirChamp(c.dataset.champ); };
     c.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) ouvrirChamp(c.dataset.champ); } };

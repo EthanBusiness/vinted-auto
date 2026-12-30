@@ -191,7 +191,8 @@ COLONNES_AJOUTEES = {
     "a_verifier": {"copie": "TEXT DEFAULT ''"},     # fiche gardée ici (averifier.sauvegarder) : elle survit à la suppression sur Vinted
     "comptes": {"scene_fichier": "TEXT DEFAULT ''", "scene_description": "TEXT DEFAULT ''", "prompt_scene": "TEXT DEFAULT ''",
                 "profil_fichier": "TEXT DEFAULT ''"},
-    "annonces": {"attributs": "TEXT DEFAULT '{}'",     # autres champs Vinted de la catégorie (ex : longueur de jupe)
+    "annonces": {"photos_choix": "TEXT DEFAULT ''",       # photos gardées et leur ordre (JSON), '' = les 3 dans l'ordre normal
+                 "attributs": "TEXT DEFAULT '{}'",     # autres champs Vinted de la catégorie (ex : longueur de jupe)
                  "taille_requise": "INTEGER DEFAULT 1",   # 0 = catégorie Vinted sans taille (déco, électronique…)
                  "variation": "INTEGER DEFAULT 0",        # n° de l'annonce parmi les comptes du même produit (photos différentes)
                  "envoyee_le": "REAL DEFAULT 0",          # quand elle est partie dans la file Scalency (courbe du tableau de bord)

@@ -62,6 +62,41 @@ def test_trois_photos_dans_l_ordre():
     assert atelier.photo_zoom("casse.jpg") == ""   # jamais bloquant : l'annonce part avec 2 photos
 
 
+def test_photos_retirees_et_ordre():
+    """Choix fait dans « Vérification » : c'est lui qui part vers Scalency, et il tombe si une photo est refaite."""
+    pid = db.ex("INSERT INTO produits(lien, statut, donnees, cree, maj) VALUES ('https://fr.shein.com/x-p-1.html', 'lu', '{}', 0, 0)")
+    aid = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, photo_face, photo_dos, cree, maj) "
+                "VALUES (?, 'c1', 'prete', 'a1-face.jpg', 'a1-dos.jpg', 0, 0)", (pid,))
+    envoyees, avant = [], atelier.photos.envoyer
+    atelier.photos.envoyer = lambda contenu, ext, nom: envoyees.append(nom) or f"https://x/{len(envoyees)}.jpg"
+    lire = lambda: db.q1("SELECT * FROM annonces WHERE id = ?", (aid,))  # noqa: E731
+    try:
+        assert len(atelier.urls_photos(lire())) == 3
+        atelier.garder_photos(aid, ["face", "zoom"])
+        assert atelier.noms_photos(lire()) == ["a1-face.jpg", "a1-face-zoom2.jpg"]
+        p = db.q1("SELECT * FROM produits WHERE id = ?", (pid,))
+        assert len(atelier.corps_scalency(lire(), p, atelier.urls_photos(lire()))["photos"]) == 2
+        deja = atelier.urls_photos(lire())
+        atelier.garder_photos(aid, ["zoom", "face"])          # même nombre, autre ordre : à renvoyer
+        assert atelier.urls_photos(lire()) != deja and atelier.noms_photos(lire())[0] == "a1-face-zoom2.jpg"
+    finally:
+        atelier.photos.envoyer = avant
+    for mauvais in ([], ["face", "face"], ["autre"], None):
+        try:
+            atelier.garder_photos(aid, mauvais)
+        except ValueError:
+            continue
+        raise AssertionError(mauvais)
+    db.maj("annonces", aid, photo_dos="a1-face.jpg")           # photo refaite : on revoit les 3
+    assert len(atelier.noms_photos(lire())) == 3
+    db.maj("annonces", aid, statut="en_file")
+    try:
+        atelier.garder_photos(aid, ["face"])
+    except ValueError:
+        return
+    raise AssertionError("déjà envoyée")
+
+
 def test_vetement_cadre_de_pres_et_dos_sans_miroir():
     analyse = {"type": "vetement", "famille": "vetement", "presentation": "femme_du_compte", "type_article": "Trench long",
                "description_visuelle": "trench long beige"}

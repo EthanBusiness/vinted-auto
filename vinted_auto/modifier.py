@@ -234,7 +234,7 @@ def actuelle(vinted_id: str):
 # ---------------------------------------------------------------- préparer la modification
 
 COPIES = ("titre", "description", "titre_base", "corps", "catalog_id", "catalogue", "taille", "size_id", "status_id", "color_ids",
-          "material_ids", "package_size_id", "photo_face", "photo_dos", "attributs", "taille_requise", "variation")
+          "material_ids", "package_size_id", "photo_face", "photo_dos", "photos_choix", "attributs", "taille_requise", "variation")
 
 
 def preparer(vinted_id: str, lien: str = "") -> dict:
