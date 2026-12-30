@@ -256,6 +256,45 @@ def test_objet_hors_piece_de_vie_sans_fond():
 
 
 
+def test_article_montre_en_train_de_servir():
+    """Canapé pour chat du 30/12, photographié vide : le chat doit être dessus, le même sur les photos 1 et 3."""
+    canape = {"type": "objet", "famille": "animaux", "presentation": "objet_seul", "type_article": "Canapé pour chat",
+              "usage": "Petit canapé moelleux où dort un chat.", "utilisateur": "un chat adulte, couché en rond dans le canapé."}
+    for fond in (True, False):
+        a = dict(canape, fond_compte=fond)
+        face, dos = atelier.construire_prompts(a, FICHE, SCENE, 1)
+        assert "où dort un chat" in face and "couché en rond" in face and "OBLIGATOIRE" in face and "PAS IA" in face
+        assert "couché en rond" in dos and "jamais deux" in dos
+        robe = atelier.pelage("un chat", SCENE)
+        assert robe in face and robe == atelier.pelage("chat", SCENE)       # le chat de la maison, toujours le même
+        assert len(atelier.prompt_api(face, ["logement"] + ["article"] * 6)) < 32000
+    assert len({atelier.pelage("un chat", {"id": f"c{i}"}) for i in range(30)}) >= 4
+    # Article analysé avant la 4.53 : le titre ou la famille suffisent
+    ancien = {"type": "objet", "famille": "maison_deco", "presentation": "objet_seul", "type_article": "Fauteuil"}
+    assert "OBLIGATOIRE" in atelier.construire_prompts(dict(ancien, titre_annonce="Petit fauteuil pour chat blanc"), FICHE, SCENE, 1)[0]
+    # Motif de chat, ou objet qui se comprend tout seul : personne sur la photo
+    for a in (dict(ancien, titre_annonce="Tapis motif chat noir"), dict(ancien, usage="Éclaire la chambre", utilisateur="")):
+        face, dos = atelier.construire_prompts(a, FICHE, SCENE, 1)
+        assert "OBLIGATOIRE" not in face and "EN TRAIN DE SERVIR" in face and "jamais deux" not in dos
+    mains = atelier.construire_prompts(dict(ancien, utilisateur="deux mains d'adulte, qui épluchent une carotte"), FICHE, SCENE, 1)[0]
+    assert "cinq doigts" in mains and "moustaches" not in mains
+    lapin = atelier.construire_prompts(dict(canape, utilisateur="un lapin nain, assis dedans"), FICHE, SCENE, 1)[0]
+    assert "PAS IA" in lapin and "cinq doigts" not in lapin
+    harnais = {"type": "objet", "famille": "animaux", "presentation": "autre_personne", "porteur": "un chien de taille moyenne", "type_article": "Harnais"}
+    assert atelier.pelage("chien", SCENE) in atelier.construire_prompts(harnais, FICHE, SCENE, 1)[0]
+
+
+def test_titre_de_l_annonce_dans_le_prompt():
+    db.ex("INSERT OR REPLACE INTO comptes(id, login) VALUES ('t1', 'titre')")
+    pid = db.ex("INSERT INTO produits(lien, statut, donnees, analyse, cree, maj) VALUES ('l2', 'lu', '{}', "
+                "'{\"type\": \"objet\", \"famille\": \"maison_deco\", \"presentation\": \"objet_seul\"}', 0, 0)")
+    aid = db.ex("INSERT INTO annonces(produit_id, compte_id, statut, titre_base, cree, maj) VALUES (?, 't1', 'a_photographier', "
+                "'Fauteuil pour chat blanc', 0, 0)", (pid,))
+    atelier.refaire_prompts(aid)
+    a = db.q1("SELECT * FROM annonces WHERE id = ?", (aid,))
+    assert "un chat, qui se sert" in a["prompt_face"] and "un chat, qui se sert" in a["prompt_dos"]
+
+
 def test_fonds_avec_personnalite_differente():
     """Chaque nouveau logement a sa personnalité (pièce, style, couleurs, disposition), jamais le style d'un autre compte."""
     from vinted_auto import ia, serveur

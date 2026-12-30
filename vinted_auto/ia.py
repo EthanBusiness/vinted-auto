@@ -160,14 +160,20 @@ Puis réponds en JSON, en français.
 9. fond_compte : true ou false. Chaque compte Vinted a un FOND SIGNATURE (le décor de sa scène : chambre, salon, terrasse…) qui donne au compte son identité : on le reconnaît d'une annonce à l'autre. Décide si CET article doit être photographié dans ce décor :
    Ce décor n'est pas un fond plaqué : c'est le LOGEMENT de la personne qui vend. L'article y est posé sur un meuble (table basse, meuble télé, bureau, commode…) ou porté, puis photographié de près, comme si elle se déplaçait chez elle.
    Ce logement est une PIÈCE DE VIE (salon, chambre ou bureau). Il faut que la photo reste logique et crédible :
-   - true : tout article porté par la femme du compte, et tout objet qui a sa place dans un salon, une chambre ou un bureau (déco, lampe, bougie, vase, cadre, plaid, coussin, rangement, électronique, papeterie, accessoire de mode posé…).
+   - true : tout article porté par la femme du compte, et tout objet qui a sa place dans un salon, une chambre ou un bureau (déco, lampe, bougie, vase, cadre, plaid, coussin, rangement, électronique, papeterie, accessoire de mode posé, panier, canapé, couchage, arbre à chat ou jouet pour animal d'intérieur…).
    - false : objet qui appartient à une AUTRE pièce ou à l'extérieur, où il serait illogique dans un salon : toilettes (dérouleur ou support de papier toilette, brosse WC), salle de bain (porte-savon, tapis de bain, rangement de douche), cuisine (organiseur de cuisine, ustensiles, vaisselle, épices, rangement de frigo), buanderie, entrée technique, extérieur (lumières ou guirlandes d'extérieur, jardin, terrasse, piscine, barbecue), voiture, animalerie (litière, gamelle), salle de sport ; ou article porté par une autre personne à qui ce logement ne convient pas. L'IA crée alors elle-même le bon lieu (mise_en_situation).
 10. presentation : comment montrer l'article sur les photos :
    - « femme_du_compte » : article pour FEMME ADULTE qui se porte (vêtement, lingerie, maillot, chaussures, sac, bijou, accessoire de mode) : porté par la femme de la scène du compte.
    - « autre_personne » : article qui se porte mais PAS par une femme adulte : vêtement ou chaussures homme, enfant, bébé ; vêtement, harnais ou collier pour chien ou chat ; accessoire clairement masculin… Un vêtement ou des chaussures se montrent TOUJOURS portés (ça vend beaucoup mieux) : jamais « objet_seul » pour un vêtement.
-   - « objet_seul » : tout ce qui ne se porte pas (déco, meuble, cuisine, électronique, jouet, beauté, papeterie, auto, jardin…) : mis en valeur seul dans une mise en situation.
+   - « objet_seul » : tout ce qui ne se porte pas (déco, meuble, cuisine, électronique, jouet, beauté, papeterie, panier ou couchage pour animal, auto, jardin…) : montré en train de servir, avec l'utilisateur du point 14 s'il y en a un.
 11. porteur : si presentation = « autre_personne », qui porte l'article, en quelques mots précis (ex : « un petit garçon d'environ 4 ans », « un homme d'une trentaine d'années, allure naturelle », « un bébé d'environ 6 mois », « un chien de taille moyenne ») ; sinon chaîne vide.
 12. taille_lisible : seulement pour un article qui n'est NI un vêtement NI des chaussures et qui a une variante_vendue (taille, modèle, lot…) ; sinon chaîne vide. Une ligne, comme l'écrirait une vraie particulière, qui dit EXACTEMENT ce que l'acheteur reçoit, sans recopier l'étiquette brute de la boutique : commence par « Taille : », « Format : » ou « Contenu : ». Exemples : 3 bougeoirs en variante « S+M+L » -> « Contenu : 3 bougeoirs, un petit, un moyen et un grand » ; « 30*40cm » -> « Format : 30 x 40 cm » ; « 1pc » -> « Contenu : 1 pièce ». Si l'étiquette est déjà claire et naturelle (« Grand modèle »), reprends-la telle quelle. N'invente jamais une taille ou une quantité qui n'est pas dans la variante, la fiche ou les photos.
+13. usage : une phrase simple qui dit ce qu'est l'article, À QUOI il sert et POUR QUI, d'après le nom, la fiche ET les photos ensemble (ex : « Petit canapé moelleux pour chat ou petit chien, il dort dedans. »). Les photos du site montrent souvent l'usage : un chat couché sur un petit canapé veut dire que c'est un couchage pour chat, pas un meuble ni un coussin de déco.
+14. utilisateur : QUI doit être visible sur les photos, en train de se servir de l'article, pour qu'on comprenne au premier coup d'œil à quoi il sert, et ce qu'il fait exactement ; chaîne vide si personne n'est utile. Une seule personne ou un seul animal.
+   - Article pour animal (panier, canapé, coussin, arbre à chat, griffoir, gamelle, jouet) : TOUJOURS l'animal, d'une taille qui va avec les dimensions de la variante vendue (ex : « un chat adulte, couché en rond et à moitié endormi dans le canapé », « un petit chien, qui mange dans la gamelle »). Ne décris pas son pelage : il est choisi ailleurs.
+   - Objet qu'on ne comprend qu'en le voyant tenu ou utilisé (ustensile, appareil de massage, accessoire de téléphone, repose-pieds, jouet…) : seulement les mains, les pieds ou le bas du corps utiles au geste, jamais un visage (ex : « deux mains d'adulte, qui épluchent une carotte avec »).
+   - Objet qui se comprend posé, allumé ou rempli (lampe, vase, miroir, tapis, cadre, organiseur, bougeoir…), et tout article porté : chaîne vide.
+   La mise_en_situation raconte la même scène, avec ce même utilisateur.
 
 Liste des couleurs Vinted : {couleurs}
 
@@ -193,6 +199,8 @@ def _schema_analyse():
             "presentation": {"type": "string", "enum": ["femme_du_compte", "autre_personne", "objet_seul"]},
             "porteur": {"type": "string"},
             "taille_lisible": {"type": "string"},
+            "usage": {"type": "string"},
+            "utilisateur": {"type": "string"},
             "annonces": {
                 "type": "array",
                 "items": {
@@ -204,7 +212,8 @@ def _schema_analyse():
             },
         },
         "required": ["description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
-                     "mise_en_situation", "second_angle", "fond_compte", "presentation", "porteur", "taille_lisible", "annonces"],
+                     "mise_en_situation", "second_angle", "fond_compte", "presentation", "porteur", "taille_lisible", "usage",
+                     "utilisateur", "annonces"],
         "additionalProperties": False,
     }
 

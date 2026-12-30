@@ -798,7 +798,7 @@ def generer(produit_id: int, annonce_ids=None):
         p = db.q1("SELECT * FROM produits WHERE id = ?", (produit_id,))
         fiche = json.loads(p["donnees"] or "{}")
         analyse = {k: res.get(k) for k in ("description_visuelle", "type_article", "couleurs", "matieres", "categorie_id",
-                                            "mise_en_situation", "second_angle", "presentation", "porteur")}
+                                            "mise_en_situation", "second_angle", "presentation", "porteur", "usage", "utilisateur")}
         analyse["famille"] = famille
         analyse["type"] = type_p
         if (res.get("taille_lisible") or "").strip():
@@ -1027,6 +1027,7 @@ def refaire_prompts(annonce_id: int):
     c = db.q1("SELECT * FROM comptes WHERE id = ?", (a["compte_id"],)) or {}
     analyse = json.loads(p["analyse"] or "{}")
     fiche = json.loads(p["donnees"] or "{}")
+    analyse["titre_annonce"] = a["titre_base"] or ""        # le titre dit souvent à quoi sert l'article (« fauteuil pour chat »)
     face, dos = construire_prompts(analyse, fiche, c, (a.get("variation") or 0) * 7 + annonce_id)
     choisies = bool(fiche.get("photos_choisies"))
     v = version_vendue(fiche, demande_du_produit(p))
@@ -1047,7 +1048,7 @@ def refaire_prompts(annonce_id: int):
         from . import avis
         if avis.urls(fiche) & set(fiche["photos_choisies"]):
             ligne += (" Certaines ont été prises chez eux par des clients : elles servent uniquement à voir l'article réel. Ne reprends "
-                      "ni leur décor, ni leur lumière, ni leur cadrage, ni les personnes, ni l'emballage.")
+                      "ni leur décor, ni leur lumière, ni leur cadrage, ni les personnes ou les animaux eux-mêmes, ni l'emballage.")
         face, dos = face + ligne, dos + ligne
     db.maj("annonces", annonce_id, prompt_face=face + "\n\n" + CONTROLE_FINAL, prompt_dos=dos + "\n\n" + CONTROLE_FINAL)
 
@@ -1214,7 +1215,7 @@ SITUATIONS_DEFAUT = {
     "beaute": "sur une coiffeuse ou une étagère de salle de bain claire, avec une serviette blanche et une petite plante",
     "sport": "dans une salle de sport lumineuse ou sur un tapis de yoga, avec une bouteille d'eau à côté",
     "loisirs": "sur une table en bois clair, dans une pièce lumineuse, avec quelques objets du même univers autour",
-    "animaux": "dans un salon lumineux, au sol près d'un canapé, avec un chat ou un chien qui l'utilise naturellement",
+    "animaux": "dans un salon lumineux, au sol près d'un canapé",
 }
 
 
@@ -1440,6 +1441,9 @@ def construire_prompts(analyse: dict, fiche: dict, compte: dict, graine: int = 0
     logement du compte / autre angle. « graine » (le numéro de l'annonce) fait varier la pose et le look du jour."""
     style = style_de(analyse)
     c = compte_photos(analyse, compte)
+    if style in ("objet", "autre"):
+        qui = analyse.get("porteur") if style == "autre" else utilisateur_de(analyse, fiche)
+        analyse = dict(analyse, pelage=pelage(qui or "", compte))
     if style == "autre":
         return _prompts_autre(analyse, fiche, c, graine)
     if style == "objet":
@@ -1625,6 +1629,87 @@ def _logement(compte: dict):
     return "", ""
 
 
+# ------------------------------------------------------------------ L'article en train de servir
+# Demande d'Ethan du 2026-12-30 (canapé pour chat photographié vide) : le logiciel comprend à quoi sert l'article et le montre
+# en train de servir. L'IA qui lit la fiche remplit « usage » et « utilisateur » ; rien de plus à payer.
+PELAGES = {
+    "chat": ["un chat européen tigré gris et brun, un peu de blanc sous le menton", "un chat noir ordinaire, poil court",
+             "un chat roux tigré, poil court", "un chat noir et blanc, taches irrégulières", "un chat gris uni, poil court",
+             "une chatte écaille de tortue, poil mi-long"],
+    "chien": ["un chien croisé beige à poil court", "un chien croisé noir et feu", "un chien croisé blanc à taches marron",
+              "un chien croisé brun à poil un peu ébouriffé"],
+}
+
+
+def animal_de(texte: str) -> str:
+    """« chat », « chien » ou "" : le premier des deux cité dans le texte."""
+    m = re.search(r"\b(?:(chat(?:te|on)?s?)|chien(?:ne)?s?|chiots?)\b", texte or "", re.I)
+    return "" if not m else "chat" if m.group(1) else "chien"
+
+
+def pelage(texte: str, compte: dict) -> str:
+    """L'animal de la maison : toujours le même pour un compte (comme sa femme et son salon), différent d'un compte à l'autre."""
+    espece = animal_de(texte)
+    return _tirage(PELAGES[espece], (compte or {}).get("id") or 0, espece) if espece else ""
+
+
+def utilisateur_de(analyse: dict, fiche: dict) -> str:
+    """Qui se sert de l'article sur la photo. Les analyses d'avant la 4.53 ne le disent pas : on le déduit pour les animaux."""
+    if analyse.get("utilisateur") is not None:
+        return analyse["utilisateur"].strip().rstrip(".")
+    noms = " ; ".join(str(x or "") for x in (analyse.get("titre_annonce"), analyse.get("type_article"), fiche.get("titre")))
+    pour = re.search(r"\bpour (?:petits? |grands? )?(?:chat|chien|chiot)", noms, re.I)
+    if analyse.get("famille") != "animaux" and not pour:
+        return ""
+    espece = animal_de(noms[pour.start():] if pour else noms)
+    return f"un {espece}, qui se sert de l'article comme dans la vraie vie" if espece else \
+        "l'animal à qui l'article est destiné, qui s'en sert comme dans la vraie vie"
+
+
+ANIMAL_NATUREL = ("L'ANIMAL EST VRAI, PAS IA : un animal de compagnie banal, pris sur le vif au téléphone, détendu, qui ne pose pas et ne regarde "
+                  "pas forcément l'objectif (yeux mi-clos ou tête posée s'il dort). Pelage normal avec ses irrégularités, ni lustré ni "
+                  "trop parfait, pas de regard de dessin animé, pas de sourire, pas d'accessoire ni de vêtement. Anatomie exacte : "
+                  "quatre pattes, une queue, deux oreilles, moustaches fines. Il est à sa vraie taille par rapport à l'article. Il PÈSE "
+                  "sur l'article : le tissu s'enfonce sous lui, avec une ombre de contact ; il n'est jamais posé comme un autocollant.")
+MAINS_NATURELLES = ("On ne voit que ce qui sert au geste (mains, avant-bras, pieds ou jambes), jamais un visage. Mains ordinaires, cinq doigts, prise "
+                    "réaliste, ongles courts et simples, même lumière que la pièce.")
+
+
+def _consigne_naturel(analyse: dict, qui: str) -> str:
+    mains = bool(re.search(r"\b(?:mains?|pieds?|jambes?|bras|doigts?)\b", qui, re.I))
+    animal = bool(animal_de(qui)) or "animal" in qui or (analyse.get("famille") == "animaux" and not mains)
+    return "\n".join(([ANIMAL_NATUREL] if animal else []) + ([MAINS_NATURELLES] if mains or not animal else []))
+
+
+def en_service(analyse: dict, fiche: dict) -> str:
+    """Photo 1 d'un objet : à quoi il sert, et qui s'en sert sous nos yeux."""
+    usage = (analyse.get("usage") or "").strip() or analyse.get("titre_annonce") or analyse.get("type_article") or fiche.get("titre") or ""
+    texte = ("À QUOI SERT L'ARTICLE : " + usage.rstrip(".") + ". Quelqu'un qui fait défiler Vinted doit le comprendre au premier "
+             "coup d'œil, sans lire le titre, et avoir envie de l'avoir chez lui : montre-le EN TRAIN DE SERVIR, dans un vrai moment "
+             "de la vie de tous les jours.")
+    qui = utilisateur_de(analyse, fiche)
+    if not qui:
+        return texte
+    robe = analyse.get("pelage") or ""
+    return texte + ("\nQUI S'EN SERT SUR LA PHOTO (OBLIGATOIRE, l'article montré vide est une photo ratée) : " + qui + "." +
+                    (f" C'est l'animal de la maison : {robe}. Ce n'est PAS celui des photos du site ou des clients : elles "
+                     "montrent seulement comment il s'installe." if robe else "") +
+                    "\nL'ARTICLE RESTE LA VEDETTE : celui qui s'en sert est un peu décalé d'un côté et ne couvre pas plus d'un tiers de "
+                    "l'article ; on voit nettement sa forme entière, ses bords et sa matière. Il ne cache que l'endroit qu'il touche : "
+                    "c'est la seule exception à la règle « jamais caché ».\n" + _consigne_naturel(analyse, qui))
+
+
+def encore_en_service(analyse: dict, fiche: dict) -> str:
+    """Photo 3 : le même animal ou les mêmes mains que sur la 1re photo, jamais un deuxième."""
+    qui = utilisateur_de(analyse, fiche)
+    if not qui:
+        return ""
+    return ("TOUJOURS EN TRAIN DE SERVIR : sur la 1re photo, on voit " + qui + ". C'est LE MÊME ici (même pelage ou même peau, même "
+            "taille), au même endroit sur l'article et dans la même posture, vu lui aussi depuis le nouveau point de vue. Un seul, "
+            "jamais deux. S'il n'est pas sur la 1re photo, n'en ajoute pas. Il ne cache que l'endroit qu'il touche. " +
+            _consigne_naturel(analyse, qui))
+
+
 def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int = 0):
     """compte rempli = l'objet est posé sur un meuble du logement du compte et photographié de près ;
     compte vide = mise en situation propre à l'objet."""
@@ -1635,11 +1720,13 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         SITUATIONS_DEFAUT.get(analyse.get("famille"), "posé sur un meuble en bois clair, dans une pièce lumineuse, avec un ou deux objets discrets autour") + "."
     angle = (analyse.get("second_angle") or "").strip() or \
         "le produit vu de trois quarts, avec son épaisseur et un de ses côtés"
+    service3 = encore_en_service(analyse, fiche)
     vu, quoi = _logement(compte)
     if quoi:
         entete = [
             "Les images jointes peuvent être dans n'importe quel ordre :",
-            "- " + maison(vu, quoi) + (" La personne qui figure sur la scène n'apparaît pas sur cette photo." if quoi == "scene" else ""),
+            "- " + maison(vu, quoi) + (" La personne qui figure sur la scène n'apparaît pas sur cette photo (sauf ses mains ou ses "
+                                       "jambes, seulement si elles sont demandées plus bas)." if quoi == "scene" else ""),
             f"- TOUTES LES AUTRES photos montrent le PRODUIT à vendre ({nom}).",
             "- S'il y a un tableau des tailles, un schéma de dimensions ou une image avec du texte, ignore-la.",
             f"Le produit : {produit}",
@@ -1649,7 +1736,8 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
                  "CEUX QU'ON VOIT SUR LA PHOTO DU FOND. Un produit qui se pose au sol (petite table, meuble, panier, lampe "
                  "sur pied) est posé au sol CONTRE un meuble ou un mur existant (à côté du canapé, près de la fenêtre), "
                  "jamais seul au milieu de la pièce. Sur le meuble ou autour du produit, seulement un ou deux objets de "
-                 "la vie de cette personne. Idée d'ambiance, seulement si elle colle à ce logement : " + situation)
+                 "la vie de cette personne. MISE EN SITUATION : garde ce qui montre à quoi sert l'article, et adapte seulement "
+                 "le meuble, le décor et la lumière à ce logement : " + situation)
         cadrage_face = ("Cadrage : photo verticale 3:4 prise au smartphone, DE PRÈS (50 cm à 1,5 m selon la taille du "
                         "produit), face au produit, légèrement au-dessus : le PRODUIT EST AU CENTRE et REMPLIT 50 à 70 % de "
                         "l'image, c'est lui qu'on voit en premier. Le meuble se voit autour, et la pièce derrière seulement "
@@ -1668,6 +1756,7 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         "Crée UNE photo réaliste pour une annonce Vinted : le produit de face, photo toute simple prise au téléphone "
         "chez une particulière, pas une photo professionnelle.",
         *entete,
+        en_service(analyse, fiche),
         place,
         "Le produit est la star de la photo : net, il remplit 50 à 70 % de l'image, éclairé comme le reste de la pièce. " + CENTRE +
         " Les objets autour restent discrets : ils donnent l'échelle et l'envie, sans cacher le produit ni lui voler la "
@@ -1682,6 +1771,7 @@ def _prompts_objet(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         f"Le produit : {produit}",
         photo3_vue(graine),
         ce_que_montre(angle),
+        *([service3] if service3 else []),
         "Cadrage : photo verticale 3:4 au smartphone, à peu près à la même distance que la 1re ; le produit entier est visible et "
         "net, vers le centre.",
         FIDELITE,
@@ -1724,6 +1814,8 @@ def _prompts_autre(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         ]
         decor = "MISE EN SITUATION : " + (situation or "un intérieur simple, lumineux et cohérent avec l'article, légèrement flou.")
     attitude = _pose(ATTITUDES_AUTRE, graine)
+    if analyse.get("pelage"):
+        porteur += f" (l'animal de la maison : {analyse['pelage']})"
     vetement = analyse.get("type") == "vetement" or analyse.get("famille") in ("vetement", "chaussures")
     face = "\n".join([
         f"Crée UNE photo réaliste pour une annonce Vinted : {porteur} porte (ou utilise) le produit, qui est la star de la photo, vu de face.",
@@ -1733,6 +1825,7 @@ def _prompts_autre(analyse: dict, fiche: dict, compte: dict = None, graine: int 
         f"QUI LE PORTE : {porteur}, {attitude}. Attitude naturelle et vivante, jamais figée ni raide, pas de pose de "
         "mannequin ; pour une personne, mains et doigts anatomiquement corrects ; pour un animal, posture réaliste et "
         "détendue. Le produit est porté à la bonne taille, il tombe de façon réaliste et n'est jamais caché.",
+        *([ANIMAL_NATUREL] if analyse.get("pelage") else []),
         "Le produit est net et éclairé comme le reste de la pièce. " + CENTRE +
         ("" if vetement else " Il occupe une grande partie de l'image. Photo verticale 3:4 prise au smartphone."),
         *([cadrage_serre(analyse, "la personne qui le porte")] if vetement else []),
@@ -3141,7 +3234,7 @@ def reparer_tailles_en_attente():
             db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
 
 
-VERSION_PROMPTS = "4.52.0"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
+VERSION_PROMPTS = "4.53.0"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
 
 
 def prompts_3_photos() -> int:

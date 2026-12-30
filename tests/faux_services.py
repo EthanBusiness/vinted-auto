@@ -120,6 +120,7 @@ def reponse_claude(corps):
                 "type_article": "Lampe de chevet", "couleurs": ["Orange"], "matieres": ["Verre"], "categorie_id": 1934,
                 "mise_en_situation": "Posée sur une table de chevet en bois clair dans une chambre cosy, le soir, lampe allumée, lumière chaude ; un livre et une petite plante à côté.",
                 "second_angle": "Gros plan sur le verre ambré et la lumière diffusée, lampe allumée.", "fond_compte": False, "presentation": "objet_seul", "porteur": "",
+                "usage": "Lampe de chevet qui éclaire doucement la chambre le soir.", "utilisateur": "",
                 "annonces": [{"titre": f"Lampe de chevet champignon en verre ambré {i + 1}", "description": f"Jolie lampe champignon. Très bon état. Version {i + 1}.\n#deco #lampe #chambre"} for i in range(n)],
             }
             return {"id": "msg_test", "type": "message", "role": "assistant", "model": corps.get("model"),
