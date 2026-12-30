@@ -181,19 +181,20 @@ Le même compte qu'une vente n'est pas proposé : la remise en vente sur le mêm
 
 ## À acheter (toi seul)
 
-Onglet **À acheter** : les articles vendus dont le colis n'est pas prêt et que tu n'as pas encore commandés sur Shein.
-**Mettre au panier Shein** fait tout le reste, dans le Chrome où tu es connecté à Shein (extension 3.7 ou plus) :
+Onglet **À acheter** : les articles vendus dont le colis n'est pas prêt et que tu n'as pas encore commandés sur Shein ou Temu.
+**Mettre au panier** fait tout le reste, dans le Chrome où tu es connecté à Shein et Temu (extension 3.7, ou 3.15 pour Temu) :
 
-1. tes commandes Shein et tes ventes sont relues, pour ne rien racheter en double ni acheter une vente annulée ;
+1. tes commandes et tes ventes sont relues, pour ne rien racheter en double ni acheter une vente annulée ;
 2. chaque fiche s'ouvre, la bonne variante est choisie, l'article est ajouté (compte 10 à 20 secondes par article) ;
 3. ton panier s'affiche : vérifie et paie. L'extension ne passe jamais commande et ne paie jamais.
 
-- **Variante** : celle de l'annonce Vinted Auto. Si elle n'est pas connue, elle est lue sur Shein ; s'il y en a plusieurs, tu la
+- **Variante** : celle de l'annonce Vinted Auto. Si elle n'est pas connue, elle est lue sur la fiche ; s'il y en a plusieurs, tu la
   choisis dans la liste puis tu relances. Elle n'est jamais devinée.
 - **Relancer** ne met que ce qui manque : ce qui est déjà au panier n'est pas remis.
-- **À acheter toi-même** : Temu, ou article sans lien Shein (colle le lien pour le faire monter dans la liste).
-- **Peut-être déjà en stock** : un achat Shein plus vieux que la vente correspond. Clique « Il faut l'acheter » si tu ne l'as plus.
-- Après avoir payé : **J'ai payé : relire mes commandes Shein**, et les articles sortent de la liste.
+- **À acheter toi-même** : article sans lien Shein ou Temu connu (colle le lien pour le faire monter dans la liste).
+- **Shein et Temu** ont chacun leur panier : si l'un ne peut pas être relu, l'autre se remplit quand même.
+- **Peut-être déjà en stock** : un achat plus vieux que la vente correspond. Clique « Il faut l'acheter » si tu ne l'as plus.
+- Après avoir payé : **J'ai payé : relire mes commandes**, et les articles sortent de la liste.
 
 ## Stock (toi seul)
 
@@ -223,7 +224,7 @@ Vinted tout seul** : tu décides.
 
 ## Envoi (toi seul)
 
-Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas encore envoyés, donc ceux que tu as chez toi.
+Onglet **Envoi** : les articles vendus que Shein ou Temu t'a livrés et que tu n'as pas encore envoyés, donc ceux que tu as chez toi.
 
 1. **Préparer les bordereaux** : un seul PDF d'étiquettes 10 × 15 cm (imprimante thermique), le plus urgent d'abord,
    dans l'ordre de la page. En bas de chaque bordereau : le numéro de transaction, rien d'autre.
@@ -232,7 +233,7 @@ Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas 
    Tu peux quitter et reprendre plus tard. Une vente annulée après l'impression est signalée.
 
 - **Je ne l'ai pas** / **Je l'ai** corrige la liste. À part : à vérifier dans ton stock (acheté avant la vente), en route, aucun achat trouvé
-  (choisis l'achat Shein dans Comptabilité, ou clique sur « Je l'ai »).
+  (choisis l'achat dans Comptabilité, ou clique sur « Je l'ai »).
 - Un lot de plusieurs articles attend que tout soit arrivé. Plusieurs ventes du même article : ce qui arrive va aux
   ventes les plus urgentes. Un colis « Déjà emballé », « Je l'ai » ou dont le bordereau est préparé garde son article.
 - **À déposer avant** : la vraie limite, pas la date de Scalency (gardée en petit). « Dernière étape » : « J'ai expédié » est cliqué,
@@ -244,7 +245,7 @@ Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas 
 - **Ventes qui restent sans article** : pas assez d'exemplaires reçus, ou annulation proche, avec leur date d'annulation.
 - Vente sans SKU retrouvée par le produit ou le titre : « À confirmer », après les autres. Ventes d'un compte bloqué : à part.
 - Colis fait sans passer par la session : bouton **Déjà emballé**, il quitte la liste et son article n'est plus proposé pour une autre vente.
-- « Livré » vient de tes commandes Shein (relues toutes les 2 heures de 9 h à 21 h, ou avec le lien en bas de page).
+- « Livré » vient de tes commandes Shein et Temu (relues toutes les 2 heures de 9 h à 21 h, ou avec le lien en bas de page).
 - **Alerte** : dès que des colis sont arrivés et pas encore envoyés, l'onglet Envoi passe en rouge dans le menu avec leur nombre, et un
   bandeau l'indique sur le tableau de bord. Le bandeau passe au rouge si Scalency en annule un dans moins de 48 heures, ou s'il est à vérifier.
 - Rien n'est changé sur Vinted ni dans Scalency, sauf si tu cliques sur **Obtenir le bordereau** (demande faite par Scalency).
@@ -252,26 +253,26 @@ Onglet **Envoi** : les articles vendus que Shein t'a livrés et que tu n'as pas 
 ## Comptabilité (toi seul)
 
 Onglet **Comptabilité**, invisible et interdit pour l'employée. Il rapproche tes ventes Vinted (lues dans Scalency) de tes
-commandes Shein, article par article grâce au SKU, depuis le 1er septembre 2026.
+commandes Shein et Temu, article par article grâce au SKU ou au lien, depuis le 1er septembre 2026.
 
-- **Lire mes achats Shein** : l'extension Chrome (version 3.6 ou plus) lit tes commandes dans TA session Shein. À faire dans le
-  Chrome où tu es connecté à Shein. Aucun mot de passe, adresse ou moyen de paiement n'est lu ni gardé.
-- **Mise à jour automatique** : les ventes sont relues toutes les heures. Après une première lecture à la main, les achats Shein
-  sont relus toutes les 2 heures de 9 h à 21 h par l'extension 3.8 (un onglet Shein s'ouvre en arrière-plan puis se ferme). Chrome
-  fermé à cette heure-là : ce sera à sa prochaine ouverture. Si Shein demande une connexion ou une vérification, l'onglet le dit.
+- **Lire mes achats** : l'extension Chrome (version 3.6, ou 3.15 pour Temu) lit tes commandes dans TES sessions Shein et Temu. À faire
+  dans le Chrome où tu y es connecté. Aucun mot de passe, adresse ou moyen de paiement n'est lu ni gardé.
+- **Mise à jour automatique** : les ventes sont relues toutes les heures. Après une première lecture à la main, les achats
+  sont relus toutes les 2 heures de 9 h à 21 h par l'extension 3.8 (un onglet s'ouvre en arrière-plan puis se ferme). Chrome
+  fermé à cette heure-là : ce sera à sa prochaine ouverture. Si Shein ou Temu demande une connexion ou une vérification, l'onglet le dit.
 - **La période** : aujourd'hui, cette semaine, ce mois, tout, ou les dates de ton choix. Les totaux, la liste et le fichier Excel
   suivent. Une vente compte à sa date de vente.
-- **La liste** : tous les articles vendus, du plus récent au plus ancien : article, SKU, prix de vente, prix d'achat retrouvé sur
-  Shein (bons de réduction déduits, livraison comprise) et bénéfice.
-- **Pas trouvé sur Shein** (Temu, autre SKU, pas encore acheté) : l'article reste dans la liste, tape son prix d'achat dans la case.
-  Le bouton **À remplir** ne montre que ceux-là. **Corriger** permet aussi de choisir l'achat Shein qui correspond.
+- **La liste** : tous les articles vendus, du plus récent au plus ancien : article, SKU, prix de vente, prix d'achat retrouvé
+  dans tes commandes (bons de réduction déduits, livraison et frais d'importation Temu compris) et bénéfice.
+- **Pas trouvé dans tes achats** (autre SKU, pas encore acheté) : l'article reste dans la liste, tape son prix d'achat dans la case.
+  Le bouton **À remplir** ne montre que ceux-là. **Corriger** permet aussi de choisir l'achat qui correspond.
 - **En haut, les totaux** : argent récolté, achats des articles, dépenses, cotisations et impôt, vrai bénéfice. Le bénéfice ne porte
   que sur les articles dont le prix d'achat est connu : rien n'est deviné. **Comment c'est calculé** montre le détail.
 - **Dépenses** : tape tes abonnements (Scalency, Claude…), comptés en entier le 1er de chaque mois, et tes dépenses ponctuelles
   (emails, numéros de téléphone, API, autre), comptées à leur date. **Arrêter** garde les mois passés, **Supprimer** les efface.
 - **Cotisations et impôt** : micro-entreprise, achat-revente, versement libératoire, sans ACRE, en % du prix de vente. Les taux sont en
   haut de `vinted_auto/depenses.py`. La CFE n'est pas calculée.
-- Repliés sous la liste, pas comptés : les achats Shein pas vendus, et les ventes annulées, suspendues ou écartées.
+- Repliés sous la liste, pas comptés : les achats pas vendus, et les ventes annulées, suspendues ou écartées.
 - **Télécharger pour Excel** : toutes les lignes dans un fichier.
 
 ## Mettre à jour
@@ -295,18 +296,18 @@ comptes et annonces, et chaque modification envoyée sur GitHub arrive toute seu
 
 Le site fait seul, sans aucun PC : ventes (toutes les heures), comptes, suivi des publications, chauffage, textes et photos de l'IA.
 Ce qui passe par Shein, Temu ou la session Scalency demande un Chrome ouvert avec l'extension : fiches collées, commandes
-Shein, stock Shein et Temu, catégories, photos d'avis, « J'ai expédié ». Pour le confier au mini PC, toujours allumé :
+Shein et Temu, stock, catégories, photos d'avis, « J'ai expédié ». Pour le confier au mini PC, toujours allumé :
 
-1. Sur le mini PC, dans Chrome : ouvre l'adresse en ligne (`….up.railway.app`), connecte-toi, page Extension, installe l'extension (3.14).
+1. Sur le mini PC, dans Chrome : ouvre l'adresse en ligne (`….up.railway.app`), connecte-toi, page Extension, installe l'extension (3.15).
 2. En bas de cette page : **Ce PC fait les tâches automatiques**.
 3. Dans ce même Chrome : connecte-toi à fr.shein.com, à temu.com et à app.scalencyai.com.
 4. Windows : mise en veille sur **Jamais**, et un raccourci de Chrome dans le dossier `shell:startup`. Laisse une fenêtre de Chrome ouverte.
-5. Sur le portable : mets aussi l'extension en 3.14 et recharge le site. Ne clique pas sur le bouton.
+5. Sur le portable : mets aussi l'extension en 3.15 et recharge le site. Ne clique pas sur le bouton.
 
 - Une fiche ou des photos d'avis lancées sur le portable s'ouvrent sur le portable, jamais en double. Portable fermé depuis 2 minutes :
   le mini PC finit les fiches. Les photos d'avis attendent le portable (l'onglet s'ouvre devant, avec parfois un puzzle).
 - Lancé depuis un téléphone : c'est le mini PC. Mini PC muet depuis 10 minutes : un autre Chrome ouvert prend le relais.
-- Remplir le panier Shein se fait toujours dans le Chrome où tu cliques.
+- Remplir le panier se fait toujours dans le Chrome où tu cliques.
 
 L'employée se connecte avec son mot de passe (Réglages › Accès de ton employée) : elle a tout le site sauf les
 Réglages. Les profils Vinted et Scalency Plugin restent sur le mini-PC, ils ne dépendent pas de Vinted Auto.

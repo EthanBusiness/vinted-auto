@@ -961,10 +961,12 @@ def r_a_lire(h):
             produits = ventes.categories_a_lire() or dispo.a_lire(h.headers["X-Vinted-Extension"])
     # En-tête de l'extension 3.8 ou plus, quand elle est libre. Jamais l'employée : ce sont les achats d'Ethan.
     achats = bool(auto and not produits and h.headers.get("X-Vinted-Achats") and h.role() == "admin" and compta.achats_a_relire_auto())
+    achats_temu = bool(auto and not produits and not achats and h.headers.get("X-Vinted-Achats-Temu") and h.role() == "admin"
+                       and compta.achats_a_relire_auto("temu"))
     # Étapes des ventes dans Scalency (onglet Envoi) : dans la session d'Ethan, jamais l'employée
     etapes = auto and h.role() == "admin" and bool(config.get("SCALENCY_API_KEY")) and delais.a_lire_auto(h.headers.get("X-Vinted-Extension") or "")
     # Photos d'avis demandées : à part, car une extension d'avant la 3.11 les prendrait pour des fiches
-    h.json({"produits": produits, "achats": achats, "etapes": etapes, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "", pc)})
+    h.json({"produits": produits, "achats": achats, "achats_temu": achats_temu, "etapes": etapes, "avis": avis.a_lire(h.headers.get("X-Vinted-Extension") or "", pc)})
 
 
 def r_pc_auto(h):

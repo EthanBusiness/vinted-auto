@@ -1,7 +1,7 @@
-"""Onglet « Envoi » (Ethan seul) : les articles vendus, livrés par Shein et pas encore envoyés, leurs bordereaux dans l'ordre,
+"""Onglet « Envoi » (Ethan seul) : les articles vendus, livrés par Shein ou Temu et pas encore envoyés, leurs bordereaux dans l'ordre,
 et la session d'envoi (un colis à l'écran, Entrée, le suivant).
 
-- « Chez toi » = l'achat Shein rapproché de la vente (compta.py, panier.py) est livré. Rien n'est supposé : un achat plus vieux
+- « Chez toi » = l'achat rapproché de la vente (compta.py, panier.py) est livré. Rien n'est supposé : un achat plus vieux
   que la vente, ou une vente sans achat reconnu, est montré à part et c'est Ethan qui dit s'il a l'article.
 - Les bordereaux viennent de Scalency (GET /orders/{id}/label). On ajoute en bas de chacun le numéro de transaction,
   et rien d'autre (décision d'Ethan, 2026-12-23). Seuls les bordereaux réellement dans le PDF font partie de la session, dans le même ordre.
@@ -46,11 +46,11 @@ def par_ressemblance(lignes: list, unites: dict):
     par_produit, par_titre = defaultdict(set), defaultdict(set)
     for u in unites.values():
         sn = compta._sn(u["sku"])
-        if sn and not sn.startswith("temu-"):
+        if sn:
             par_produit[u["produit"]].add(sn)
             par_titre[atelier._norm(u["titre"])].add(sn)
     for l in lignes:
-        l["confirmer"] = not l["sn"] and l["id"] not in manuelles and not l["temu"]
+        l["confirmer"] = not l["sn"] and l["id"] not in manuelles
         if l["confirmer"] and not l["gid"] and not l["parti"]:
             u = unites[l["id"]]
             trouves = (par_produit.get(u["produit"]) if u["produit"] else None) or par_titre.get(atelier._norm(l["titre"])) or ()
@@ -108,7 +108,7 @@ def completer_sans_sku(lignes: list, unites: dict):
     libres = sorted((a for a in achetes if a["suivi"] == "garde" and a["id"] not in pris), key=lambda a: (not _livre(a), a["date"]))
     for l in sorted(attente, key=lambda l: delais.priorite(l["delai"], l["date"])):
         a = next((a for a in libres if (a["goods_id"] and a["goods_id"] == l["gid"] or l["sn"] in [compta._sn(s) for s in a["skus"]])
-                  and (not l["variante"] or panier._meme_variante(a, l["variante"]))), None)
+                  and (not l["variante"] or panier._meme_variante(a, l))), None)
         if a:
             libres.remove(a)
             l["achat"] = a
@@ -172,7 +172,7 @@ def colis(maintenant: float | None = None) -> dict | None:
             "variante": (a["variante"] if a else "") or l["variante"], "photo_vinted": l["photo"], "photo_shein": _photo_shein(a, l),
             "vinted_id": u["vinted_id"], "gid": l["gid"] or (a["goods_id"] if a else ""), "situation": situation(l, choix.get(l["id"], "")),
             "confirmer": l["confirmer"] and bool(a) and choix.get(l["id"]) != "ai", "recus": recus[_article(l)],
-            "choix": choix.get(l["id"], ""), "commande_shein": a["commande"] if a else "", "achete_le": a["date"] if a else None})
+            "choix": choix.get(l["id"], ""), "commande_achat": a["commande"] if a else "", "boutique": compta.NOMS[a["boutique"] if a else l["boutique"]], "achete_le": a["date"] if a else None})
     res = {k: [] for k in ("prets", "douteux", "en_route", "inconnus", "faits", "bannis", "manquants")}
     for c in par_commande.values():
         s = {a["situation"] for a in c["articles"]}
@@ -207,8 +207,7 @@ def alerte() -> dict:
         quand = time.time()
         prets = (colis() or {}).get("prets", [])
         _alerte.update(quand=quand, valeur={"prets": len(prets), "urgents": sum(1 for c in prets if c["urgent"])})
-    lecture = json.loads(db.reglage("compta_lecture") or "{}")
-    return dict(_alerte["valeur"], livraisons_lues=lecture.get("finie_le") or 0)
+    return dict(_alerte["valeur"], livraisons_lues=compta.lecture_commune()["finie_le"])
 
 
 def _photo_shein(achat, l) -> str:
@@ -351,10 +350,9 @@ def r_envoi(h):
     if b is None or time.time() - c["quand"] > compta.FRAICHEUR:
         if not compta.ETAT["erreur"] or h.params.get("relire"):
             compta.lancer_rafraichir()
-    lecture = json.loads(db.reglage("compta_lecture") or "{}")
+    lecture = compta.lecture_commune()
     base = {"en_cours": compta.ETAT["en_cours"], "erreur": compta.ETAT["erreur"], "etapes": delais.etat_lecture(), "lot": dict(ETAT), "session": session_a_jour(),
-            "achats": {"finie_le": lecture.get("finie_le"), "erreur": lecture.get("erreur") or "", "faites": lecture.get("faites") or 0, "total": lecture.get("total") or 0,
-                       "en_cours": bool(lecture.get("en_cours")) and time.time() - lecture.get("maj", 0) < panier.SILENCE}}
+            "achats": dict(lecture, en_cours=lecture["en_cours"] and time.time() - lecture["maj"] < panier.SILENCE)}
     if b is None:
         return h.json(dict(base, pret=False))
     h.json(dict(base, pret=True, age=int(time.time() - c["quand"]), **b))

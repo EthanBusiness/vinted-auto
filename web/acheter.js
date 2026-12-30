@@ -1,4 +1,4 @@
-/* Vinted Auto : onglet « À acheter » (Ethan seul) : les articles vendus pas encore achetés, à mettre au panier Shein. */
+/* Vinted Auto : onglet « À acheter » (Ethan seul) : les articles vendus pas encore achetés, à mettre au panier Shein ou Temu. */
 "use strict";
 
 var ACHETER = { sans: {}, deplies: {} };      // ventes décochées, sections ouvertes
@@ -6,14 +6,16 @@ var ACHETER = { sans: {}, deplies: {} };      // ventes décochées, sections ou
 function pageAcheter() {
   var minuteur = null, donnees = null;
   $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("À acheter", "To buy") + '</h1><p class="sous-titre">' +
-    L("Les articles vendus que tu n'as pas encore commandés. Un clic les met dans ton panier Shein, tu n'as plus qu'à payer.", "Sold items you haven't ordered yet. One click puts them in your Shein cart, you just pay.") + '</p></div>' +
-    '<button id="acLancer" class="principal" disabled>' + L("Mettre au panier Shein", "Add to my Shein cart") + '</button></div><div id="ac"><p class="vide">…</p></div>';
+    L("Les articles vendus que tu n'as pas encore commandés. Un clic les met dans ton panier Shein ou Temu, tu n'as plus qu'à payer.", "Sold items you haven't ordered yet. One click puts them in your Shein or Temu cart, you just pay.") + '</p></div>' +
+    '<button id="acLancer" class="principal" disabled>' + L("Mettre au panier", "Add to my cart") + '</button></div><div id="ac"><p class="vide">…</p></div>';
   $("#acLancer").onclick = lancer;
 
-  function extensionOk() {
+  var NOMS = { shein: "Shein", temu: "Temu" };
+  function extensionOk(temu) {
     if (!extensionPresente()) { toast(L("Installe d'abord l'extension dans ce Chrome.", "First install the extension in this Chrome.")); location.hash = "#extension"; return false; }
     var v = versionExtension();
     if (v[0] < 3 || (v[0] === 3 && (v[1] || 0) < 7)) { toast(L("Mets d'abord l'extension à jour (version 3.7).", "First update the extension (version 3.7)."), 6000); location.hash = "#extension"; return false; }
+    if (temu && v[0] === 3 && (v[1] || 0) < 15) { toast(L("Pour le panier Temu, mets d'abord l'extension à jour (version 3.15).", "For the Temu cart, first update the extension (version 3.15)."), 6000); location.hash = "#extension"; return false; }
     return true;
   }
   // le jeton d'Ethan d'abord : celui de l'employée n'a pas le droit d'écrire ici
@@ -26,7 +28,7 @@ function pageAcheter() {
     });
   }
   function lancer() {
-    if (!extensionOk()) return;
+    if (!extensionOk(aMettre().some(function (g) { return g.boutique === "temu"; }))) return;
     $("#acLancer").disabled = true;
     api("POST", "/api/panier/lancer", { sans: Object.keys(ACHETER.sans) }).then(function () { return direExtension("panier"); }).then(function () {
       toast(L("C'est parti. Garde Chrome ouvert, ton panier s'affichera à la fin.", "Here we go. Keep Chrome open, your cart will show at the end."), 7000);
@@ -35,7 +37,7 @@ function pageAcheter() {
   }
   function relireCommandes(e) {
     e.preventDefault();
-    if (extensionOk()) direExtension("achats").then(function () { toast(L("Lecture de tes commandes Shein…", "Reading your Shein orders…")); attendre(3000); }).catch(function (er) { toast(er.message, 6000); });
+    if (extensionOk()) direExtension("achats").then(function () { toast(L("Lecture de tes commandes…", "Reading your orders…")); attendre(3000); }).catch(function (er) { toast(er.message, 6000); });
   }
   function attendre(ms) { clearTimeout(minuteur); minuteur = setTimeout(function () { if ($("#ac")) charger(); }, ms || 4000); }
   function charger(relire) {
@@ -46,6 +48,7 @@ function pageAcheter() {
       if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#ac input[data-lien], #ac select"))) rendre();     // pas pendant une saisie
     }).catch(function (e) { if ($("#ac")) $("#ac").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
   }
+  function aMettre() { return donnees.acheter.filter(function (g) { return (g.genre === "pret" || g.genre === "a_lire") && coche(g); }); }
   function coche(g) { return g.ventes.some(function (v) { return !ACHETER.sans[v]; }); }
   function choix(corps, dit) {
     if (document.activeElement) document.activeElement.blur();
@@ -60,36 +63,38 @@ function pageAcheter() {
       $("#ac").innerHTML = h || '<div class="carte"><p>' + L("Lecture de tes ventes dans Scalency…", "Reading your sales from Scalency…") + "</p></div>";
       brancher(); return;
     }
-    var shein = r.acheter.filter(function (g) { return g.genre !== "temu" && g.genre !== "sans_lien"; }), autres = r.acheter.filter(function (g) { return shein.indexOf(g) < 0; });
-    var res = e.resultats || {}, nb = shein.filter(function (g) { return g.genre !== "choisir" && coche(g); }).reduce(function (s, g) { return s + g.qte; }, 0);
+    var liste = r.acheter.filter(function (g) { return g.genre !== "sans_lien"; }), autres = r.acheter.filter(function (g) { return g.genre === "sans_lien"; });
+    var res = e.resultats || {}, nb = aMettre().reduce(function (s, g) { return s + g.qte; }, 0);
+    var ou = Object.keys(NOMS).filter(function (b) { return aMettre().some(function (g) { return g.boutique === b; }); });
+    ou = ou.length === 1 ? " " + NOMS[ou[0]] : "";
     var b = $("#acLancer");
     b.disabled = !nb || e.actif;
-    b.textContent = e.actif ? L("Remplissage en cours…", "Filling the cart…") : nb ? L("Mettre ", "Add ") + nb + L(" article(s) au panier Shein", " item(s) to my Shein cart") : L("Mettre au panier Shein", "Add to my Shein cart");
+    b.textContent = e.actif ? L("Remplissage en cours…", "Filling the cart…") : nb ? L("Mettre ", "Add ") + nb + L(" article(s) au panier" + ou, " item(s) to my" + ou + " cart") : L("Mettre au panier", "Add to my cart");
 
     if (e.actif && e.etape === "verification") h += '<div class="alerte orange">' + esc(e.erreur) + "</div>";
     else if (e.actif) h += '<div class="alerte bleu">' + (e.etape === "panier" ? L("Mise au panier : ", "Adding to cart: ") + e.faites + " / " + e.total :
-      e.etape === "ventes" ? L("Lecture de tes ventes…", "Reading your sales…") : L("Lecture de tes commandes Shein, pour ne rien racheter en double… ", "Reading your Shein orders, so nothing is bought twice… ") + (r.achats.total ? r.achats.faites + " / " + r.achats.total : "")) + "</div>";
+      e.etape === "ventes" ? L("Lecture de tes ventes…", "Reading your sales…") : L("Lecture de tes commandes " + r.achats.boutique + ", pour ne rien racheter en double… ", "Reading your " + r.achats.boutique + " orders, so nothing is bought twice… ") + (r.achats.total ? r.achats.faites + " / " + r.achats.total : "")) + "</div>";
     else if (e.erreur) h += '<div class="alerte rouge">' + esc(e.erreur) + "</div>";
     else if (e.en_cours) h += '<div class="alerte orange">' + L("Le remplissage s'est arrêté avant la fin (Chrome fermé ?). Relance-le : ce qui est déjà au panier ne sera pas remis.", "Filling stopped before the end (Chrome closed?). Start it again: what's already in the cart won't be added twice.") + "</div>";
     else if (e.finie_le) {
       var faits = Object.keys(res).map(function (k) { return res[k].etat; }), bons = faits.filter(function (x) { return x === "ok"; }).length;
       h += '<div class="alerte ' + (bons === faits.length ? "vert" : "orange") + '">' + (faits.length ? bons + " / " + faits.length + L(" ligne(s) au panier, ", " line(s) in the cart, ") : L("Rien à mettre au panier, ", "Nothing to add, ")) + ilYa(Date.now() / 1000 - e.finie_le) + ". " +
-        (bons ? '<a href="https://fr.shein.com/cart" target="_blank" rel="noopener">' + L("Ouvrir mon panier et payer", "Open my cart and pay") + "</a>" : "") + (bons < faits.length ? " " + L("Le reste est expliqué dans la liste.", "The rest is explained in the list.") : "") + "</div>";
+        (bons ? (e.boutiques || ["shein"]).map(function (b) { return '<a href="' + (b === "temu" ? "https://www.temu.com/fr/shopping_cart.html" : "https://fr.shein.com/cart") + '" target="_blank" rel="noopener">' + L("Ouvrir mon panier ", "Open my ") + NOMS[b] + L(" et payer", " cart and pay") + "</a>"; }).join(" · ") : "") + (bons < faits.length ? " " + L("Le reste est expliqué dans la liste.", "The rest is explained in the list.") : "") + "</div>";
     }
-    if (!e.actif && r.achats.en_cours) h += '<div class="alerte bleu">' + L("Lecture de tes commandes Shein… ", "Reading your Shein orders… ") + (r.achats.total ? r.achats.faites + " / " + r.achats.total : "") + "</div>";
+    if (!e.actif && r.achats.en_cours) h += '<div class="alerte bleu">' + L("Lecture de tes commandes " + r.achats.boutique + "… ", "Reading your " + r.achats.boutique + " orders… ") + (r.achats.total ? r.achats.faites + " / " + r.achats.total : "") + "</div>";
     else if (!e.actif && r.achats.erreur && r.achats.erreur !== e.erreur) h += '<div class="alerte rouge">' + esc(r.achats.erreur) + "</div>";
-    if (!r.achats.finie_le && !e.actif) h += '<div class="alerte orange">' + L("Tes commandes Shein n'ont pas encore été lues : la liste peut contenir des articles déjà commandés. Elles seront lues au moment de remplir le panier.", "Your Shein orders haven't been read yet: the list may include items already ordered. They'll be read when the cart is filled.") + "</div>";
-    if (r.achats.problemes.length) h += '<div class="alerte orange">' + L("Commandes Shein pas prises en compte, vérifie qu'elles ne contiennent pas un article de la liste :", "Shein orders not taken into account, check they don't include an item of the list:") + "<br>" + r.achats.problemes.map(esc).join("<br>") + "</div>";
+    if (r.achats.jamais.length && !e.actif) h += '<div class="alerte orange">' + L("Tes commandes " + r.achats.jamais.join(L(" et ", " and ")) + " n'ont pas encore été lues : la liste peut contenir des articles déjà commandés. Elles seront lues au moment de remplir le panier.", "Your " + r.achats.jamais.join(" and ") + " orders haven't been read yet: the list may include items already ordered. They'll be read when the cart is filled.") + "</div>";
+    if (r.achats.problemes.length) h += '<div class="alerte orange">' + L("Commandes à vérifier : regarde si elles contiennent un article de la liste :", "Orders to check: see if they include an item of the list:") + "<br>" + r.achats.problemes.map(esc).join("<br>") + "</div>";
 
-    h += '<div class="carte">' + (shein.length ? table([L("Variante", "Variant"), L("Quantité", "Quantity"), L("Panier", "Cart")], shein.map(ligne), true) :
-      '<p class="vide">' + L("Rien à acheter sur Shein.", "Nothing to buy on Shein.") + "</p>") + "</div>";
-    if (autres.length) h += '<div class="carte"><h2>' + L("À acheter toi-même", "To buy yourself") + '</h2><p class="aide">' + L("Articles Temu, ou vendus sans lien Shein connu. Colle le lien Shein pour les faire passer dans la liste du haut.", "Temu items, or sold without a known Shein link. Paste the Shein link to move them to the list above.") + "</p>" +
+    h += '<div class="carte">' + (liste.length ? table([L("Variante", "Variant"), L("Quantité", "Quantity"), L("Panier", "Cart")], liste.map(ligne), true) :
+      '<p class="vide">' + L("Rien à acheter sur Shein ou Temu.", "Nothing to buy on Shein or Temu.") + "</p>") + "</div>";
+    if (autres.length) h += '<div class="carte"><h2>' + L("À acheter toi-même", "To buy yourself") + '</h2><p class="aide">' + L("Articles vendus sans lien Shein ou Temu connu. Colle le lien pour les faire passer dans la liste du haut.", "Items sold without a known Shein or Temu link. Paste the link to move them to the list above.") + "</p>" +
       table([L("Lien", "Link"), ""], autres.map(ligneAutre)) + "</div>";
-    h += replie("stock", r.stock, L("Peut-être déjà en stock : un achat Shein d'avant la vente correspond", "Maybe already in stock: an earlier Shein purchase matches"), function (l) {
+    h += replie("stock", r.stock, L("Peut-être déjà en stock : un achat d'avant la vente correspond", "Maybe already in stock: an earlier purchase matches"), function (l) {
       return "<tr>" + article(l, L("acheté le ", "bought ") + new Date(l.achete_le * 1000).toLocaleDateString(loc(), { day: "numeric", month: "short" }) + (l.achat_variante ? " · " + esc(l.achat_variante) : "")) + bouton(l.id, "acheter", L("Il faut l'acheter", "It must be bought")) + "</tr>";
     }) + replie("retires", r.retires, L("Retirés par toi", "Removed by you"), function (l) { return "<tr>" + article(l, "") + bouton(l.id, "", L("Remettre dans la liste", "Put back")) + "</tr>"; });
-    h += '<p class="aide">' + L("Ventes lues ", "Sales read ") + ilYa(r.age) + (r.achats.finie_le ? L(", commandes Shein lues ", ", Shein orders read ") + ilYa(Date.now() / 1000 - r.achats.finie_le) : "") +
-      '. <a href="#" id="acCommandes">' + L("J'ai payé : relire mes commandes Shein", "I've paid: read my Shein orders again") + "</a></p>";
+    h += '<p class="aide">' + L("Ventes lues ", "Sales read ") + ilYa(r.age) + (r.achats.finie_le ? L(", commandes lues ", ", orders read ") + ilYa(Date.now() / 1000 - r.achats.finie_le) : "") +
+      '. <a href="#" id="acCommandes">' + L("J'ai payé : relire mes commandes", "I've paid: read my orders again") + "</a></p>";
     $("#ac").innerHTML = h;
     brancher();
   }
@@ -111,18 +116,17 @@ function pageAcheter() {
   function ligne(g) {
     var r = ((donnees.etat || {}).resultats || {})[g.cle], variante, panier = "";
     if (g.genre === "choisir") variante = '<select data-variante="' + esc(g.ventes[0]) + '"><option value="">' + L("Choisir…", "Choose…") + "</option>" + g.variantes.map(function (v) { return '<option value="' + esc(v.nom) + '">' + esc(v.nom) + (v.prix ? " · " + euros(v.prix) : "") + "</option>"; }).join("") + "</select>";
-    else variante = g.variante ? esc(g.variante) : '<span class="co-sku">' + L("lue sur Shein au moment de remplir", "read on Shein when filling") + "</span>";
+    else variante = g.variante ? esc(g.variante) : '<span class="co-sku">' + L("lue sur ", "read on ") + NOMS[g.boutique] + L(" au moment de remplir", " when filling") + "</span>";
     if (r && r.etat === "ok") panier = '<b class="ok">' + L("Au panier", "In the cart") + "</b>" + (r.prix ? "<div>" + euros(r.prix) + L(" pièce", " each") + "</div>" : "") +
       (r.prix && g.prix_vente != null && r.prix >= g.prix_vente ? '<div class="erreur">' + L("vendu seulement ", "sold for only ") + euros(g.prix_vente) + "</div>" : "");
     else if (r && r.etat !== "choisir") panier = '<span class="erreur">' + esc(r.message) + "</span>";
     else if (g.genre === "choisir") panier = '<span class="co-manque">' + L("choisis la variante", "choose the variant") + "</span>";
     return "<tr><td>" + (g.genre === "choisir" ? "" : '<input type="checkbox" data-coche="' + esc(g.cle) + '" aria-label="' + L("Mettre au panier", "Add to cart") + '"' + (coche(g) ? " checked" : "") + ">") + "</td>" +
-      article(g, '<a href="' + esc(g.shein) + '" target="_blank" rel="noopener">Shein</a> · <a href="#" data-etat="deja" data-ventes="' + esc(g.ventes.join("\n")) + '">' + L("Je l'ai déjà", "I already have it") + "</a>") +
+      article(g, '<a href="' + esc(g.fiche) + '" target="_blank" rel="noopener">' + NOMS[g.boutique] + '</a> · <a href="#" data-etat="deja" data-ventes="' + esc(g.ventes.join("\n")) + '">' + L("Je l'ai déjà", "I already have it") + "</a>") +
       '<td data-l="' + L("Variante", "Variant") + '">' + variante + '</td><td data-l="' + L("Quantité", "Quantity") + '">' + g.qte + '</td><td data-l="' + L("Panier", "Cart") + '">' + (panier || "–") + "</td></tr>";
   }
   function ligneAutre(g) {
-    return "<tr>" + article(g, "") + "<td>" + (g.genre === "temu" ? (/^https:\/\//.test(g.lien) ? '<a href="' + esc(g.lien) + '" target="_blank" rel="noopener">' + L("Ouvrir sur Temu", "Open on Temu") + "</a>" : "Temu") :
-      '<input data-lien="' + esc(g.ventes[0]) + '" placeholder="' + L("Colle le lien Shein, puis Entrée", "Paste the Shein link, then Enter") + '">') + "</td>" + bouton(g.ventes[0], "deja", L("Acheté", "Bought")) + "</tr>";
+    return "<tr>" + article(g, "") + "<td>" + '<input data-lien="' + esc(g.ventes[0]) + '" placeholder="' + L("Colle le lien Shein ou Temu, puis Entrée", "Paste the Shein or Temu link, then Enter") + '">' + "</td>" + bouton(g.ventes[0], "deja", L("Acheté", "Bought")) + "</tr>";
   }
 
   function brancher() {

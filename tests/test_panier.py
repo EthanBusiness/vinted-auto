@@ -92,10 +92,10 @@ assert not any(x["gid"] == "1002" for x in g.values())
 ok("deux ventes du même article : une ligne, quantité 2, bonne variante ; envoyé, emballé, annulé et traité ailleurs absents")
 assert g["3003|s"]["qte"] == 1 and g["3003|m"]["qte"] == 1
 ok("même fiche Shein vendue en S et en M : la variante suit l'annonce vendue")
-assert g["vag-9#0"]["genre"] == "temu" and g["vag-10#0"]["genre"] == "sans_lien" and g["vag-11#0"]["genre"] == "a_lire"
-assert g["vag-11#0"]["shein"] == "https://fr.shein.com/x-p-5005.html"
+assert g["vag-9#0"]["genre"] == "a_lire" and g["vag-9#0"]["boutique"] == "temu" and g["vag-9#0"]["fiche"].endswith("/fr/goods.html?goods_id=601099512345678") and g["vag-10#0"]["genre"] == "sans_lien" and g["vag-11#0"]["genre"] == "a_lire"
+assert g["vag-11#0"]["fiche"] == "https://fr.shein.com/x-p-5005.html"
 assert g["vag-13#0"]["genre"] == "a_lire", g["vag-13#0"]
-ok("Temu et article sans lien à part ; lien américain ouvert sur le Shein français ; variante ambiguë jamais devinée")
+ok("article Temu avec sa fiche ; article sans lien à part ; lien américain ouvert sur le Shein français ; variante ambiguë jamais devinée")
 
 compta.enregistrer_commande(commande("GSO0000001", 8, [("1001", "sh1", "A / M+L")]))
 compta.enregistrer_commande(commande("GSO0000002", 2, [("3003", "sz3", "Noir / S")]))
@@ -108,6 +108,36 @@ ok("S commandée : c'est bien M qui reste à acheter, même si M a été vendue 
 b = panier.besoins()
 assert not any(x["gid"] == "6006" for x in g.values()) and [l["id"] for l in b["stock"]] == ["ag-12#0"]
 ok("achat plus vieux que la vente : montré à part, ni racheté ni oublié en silence")
+
+# ---- Temu : même fiche vendue en S et en M, une seule commandée
+T = "606702766230522"
+avant = list(faux_services.COMMANDES)
+for n, taille in ((21, "S"), (22, "M")):
+    pid = db.ex("INSERT INTO produits(lien, goods_id, statut, donnees) VALUES (?, ?, 'lu', ?)", (f"https://www.temu.com/fr/x-g-{T}.html", T, json.dumps(
+        {"variantes": [{"nom": "Kaki / " + x, "id": "9" + x, "prix": 8} for x in "SM"], "variante_choisie": "Kaki / " + taille})))
+    db.ex("INSERT INTO annonces(produit_id, compte_id, statut, vinted_id) VALUES (?, 'id-compte_un', 'publiee', ?)", (pid, str(n)))
+faux_services.COMMANDES += [vente(21, 4, "TEMU-" + T, vinted="21"), vente(22, 3, "", vinted="22")]
+compta.rafraichir()
+g = liste()
+assert g[T + "|kaki / s"]["qte"] == 1 and g[T + "|kaki / m"]["variante_id"] == "9M", g
+temu = {"no": "PO-069-15744683602552571", "date": time.time() - 86400, "signature": "3", "devise": "EUR", "frais": 2.52, "nb": 1, "articles": [
+    {"goods_id": T, "skus": [], "titre": "Veste", "variante": "Kaki/M", "variante_id": "9M", "photo": "", "quantite": 1, "prix": 8, "etat": 16}]}
+try:
+    compta.enregistrer_commande(dict(temu, nb=2), "temu")
+    raise SystemExit("commande incomplète acceptée")
+except ValueError as e:
+    assert "Temu" in str(e)
+compta.enregistrer_commande(temu, "temu")
+g = liste()
+assert T + "|kaki / m" not in g and T + "|kaki / s" in g, g
+assert [a["cout"] for a in compta.unites_achetees() if a["boutique"] == "temu"] == [10.52]
+assert compta.boutiques_utiles() == ["shein", "temu"] and compta.lecture_commune()["jamais"] == ["Shein", "Temu"]
+db.ex("DELETE FROM achats WHERE boutique = 'temu'")
+db.ex("DELETE FROM annonces WHERE vinted_id IN ('21', '22')")
+db.ex("DELETE FROM produits WHERE goods_id = ?", (T,))
+faux_services.COMMANDES[:] = avant
+compta.rafraichir()
+ok("Temu : reconnu par SKU ou par l'annonce, la bonne taille reste à acheter, frais d'importation comptés, commande incomplète refusée")
 
 port = port_libre()
 p = demarrer(DOSSIER, port, {"VINTED_AUTO_EN_LIGNE": "1", "ADMIN_PASSWORD": "patron-123", "EMPLOYEE_PASSWORD": "employee-123", "SCALENCY_API_KEY": "scal_live_test"})
@@ -147,7 +177,16 @@ try:
     a = {x["cle"]: x for x in r["articles"]}
     assert set(a) == {"1001|m+l", "3003|m", "vag-10#0", "vag-11#0", "vag-13#0"}, a
     assert a["1001|m+l"]["lien"] == "https://fr.shein.com/x-p-1001.html" and a["1001|m+l"]["variante_id"] == "I1001M+L"
-    ok("après relecture : la liste pour l'extension, sans l'article décoché ni Temu")
+    ok("après relecture : la liste pour l'extension, sans l'article décoché ; Temu attend l'extension 3.15")
+    assert "3.15" in ethan.json("GET", "/api/panier")[1]["etat"]["resultats"]["vag-9#0"]["message"]
+    neuve = Client(base, dict(ext.entetes, **{"X-Vinted-Extension": "3.15.0"}))
+    assert neuve.json("GET", "/api/panier/boutiques")[1]["boutiques"] == ["shein", "temu"]
+    assert "vag-9#0" not in {x["cle"] for x in neuve.json("GET", "/api/panier/a-mettre")[1]["articles"]}
+    assert "commandes Temu" in ethan.json("GET", "/api/panier")[1]["etat"]["resultats"]["vag-9#0"]["message"]
+    ext.json("POST", "/api/compta/achats", {"boutique": "temu", "fini": True})
+    x = {x["cle"]: x for x in neuve.json("GET", "/api/panier/a-mettre")[1]["articles"]}["vag-9#0"]
+    assert x["boutique"] == "temu" and "temu.com/fr/" in x["lien"]
+    ok("Temu : rien au panier tant que ses commandes ne sont pas relues, et Shein n'attend pas")
     ext.json("POST", "/api/panier/suivi", {"resultat": {"cle": "1001|m+l", "gid": "1001", "etat": "ok", "prix": "9,18€"}})
     ext.json("POST", "/api/panier/suivi", {"resultat": {"cle": "vag-11#0", "gid": "5005", "etat": "choisir", "variantes": [{"nom": "80x120", "id": "Ia", "prix": "12"}, {"nom": "140x200", "id": "Ib", "prix": "30"}]}})
     ext.json("POST", "/api/panier/suivi", {"fini": True})
