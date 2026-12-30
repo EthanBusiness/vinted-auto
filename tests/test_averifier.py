@@ -216,17 +216,13 @@ averifier.sauvegarder()
 assert len(lues) == len(NOMS)
 ok("Copie : fiche et photos gardées ici, téléchargées une seule fois")
 
+assert averifier.plan()["vacances"] == []
 actives.clear()
-assert not averifier.plan()["remplacer"] and "vacances" in str(averifier.plan()["bloquees"])
-try:
-    averifier.tout_envoyer([str(contenu)])
-    raise AssertionError("aurait dû être refusé")
-except ValueError:
-    pass
-assert not publiees and not averifier.ENVOI["en_cours"]
-ok("Mode vacances : rien n'est publié")
+p = averifier.plan()
+assert len(p["remplacer"]) == 4 and p["vacances"] == ["ineshabits"], p
+ok("Encore masquées à la dernière lecture de Scalency : un rappel à vérifier, pas un blocage")
 supprimees.update(l["id"] for l in lignes)
-assert len(averifier.plan()["remplacer"]) == 4
+assert averifier.plan()["vacances"] == []
 ok("Annonces supprimées encore montrées masquées par Scalency : pas confondu avec le mode vacances")
 
 poser("c1")
@@ -254,6 +250,15 @@ a9, p9 = {"compte_id": "c1", "id": 0, "remplace_vinted_id": "1"}, {"id": 9, "sku
 assert atelier.doublon(a9, p9, {}) == ""
 scalency.demandes_actives = lambda c: [{"type": "publish", "refs": {"sku": "SHEIN-s9"}}]
 assert atelier.doublon(a9, p9, {})
+scalency.demandes_actives = lambda c: []
+scalency.annonces_du_compte = lambda c: [{"id": "77", "sku": "SHEIN-s9"}]
+poser("c1", ann("78", "Autre", sku="SHEIN-s9"))
+supprimees.clear()
+assert atelier.doublon(a9, p9, {})
+supprimees.add("77")
+assert "même SKU" in atelier.doublon(a9, p9, {})
+supprimees.add("78")
+assert atelier.doublon(a9, p9, {}) == ""
 ok("Suppression en attente au même SKU : pas un doublon ; publication en attente : doublon")
 
 print("\n  TOUT EST OK\n")

@@ -72,7 +72,8 @@ function pageAVerifier() {
       fini();
       if (!p.remplacer.length) return alert(L("Rien à envoyer pour l'instant.", "Nothing to send for now.") + bilan);
       if (!confirm(L("Remettre les annonces validées sur Vinted ?", "Put the approved listings back on Vinted?") + "\n" +
-        "\n" + p.remplacer.length + L(" nouvelle(s) annonce(s), modifiées ou non. L'ancienne est supprimée ensuite si elle est encore sur Vinted. Vues et favoris sont perdus.", " new listing(s), edited or not. The old one is then deleted if it is still on Vinted. Views and favourites are lost.") + bilan)) return;
+        "\n" + p.remplacer.length + L(" nouvelle(s) annonce(s), modifiées ou non. L'ancienne est supprimée ensuite si elle est encore sur Vinted. Vues et favoris sont perdus.", " new listing(s), edited or not. The old one is then deleted if it is still on Vinted. Views and favourites are lost.") +
+        (p.vacances.length ? "\n\n" + L("Vérifie que le mode vacances est bien coupé sur : ", "Check that holiday mode is off on: ") + p.vacances.join(", ") + L(". Scalency n'a pas encore relu ces comptes.", ". Scalency has not read these accounts again yet.") : "") + bilan)) return;
       b.disabled = true;
       return api("POST", "/api/a-verifier/envoi", { ids: p.remplacer.map(function (x) { return x.id; }) }).then(function () {
         toast(L("C'est parti. Les annonces partent peu à peu, compte par compte.", "On its way. Listings go out gradually, account by account."), 7000); enCours = true; charger();

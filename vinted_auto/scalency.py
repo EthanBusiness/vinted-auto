@@ -170,6 +170,14 @@ def demandes_actives(compte_id):
     return tout_lire("/jobs", {"account_id": compte_id, "scope": "active"}, max_pages=10)
 
 
+def supprimees(compte_id) -> set:
+    """Numéros des annonces dont la suppression est faite : Scalency les montre encore « active » ou « inactive » jusqu'à
+    sa prochaine lecture du dressing."""
+    return {str(j.get("new_item_id") or j.get("item_id")) for j in
+            tout_lire("/jobs", {"account_id": compte_id, "type": "delete", "status": "done"}, max_pages=5)
+            if j.get("type", "delete") == "delete" and j.get("status", "done") == "done"}
+
+
 def publier(annonce: dict, essai=False, essais=4):
     corps = dict(annonce)
     if essai:

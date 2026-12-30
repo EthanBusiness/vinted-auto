@@ -300,15 +300,13 @@ _verrou_envoi = threading.Lock()
 PAS_ICI = "pas faite avec Vinted Auto, description inconnue : ouvre « Modifier » une fois pour la refaire"
 
 
-def _en_vacances(compte_id: str) -> bool:
-    """Il reste surtout des annonces masquées : une nouvelle serait refusée ou masquée par Vinted. (Scalency laisse parfois
-    quelques annonces « actives » pendant les vacances : relevé le 29/12/2026, 8 sur une centaine.) Celles déjà supprimées,
-    que Scalency montre encore masquées un moment, ne comptent pas : un dressing vidé n'est pas en vacances."""
+def _peut_etre_vacances(compte_id: str) -> bool:
+    """Scalency ne donne pas l'état du mode vacances par son API : on le devine aux annonces encore masquées à sa dernière
+    lecture du dressing, qui peut dater de plusieurs heures. C'est donc un rappel dans la confirmation, jamais un blocage
+    (Ethan, 30/12/2026 : comptes sortis des vacances, mais toujours refusés)."""
     actives = scalency.tout_lire("/items", {"account_id": compte_id, "status": "active"}, max_pages=1)
     visibles = {str(x.get("id")) for x in actives if x.get("status") == "active"}
-    parties = {str(j.get("new_item_id") or j.get("item_id")) for j in
-               scalency.tout_lire("/jobs", {"account_id": compte_id, "type": "delete", "status": "done"}, max_pages=5)}
-    masquees = {l["id"] for l in (modifier._cache().get(compte_id) or {}).get("lignes") or []} - visibles - parties
+    masquees = {l["id"] for l in (modifier._cache().get(compte_id) or {}).get("lignes") or []} - visibles - scalency.supprimees(compte_id)
     return len(visibles) < min(len(masquees), 50)
 
 
@@ -340,9 +338,10 @@ def _etat(l: dict) -> tuple:
 
 
 def plan() -> dict:
-    """Ce que ferait le bouton : {"remplacer", "bloquees" (avec la raison), "parties" (déjà renvoyées)}.
+    """Ce que ferait le bouton : {"remplacer", "bloquees" (avec la raison), "parties" (déjà renvoyées),
+    "vacances" (comptes à vérifier)}.
     « id » : n° de la modification, ou « v » + n° Vinted si l'annonce n'a jamais été ouverte dans « Modifier »."""
-    p, vacances = {"remplacer": [], "bloquees": [], "parties": 0}, {}
+    p, vacances = {"remplacer": [], "bloquees": [], "parties": 0, "vacances": []}, {}
     for r in liste()["lignes"]:
         if not r["validee_le"]:
             continue
@@ -355,11 +354,10 @@ def plan() -> dict:
             p["parties"] += 1
             continue
         x = {"id": str(a["id"]) if a else "v" + l["id"], "titre": l["titre"], "compte": l["compte"]}
-        if not pb:
-            if l["compte_id"] not in vacances:
-                vacances[l["compte_id"]] = _en_vacances(l["compte_id"])
-            pb = ["compte encore en mode vacances d'après Scalency"] if vacances[l["compte_id"]] else []
+        if not pb and l["compte_id"] not in vacances:
+            vacances[l["compte_id"]] = l["compte"] if _peut_etre_vacances(l["compte_id"]) else ""
         p["bloquees" if pb else "remplacer"].append(dict(x, raison=", ".join(pb)) if pb else x)
+    p["vacances"] = [c for c in vacances.values() if c]
     return p
 
 
