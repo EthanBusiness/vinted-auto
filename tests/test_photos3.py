@@ -176,8 +176,9 @@ def test_photo3_objet_change_de_point_de_vue_pas_l_article():
         textes = set()
         for graine in range(1, 9):
             _, dos = atelier.construire_prompts(analyse, FICHE, atelier.compte_photos(analyse, SCENE), graine)
-            envoi = atelier.prompt_api(dos, ["article", "photo1"], atelier.SUITE_DOS if atelier.est_retouche(dos) else atelier.SUITE_VUE)
-            assert "CHANGEMENT DE POINT DE VUE" in envoi and "UNE SEULE PERSPECTIVE" in envoi and "REPÈRE" in envoi
+            envoi = atelier.prompt_api(dos, ["photo1", "article"], atelier.SUITE_DOS if atelier.est_retouche(dos) else atelier.SUITE_VUE)
+            assert "CHANGEMENT DE POINT DE VUE" in envoi and "UNE SEULE PERSPECTIVE" in envoi and "LA PIÈCE où se passe la photo" in envoi
+            assert "ET AUCUNE AUTRE" in envoi and "jointe en dernier" not in envoi and "DERNIÈRE IMAGE" not in envoi
             for interdit in ("RETOUCHE de la 1re", "BASE À RETOUCHER", "même point de vue,", "fais-le pivoter", "Tout y reste",
                              "exactement celui de la 1re", "reste de la photo est inchangé", "base à retoucher"):
                 assert interdit not in envoi, (analyse, interdit)

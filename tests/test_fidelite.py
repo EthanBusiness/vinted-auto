@@ -65,4 +65,21 @@ atelier.creer_photos_auto(aid)
 assert [o[-5:] for o, _ in i1] == [b"scene", b"a.jpg", b"b.jpg"] and "IMAGE 1 : le logement" in p1 and "IMAGES 2 à 3 : L'ARTICLE" in p1
 assert len(i3) == 3 and i3[2][0].startswith(b"\x89PNG") and "IMAGES 1 à 2 : L'ARTICLE" in p3 and "IMAGE 3 : la 1re photo" in p3
 print("  ✔ 2. Les numéros correspondent aux images vraiment envoyées (photo 1 et photo 3)")
+
+# Objet (tapis du 30/12) : photo 1 en tête, photos d'avis jamais envoyées pour la photo 3 (l'IA recopiait le salon du client)
+from vinted_auto import avis  # noqa: E402
+import vinted_auto.gemini as gemini  # noqa: E402,F401
+for urls_avis, attendu in (({U[1]}, [b"a.jpg"]), (set(U), []), (set(), [b"a.jpg", b"b.jpg"])):
+    avis.urls = lambda fiche, u=urls_avis: u
+    db.ex("UPDATE produits SET analyse = ? WHERE id = ?", (json.dumps({"type": "objet", "famille": "maison_deco",
+          "presentation": "objet_seul", "fond_compte": True, "description_visuelle": "tapis"}), pid))
+    db.ex("UPDATE annonces SET titre_base = 'Tapis' WHERE id = ?", (aid,))
+    atelier.refaire_photos(aid)
+    vus.clear()
+    atelier.creer_photos_auto(aid)
+    (p1, i1), (p3, i3) = vus
+    assert [o[-5:] for o, _ in i1] == [b"scene", b"a.jpg", b"b.jpg"]              # photo 1 : toutes les photos choisies
+    assert i3[0][0].startswith(b"\x89PNG") and [o[-5:] for o, _ in i3[1:]] == attendu, urls_avis
+    assert "IMAGE 1 : la 1re photo de l'annonce, LA PIÈCE" in p3 and ("L'ARTICLE À VENDRE" in p3) == bool(attendu)
+print("  ✔ 3. Objet : la photo 3 part de la pièce de la photo 1, sans les photos d'avis")
 print("  TOUT EST OK")

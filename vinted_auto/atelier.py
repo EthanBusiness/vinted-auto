@@ -1559,10 +1559,13 @@ PHOTO3 = ("C'est la 3e photo de l'annonce : une RETOUCHE de la 1re photo (jointe
 # Photo 3 d'un article posé, accroché ou montré de près : c'est la personne qui se déplace, jamais l'article qui pivote seul
 # dans un décor figé (retour d'Ethan du 2026-12-30 : rideau de four tourné vers la gauche, four resté de face).
 PHOTO3_VUE = (
-    "C'est la 3e photo de l'annonce : une NOUVELLE PHOTO prise quelques secondes après la 1re (jointe en dernier), au même endroit, "
+    "C'est la 3e photo de l'annonce : une NOUVELLE PHOTO prise quelques secondes après la 1re photo de l'annonce (jointe), au même endroit, "
     "par la même personne, qui a fait un ou deux pas. CHANGEMENT DE POINT DE VUE : c'est le TÉLÉPHONE qui a bougé. L'article et tout "
     "ce qui l'entoure n'ont pas bougé d'un centimètre.\n"
     "{deplacement}\n"
+    "LA PIÈCE EST CELLE DE LA 1re PHOTO DE L'ANNONCE, ET AUCUNE AUTRE : même sol, mêmes murs, mêmes meubles, mêmes plantes, mêmes "
+    "objets. Les autres photos jointes montrent l'article chez quelqu'un d'autre ou en boutique : ne reprends ni leur pièce, ni leur "
+    "sol, ni leurs meubles, ni leur cadrage, même si leur point de vue ressemble à celui demandé.\n"
     "UNE SEULE PERSPECTIVE POUR TOUTE L'IMAGE : le meuble, l'appareil, le mur, le sol et l'article sont vus depuis cette "
     "nouvelle position, tous ensemble et du même angle. Si l'article paraît de biais, son support l'est exactement autant : "
     "leurs bords, leurs poignées et leurs lignes fuient dans la même direction. Les objets proches et ceux du fond se décalent "
@@ -1603,7 +1606,9 @@ ENTETE3 = ["Les images jointes : les photos du PRODUIT (seulement pour le reprod
            "photo de l'annonce, qui est la base à retoucher. S'il y a un tableau des tailles ou une image avec du texte, "
            "ignore-la."]
 # Même chose quand la photo 3 est une nouvelle prise de vue (point de vue changé, ou bijou reposé sur un meuble)
-ENTETE3_VUE = [ENTETE3[0].replace("qui est la base à retoucher", "qui montre l'endroit, les objets autour et la lumière à garder")]
+ENTETE3_VUE = ["Les images jointes : la 1re photo de l'annonce (celle qui vient d'être créée), qui donne la PIÈCE, les objets autour et la "
+               "lumière à garder ; s'il y en a d'autres, ce sont des photos du PRODUIT, seulement pour le reproduire fidèlement. S'il y a un "
+               "tableau des tailles ou une image avec du texte, ignore-la."]
 
 
 def _nom_produit(analyse, fiche):
@@ -1988,9 +1993,10 @@ PHOTOS_EN_COURS = set()             # annonces dont les photos automatiques sont
 SUITE_DOS = ("\nLA DERNIÈRE IMAGE JOINTE est la 1re photo de cette annonce : c'est la base à RETOUCHER. Tout y reste "
              "identique (décor, objets, lumière, personne, coiffure, tenue, cadrage) ; seul le produit change d'angle comme "
              "demandé ci-dessus. Les autres images jointes servent à vérifier que le produit reste fidèle.")
-SUITE_VUE = ("\nLA DERNIÈRE IMAGE JOINTE est la 1re photo de cette annonce : elle montre l'endroit, les objets autour et la lumière à "
-             "garder, PAS une image à retoucher. Refais toute l'image depuis le nouveau point de vue demandé ci-dessus : le décor et "
-             "l'article changent d'angle ENSEMBLE. Les autres images jointes servent à vérifier que le produit reste fidèle.")
+SUITE_VUE = ("\nL'IMAGE 1 est la 1re photo de cette annonce : la nouvelle photo est prise DANS CETTE PIÈCE-LÀ. Ce n'est PAS une image à "
+             "retoucher. Refais toute l'image depuis le nouveau point de vue demandé ci-dessus : le décor et "
+             "l'article changent d'angle ENSEMBLE. Avant de rendre l'image, compare avec l'IMAGE 1 : un acheteur doit reconnaître au premier "
+             "coup d'œil la même pièce (sol, murs, meubles, plantes, objets). Si le décor vient d'une autre image, recommence.")
 
 
 def est_retouche(prompt_dos: str) -> bool:
@@ -2023,7 +2029,7 @@ def prompt_api(prompt: str, roles: list, consigne: str = "") -> str:
         lignes.append(f"- {_nos(par_role['photo1'])} : la 1re photo de l'annonce, " + (
             "BASE À RETOUCHER : même scène, même lumière, et le même article, simplement tourné avec la personne qui le porte."
             if est_retouche(prompt) else
-            "REPÈRE pour l'endroit, les objets autour et la lumière. Ne recopie ni son cadrage ni son point de vue."))
+            "LA PIÈCE où se passe la photo : même sol, mêmes murs, mêmes meubles, mêmes objets, même lumière. Seul le point de vue change."))
     return prompt + consigne + "\n\n" + "\n".join(lignes) + "\n\n" + CONTROLE_FINAL
 
 
@@ -2091,6 +2097,13 @@ def creer_photos_auto(annonce_id: int):
             roles = ["article" if "article" in nom else "logement" for nom, _ in fichiers]
             produit = [(o, gemini.type_image(o)) for nom, o in fichiers if "article" in nom] or images
             roles3 = (["article"] * len(produit) if "article" in roles else roles) + ["photo1"]
+            nouvelle_vue = not est_retouche(a["prompt_dos"])
+            if nouvelle_vue:
+                # Nouvelle prise de vue : la photo 1 passe en tête, et les photos d'avis ne partent plus. Elles montrent l'article dans
+                # le salon d'un client, déjà vu de biais : l'IA les recopiait avec leur décor (tapis du 30/12). La photo 1, faite à partir
+                # d'elles, montre déjà le vrai article.
+                produit = [(o, gemini.type_image(o)) for nom, o in fichiers if "article" in nom and "avis" not in nom]
+                roles3 = ["photo1"] + ["article"] * len(produit)
             consigne = ""
             if a.get("consigne_photos"):
                 consigne = ("\nCORRECTION DEMANDÉE (une 1re version a été refusée à la vérification) : " + a["consigne_photos"] +
@@ -2103,8 +2116,9 @@ def creer_photos_auto(annonce_id: int):
                 cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "face", face, _ext(face))
             if not a["photo_dos"]:
-                dos = moteur.generer_image(prompt_api(a["prompt_dos"], roles3, consigne + (SUITE_DOS if est_retouche(a["prompt_dos"]) else SUITE_VUE)),
-                                           produit + [(face, gemini.type_image(face))], modele)
+                photo1 = [(face, gemini.type_image(face))]
+                dos = moteur.generer_image(prompt_api(a["prompt_dos"], roles3, consigne + (SUITE_VUE if nouvelle_vue else SUITE_DOS)),
+                                           photo1 + produit if nouvelle_vue else produit + photo1, modele)
                 cout += moteur.prix(modele)
                 enregistrer_photo(annonce_id, "dos", dos, _ext(dos))
             db.ajouter_cout(cout, f"photos {nom_moteur} annonce {annonce_id}")
@@ -3127,7 +3141,7 @@ def reparer_tailles_en_attente():
             db.maj("annonces", a["id"], erreur="À compléter : " + ", ".join(verifier(a)))
 
 
-VERSION_PROMPTS = "4.46.0"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
+VERSION_PROMPTS = "4.52.0"    # à changer quand les consignes des photos changent : les annonces sans photo sont mises à jour
 
 
 def prompts_3_photos() -> int:
