@@ -36,12 +36,13 @@ def variante_sure(p: dict):
 
 
 class Catalogue:
-    """Retrouve la fiche Shein (goods_id) et la variante d'une vente."""
+    """Retrouve la fiche Shein (ou Temu : boutique="temu") et la variante d'une vente."""
 
-    def __init__(self, achetes: list):
+    def __init__(self, achetes: list, boutique: str = "shein"):
+        self.boutique = boutique
         self.produits, self.par_sku, self.par_gid = {}, defaultdict(list), defaultdict(list)
         for p in db.q("SELECT id, lien, goods_id, sku, donnees, taille_demandee FROM produits WHERE brouillon = 0"):
-            if atelier.boutique(p["lien"] or "") != "shein":
+            if atelier.boutique(p["lien"] or "") != boutique:
                 continue
             p["goods_id"] = p["goods_id"] or atelier.goods_id_de(p["lien"])
             self.produits[p["id"]] = p
@@ -58,7 +59,7 @@ class Catalogue:
     def article(self, v: dict, choix: dict) -> dict:
         """{gid, variante, variante_id, variantes (à proposer)}"""
         lien = choix.get("lien") or v["lien"]
-        gid = atelier.goods_id_de(lien) if atelier.boutique(lien) == "shein" else ""
+        gid = atelier.goods_id_de(lien) if atelier.boutique(lien) == self.boutique else ""
         sn = compta._sn(v["sku"])
         exact = None if choix.get("lien") else self.produits.get(self.par_vinted.get(v["vinted_id"] or "-"))
         candidats = [exact] if exact else [] if choix.get("lien") else (self.par_sku.get(sn) if sn else None) or self.par_gid.get(gid) or []

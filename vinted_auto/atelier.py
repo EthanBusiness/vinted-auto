@@ -106,6 +106,11 @@ def lien_shein_reel(lien: str) -> str:
     return lien
 
 
+def lien_temu(gid: str) -> str:
+    """La fiche Temu d'un article dont on ne connaît que le numéro."""
+    return f"https://www.temu.com/fr/goods.html?goods_id={gid}"
+
+
 def lien_propre(lien: str) -> str:
     if boutique(lien) == "shein":
         lien = lien_shein_reel(lien)
@@ -290,7 +295,7 @@ def nettoyer_fiche(d: dict) -> dict:
         "description": s(d.get("description"), 3000),
     }
     variantes, vus = [], set()
-    for v in (d.get("variantes") or [])[:60]:
+    for v in (d.get("variantes") or [])[:200]:           # Temu : couleurs × tailles
         if isinstance(v, dict) and str(v.get("nom") or "").strip() and str(v.get("nom")).strip() not in vus:
             nom = s(v.get("nom"), 60).strip()
             vus.add(nom)
@@ -532,6 +537,9 @@ def recevoir_fiche(produit_id: int, donnees: dict):
     gardees = [u for u in ancienne.get("photos_choisies") or [] if u in encore]
     if gardees and fiche["goods_id"] == ancienne.get("goods_id"):
         fiche["photos_choisies"] = gardees
+    if boutique(p["lien"]) == "temu" and not goods_id_de(p["lien"]) and goods_id_de(fiche["lien"]):
+        # Lien court partagé depuis l'appli : on garde l'adresse de la fiche, le numéro sert à repérer les doublons
+        db.maj("produits", produit_id, lien=lien_propre(fiche["lien"]))
     db.maj("produits", produit_id, statut="lu", erreur="", donnees=fiche,
            goods_id=fiche["goods_id"] or p["goods_id"], sku=fiche["sku"])
     if p.get("brouillon"):

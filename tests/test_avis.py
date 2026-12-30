@@ -114,7 +114,22 @@ avis.demander(pid, "")
 avis.recevoir(avis.a_lire("3.11.0")[0]["avis"], {"photos": []})
 assert "Aucune photo" in avis.pour_fiche(f)["lectures"][""]["message"]
 pid, f = produit("7", [], lien="https://www.temu.com/x-g-{}.html")
-assert avis.pour_fiche(f) == {}
-refuse(avis.demander, pid, mot="Shein")
-ok("Aucun avis avec photo : c'est dit ; Temu : pas proposé")
+avis.demander(pid, "")
+assert avis.a_lire("3.13.0") == [] and "3.14" not in str(avis.a_lire("3.14.0")) and avis.pour_fiche(f)["boutique"] == "Temu"
+ok("Aucun avis avec photo : c'est dit ; Temu : seulement avec l'extension 3.14")
+
+# ---- Temu : couleur et taille dans la même variante
+ia.trier_photos_avis = faux_tri
+T = lambda nom, achat: dict(P(nom, achat), url=f"https://img.kwcdn.com/{nom}.webp")
+pid, f = produit("601099512345678", [V("Noir / M", "https://i/n.jpg"), V("Noir / L", "https://i/n.jpg"), V("Rouge / M", "https://i/r.jpg")], lien="https://www.temu.com/fr/x-g-{}.html")
+avis.demander(pid, "Noir / M")
+assert avis.a_lire("3.13.0") == []
+job = avis.a_lire("3.14.0")[0]
+assert job["noms"] == ["Noir"] and avis.pour_fiche(f)["cles"] == {"Noir / M": "Noir", "Noir / L": "Noir", "Rouge / M": "Rouge"}
+avis.recevoir(job["avis"], {"photos": [T("n1", "Couleur: Noir, Taille: L"), T("n2", "Couleur: Noir, Taille: M"), T("r", "Couleur: Rouge, Taille: M"),
+                                       P("shein", "Couleur: Noir"), {"url": "https://kwcdn.com.pirate.net/x.jpg", "achat": "Couleur: Noir"}]})
+l = avis.pour_fiche(f)["lectures"]["Noir"]
+assert noms(l["memes"]) == ["n1", "n2"] and noms(l["autres"]) == ["r"], l
+assert "« Noir »" in vus[-1][2][1] and "€" not in vus[-1][2][1] and vus[-1][2][2] == ["Rouge"], vus[-1][2]
+ok("Temu : toutes les tailles de la même couleur, jamais une autre ; adresses hors Temu refusées")
 print("\nTout est bon.")
