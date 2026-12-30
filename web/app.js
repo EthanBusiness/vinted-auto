@@ -1371,6 +1371,7 @@ function blocPhotos(a, opts) {
   var info = estObjet ? '<p class="aide">' + (a.fond_compte ? L("Photographié dans le décor du compte.", "Photographed in the account's setting.") : L("Photographié dans sa propre mise en situation (sans le décor du compte).", "Photographed in its own setting (without the account's background).")) +
     (envoyee ? "" : ' <button class="petit" data-fond-compte="' + (a.fond_compte ? "0" : "1") + '">' + (a.fond_compte ? L("Mise en situation propre", "Own setting") : L("Mettre dans le décor du compte", "Use the account's setting")) + "</button>") + "</p>" : "";
   if (a.style_photo === "autre" && a.porteur) info += '<p class="aide">' + L("Porté par ", "Worn by ") + esc(a.porteur) + "</p>";
+  if (estObjet && a.usage) info += '<p class="aide">' + L("Compris par l'IA : ", "Understood by the AI: ") + esc(a.usage) + (a.style_photo === "objet" && a.utilisateur ? " " + L("Montré avec ", "Shown with ") + esc(a.utilisateur) : "") + "</p>";
   var manuel = '<h3>① ' + L("Images à mettre dans Gemini", "Images to add in Gemini") + '</h3><div class="images-compte">' + vignettes + "</div>" +
     (envoyee ? "" : '<div class="ligne" style="margin-top:8px">' + boutons + "</div>" +
       (deja ? '<p class="aide ok">' + L("Photos du produit déjà téléchargées (pour un autre compte) : prends seulement le fond de ce compte.", "Product photos already downloaded (for another account): just get this account's background.") + "</p>" : "") +

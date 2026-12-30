@@ -90,6 +90,7 @@ def json_annonce(a: dict, detail=False) -> dict:
             "famille_libelle": ia.FAMILLES.get(analyse.get("famille") or "vetement", ia.FAMILLES["autre"])[0],
             "style_photo": atelier.style_de(analyse),
             "porteur": analyse.get("porteur") or "",
+            "usage": analyse.get("usage") or "", "utilisateur": analyse.get("utilisateur") or "",
             "photos_auto_en_cours": a["id"] in atelier.PHOTOS_EN_COURS,
             "fond_compte": atelier.utilise_fond_compte(analyse),
             "fond_compte_manuel": bool(analyse.get("fond_compte_manuel")),

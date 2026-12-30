@@ -35,6 +35,8 @@ Tu colles un lien Shein ou Temu (et tu choisis la taille), le site te donne : la
   ChatGPT les crée tout seul.
   Vêtements et chaussures portés : la photo est cadrée de près sur l'article (il remplit 70 à 80 % de l'image), dans le décor du
   compte qu'on aperçoit à peine autour.
+  Objets : l'IA comprend à quoi sert l'article (nom, fiche et photos choisies) et le montre en train de servir : un chat dans le
+  canapé pour chat, des mains qui utilisent l'ustensile, la lampe allumée. Chaque compte garde toujours le même animal.
 - **Publication** : interrupteur en haut. « Manuelle » = bouton « Publier » ; « Auto » = l'annonce part dès que ses photos sont faites.
 - **Plusieurs comptes** : même produit, mais titre, description et photos différents sur chaque compte.
 - **Comptes** : état réel (lu dans Scalency toutes les 10 minutes) et identité du compte : un fond pour les vêtements
