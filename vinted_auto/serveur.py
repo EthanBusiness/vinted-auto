@@ -576,10 +576,7 @@ def r_annonce_modifier(h, id_):
         atelier.appliquer_taille(a["id"], str(d["taille"]))
     elif "catalog_id" in champs:
         atelier.appliquer_taille(a["id"], a["taille"])
-    if "catalog_id" in champs or "taille" in d:
-        atelier.remplir_attributs(a["id"])
-    if "size_id" in d and d["size_id"]:
-        db.maj("annonces", a["id"], size_id=int(d["size_id"]))
+    # Juste après la taille (qui réécrit le texte) et avant l'IA : un texte tapé à la main n'est jamais perdu si elle échoue
     textes = {}
     if d.get("titre"):
         textes["titre"] = str(d["titre"])[:100]
@@ -587,6 +584,10 @@ def r_annonce_modifier(h, id_):
         textes["description"] = str(d["description"])[:2000]
     if textes:
         db.maj("annonces", a["id"], **textes)
+    if "catalog_id" in champs or "taille" in d:
+        atelier.remplir_attributs(a["id"])
+    if "size_id" in d and d["size_id"]:
+        db.maj("annonces", a["id"], size_id=int(d["size_id"]))
     a = _annonce(id_)
     if a["statut"] == "echec" and not atelier.verifier(a):
         db.maj("annonces", a["id"], statut="prete", erreur="")

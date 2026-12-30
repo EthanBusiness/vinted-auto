@@ -78,10 +78,14 @@ def carte_verif(a: dict) -> dict:
     mesures = atelier.mesures_variante(fiche, v) if v else ""
     garder = ("id", "produit_id", "statut", "titre", "description", "prix", "taille", "compte", "type", "photo_face",
               "photo_zoom", "photo_dos", "images_article", "lien", "catalogue", "prix_achat", "variante", "verif", "verif_note",
-              "erreur", "attributs_libelles", "color_ids")
+              "erreur", "attributs_libelles", "color_ids", "catalog_id", "taille_requise")
     r = {k: d.get(k) for k in garder}
     r["variante_auto"] = (p.get("variante_auto_faite") or "") if p else ""
     r["mesures"] = mesures
+    # Pour changer la taille d'un clic : les tailles de la fiche, et celles qui sont aussi la variante achetée
+    r["tailles"] = [t["taille"] for t in fiche.get("tailles") or [] if t.get("taille")]
+    noms_variantes = {x.get("nom") for x in fiche.get("variantes") or []}
+    r["tailles_variantes"] = [t for t in r["tailles"] if t in noms_variantes]
     r["photos_auto_en_cours"] = a["id"] in atelier.PHOTOS_EN_COURS
     # Pour l'onglet « Vérification » : les photos dans l'ordre de Vinted, les fonds du compte, et la fiche boutique
     r["photos"] = atelier.noms_photos(a)
