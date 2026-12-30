@@ -69,6 +69,7 @@ function shein(req, res) {
     p.on("pageerror", e => erreurs.push(e.message));
     await p.goto(url + "#ajouter");
     await jusqua(() => p.evaluate(() => !!document.documentElement.getAttribute("data-extension-vinted")), "extension détectée");
+    await p.uncheck("#toutSeul");      // choix à la main (le choix automatique est dans test_recherche.js)
     await p.fill("#lien", `https://fr.shein.com/Bougies-p-${GID}.html`);
     await p.press("#lien", "Enter");
     await p.waitForSelector(".lien-prep .avis-shein", { timeout: 60000 });

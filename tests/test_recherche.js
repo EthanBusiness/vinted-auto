@@ -148,14 +148,18 @@ function boutique(req, res) {
     SHEIN[5002][0] = "Griffoir que je veux";
     await p.waitForSelector(".lien-prep .variantes", { timeout: 60000 });
     exiger(await p.isChecked("#toutSeul"), "choix automatique pas coché d'office");
+    // Il choisit la variante : aucune photo ne lui est demandée
+    await p.click('.lien-prep [data-variante="Gris"]');
+    await p.waitForSelector('.lien-prep [data-variante="Gris"].actif');
+    exiger(/tu n'as rien à choisir/.test(await p.textContent(".photos-auto")) && !(await p.locator(".lien-prep [data-photo]").first().isVisible()), "des photos sont encore demandées");
     await p.waitForSelector('.cc[value="vt-2"]', { state: "attached" });
     await p.click('.cc[value="vt-2"]');
     await p.screenshot({ path: path.join(SORTIE, "recherche-lien-colle.png"), fullPage: true });
     await p.click("#go");
     await p.waitForURL(/#articles/);
     const c = await jusqua(async () => { const l = (await lire("api/annonces")).annonces.find(x => x.compte_id === "vt-2"); const d = await lire("api/annonces/" + l.id); return d.prompt_face && d; }, "lien collé rédigé", 120000);
-    exiger(c.variante === "Beige" && c.verdict.fidele === true && c.images_article.some(x => /avisb/.test(x)), JSON.stringify([c.variante, c.verdict, c.images_article]));
-    ok("Lien collé : avis lus, variante et photos choisies tout seul, sans rien demander");
+    exiger(c.variante === "Gris" && c.verdict && c.images_article.some(x => /avisg/.test(x)) && !c.images_article.some(x => /avisb|beige/.test(x)), JSON.stringify([c.variante, c.verdict, c.images_article]));
+    ok("Lien collé, variante choisie par Ethan : avis lus et photos de cette variante choisies tout seul, sans rien demander");
     if (erreurs.length) throw new Error("Erreurs JavaScript : " + erreurs.join(" | "));
     code = 0; console.log("\nTout est bon.");
   } catch (e) { console.error("\n✘ " + e.message); if (p) { await p.screenshot({ path: path.join(SORTIE, "recherche-echec.png"), fullPage: true }).catch(() => {}); console.error((await fetch(`http://localhost:${SITE}/api/recherche/1`).then(r => r.text()).catch(() => "")).slice(0, 2500)); } }

@@ -178,7 +178,7 @@ de chaque article, lentement exprès. La sélection se remplit au fur et à mesu
 
 ### Choix automatique de la variante et des photos
 
-Pour les articles choisis dans la recherche, et pour les liens collés (case cochée d'office en bas de « Nouvelle annonce ») : le logiciel
+Pour les articles choisis dans la recherche, et pour les liens collés (case cochée d'office en haut de « Nouvelle annonce » ; tu peux choisir la variante, les photos se choisissent quand même toutes seules) : le logiciel
 lit les avis, prend la variante la mieux photographiée (ou la tienne si tu l'as choisie), puis compare de très près les photos des
 clients à celles de l'annonce. Elles correspondent : il mélange les deux. Un écart, même petit : il ne prend que celles des clients.
 
