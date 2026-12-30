@@ -212,7 +212,7 @@ COLONNES_AJOUTEES = {
                  "remplace_vinted_id": "TEXT DEFAULT ''", "remplace_annonce_id": "INTEGER DEFAULT 0", "modif_etat": "TEXT DEFAULT ''",
                  "modif_info": "TEXT DEFAULT ''", "modif_ancienne": "TEXT DEFAULT '{}'", "modif_le": "REAL DEFAULT 0",
                  "photos_main": "INTEGER DEFAULT 0"},     # 1 = photos refaites à la main par l'employée (« Refaire moi-même »)
-    "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise / modification
+    "produits": {"ajoute_par": "TEXT DEFAULT ''",        # qui a ajouté le lien : admin / equipe / employee / remise / modification / ajout (multicompte.py)
                  "niche_de": "TEXT DEFAULT ''",          # clé du best-seller dont cet article est proche ('' = article nouveau)
                  "type_produit": "TEXT DEFAULT ''",      # vetement / objet / bijou
                  "type_manuel": "INTEGER DEFAULT 0",      # 1 = choisi à la main (l'IA ne le change plus)

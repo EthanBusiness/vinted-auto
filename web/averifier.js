@@ -32,8 +32,8 @@ function pageAVerifier() {
       (enModif ? ' · <span class="badge b-modif">' + L("modification en cours", "edit in progress") + "</span>" : "") + (l.souci ? ' · <span class="badge b-modif">' + souci(l) + "</span>" : "") + "</div>" +
       (l.depart ? '<div class="m"><span class="badge ' + (l.depart === "ouvrir" ? "b-modif" : "b-ok") + '">' + ({ prete: L("Prête à repartir", "Ready to go"), compte: L("Prête, compte bloqué pour l'instant", "Ready, account blocked for now"), partie: L("Déjà repartie ou en route", "Already sent or on its way") }[l.depart] || L("À ouvrir dans « Modifier »", "To open in “Edit”")) + "</span>" + (l.manque ? " " + esc(l.manque) : "") + "</div>" : "") +
       (l.info ? '<div class="m">' + esc(l.info) + "</div>" : "") + (l.note ? '<div class="m">' + esc(l.note) + "</div>" : "") + '<div class="zone"></div></div>' +
-      '<div class="ligne">' + (a ? '<button class="petit" data-modifier>' + (enModif ? L("Reprendre", "Resume") : L("Modifier", "Edit")) + '</button>' + (a.etat === "supprimee" ? "" : '<button class="petit" data-prix>' + L("Prix", "Price") + "</button>") : "") +
-      '<button class="petit' + (l.validee_le ? "" : " principal") + '" data-valider>' + (l.validee_le ? L("Remettre à vérifier", "Put back to check") : L("Valider", "Approve")) + "</button></div></div>";
+      '<div class="ligne">' + (a ? '<button class="petit" data-modifier>' + (enModif ? L("Reprendre", "Resume") : L("Modifier", "Edit")) + '</button>' + (a.etat === "supprimee" ? "" : '<button class="petit" data-prix>' + L("Prix", "Price") + "</button>") + '<button class="petit" data-ajouter>' + L("Ajouter sur d'autres comptes", "Add to other accounts") + "</button>" : "") +
+      '<button class="petit' + (l.validee_le ? "" : " principal") + '" data-valider>' + (l.validee_le ? L("Remettre à vérifier", "Put back to check") : L("Valider", "Approve")) + '</button></div><div class="zone large"></div></div>';
   }
   function nb(etats) { return lignes.filter(function (l) { return l.validee_le && etats.indexOf(l.depart) >= 0; }).length; }
   function dessiner() {
@@ -54,6 +54,7 @@ function pageAVerifier() {
         var ouvrir = function () { ouvrirModification(a.id, $("[data-modifier]", el), zone); };
         $("[data-modifier]", el).onclick = ouvrir; $("img, .vignette", el).onclick = ouvrir; $(".t", el).onclick = ouvrir;
         if ($("[data-prix]", el)) $("[data-prix]", el).onclick = function () { formulairePrix(a, zone, dessiner); };
+        $("[data-ajouter]", el).onclick = function () { panneauComptes($(".zone.large", el), "en-ligne", a.id); };
       }
       $("[data-valider]", el).onclick = function () {
         var b = this, validee = !l.validee_le; b.disabled = true;

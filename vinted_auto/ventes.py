@@ -452,6 +452,27 @@ def _copie_de_modification(pid: int) -> int:
                  "type_produit, type_manuel, prix_achat_manuel, 'remise', ?, ? FROM produits WHERE id = ?", (now, now, pid))
 
 
+def annonces_en_plus(pid: int, comptes: list, prix: float = 0, a_choisir: bool = False) -> dict:
+    """Ajoute une annonce par compte à un produit : texte et photos propres à chacune. prix : gardé tel quel (0 = calculé depuis Shein).
+    a_choisir : attend toujours le choix de la variante et des photos. -> {"ids", "statut", "produits" (fiches à lire)}"""
+    p = db.q1("SELECT * FROM produits WHERE id = ?", (pid,))
+    if p["statut"] != "lu":
+        statut = "lecture"
+    elif a_choisir or atelier.besoin_variante(json.loads(p["donnees"] or "{}"), atelier.demande_du_produit(p)):
+        statut = "variante"
+    else:
+        statut = "generation"
+    n0 = db.q1("SELECT COALESCE(MAX(variation), -1) + 1 AS n FROM annonces WHERE produit_id = ?", (pid,))["n"]
+    now = time.time()
+    ids = [db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, prix, prix_manuel, cree, maj) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                 (pid, c, statut, n0 + i, prix or 0, 1 if prix else 0, now, now)) for i, c in enumerate(comptes)]
+    if statut == "generation":
+        atelier.lancer(atelier.generer, pid, ids)
+    if statut == "lecture" and p["statut"] == "erreur":
+        db.maj("produits", pid, statut="lecture", erreur="")
+    return {"ids": ids, "statut": statut, "produits": [{"id": pid, "lien": p["lien"]}] if statut == "lecture" else []}
+
+
 def remettre(cle: str, comptes: list) -> dict:
     """Met l'article sur d'autres comptes : nouvelles annonces du même produit (texte et photos propres à chaque compte)."""
     if not comptes:
@@ -470,26 +491,10 @@ def remettre(cle: str, comptes: list) -> dict:
     if ligne["modif"]:
         pid = _copie_de_modification(ligne["modif"]["produit_id"])
     if pid and db.q1("SELECT id FROM produits WHERE id = ?", (pid,)):
-        p = db.q1("SELECT * FROM produits WHERE id = ?", (pid,))
-        fiche = json.loads(p["donnees"] or "{}")
-        if p["statut"] != "lu":
-            statut = "lecture"
-        elif atelier.besoin_variante(fiche, atelier.demande_du_produit(p)):
-            statut = "variante"
-        else:
-            statut = "generation"
-        n0 = db.q1("SELECT COALESCE(MAX(variation), -1) + 1 AS n FROM annonces WHERE produit_id = ?", (pid,))["n"]
-        now = time.time()
-        ids = [db.ex("INSERT INTO annonces(produit_id, compte_id, statut, variation, prix, prix_manuel, cree, maj) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                     (pid, c, statut, n0 + i, ligne["prix_copie"] or 0, 1 if ligne["prix_copie"] else 0, now, now)) for i, c in enumerate(nouveaux)]
-        if statut == "generation":
-            atelier.lancer(atelier.generer, pid, ids)
-        if statut == "lecture" and p["statut"] == "erreur":
-            db.maj("produits", pid, statut="lecture", erreur="")
-        produits = [{"id": pid, "lien": p["lien"]}] if statut == "lecture" else []
-        return {"produit_id": pid, "nombre": len(ids), "produits": produits,
-                "message": f"{len(ids)} annonce(s) en préparation" +
-                           (f", avec les {len(ligne['modif']['photos'])} photo(s) choisies dans ta modification." if ligne["modif"] else ".") + (" Choisis la variante dans Articles." if statut == "variante" else "")}
+        r = annonces_en_plus(pid, nouveaux, ligne["prix_copie"] or 0)
+        return {"produit_id": pid, "nombre": len(r["ids"]), "produits": r["produits"],
+                "message": f"{len(r['ids'])} annonce(s) en préparation" +
+                           (f", avec les {len(ligne['modif']['photos'])} photo(s) choisies dans ta modification." if ligne["modif"] else ".") + (" Choisis la variante dans Articles." if r["statut"] == "variante" else "")}
     lien = ligne.get("lien") or ""
     if not atelier.boutique(lien):
         raise ValueError("Scalency ne connaît pas le lien Shein ou Temu de cet article : ajoute-le à la main dans « Nouvelle annonce ».")

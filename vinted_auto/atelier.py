@@ -536,8 +536,8 @@ def recevoir_fiche(produit_id: int, donnees: dict):
            goods_id=fiche["goods_id"] or p["goods_id"], sku=fiche["sku"])
     if p.get("brouillon"):
         return          # lien en préparation (Nouvelle annonce) : la variante et les comptes se choisissent sur la page
-    if db.q1("SELECT 1 FROM annonces WHERE produit_id = ? AND remplace_vinted_id != ''", (produit_id,)):
-        # Modification d'une annonce en ligne : Ethan choisit toujours la variante ET les photos avant la rédaction
+    if p.get("ajoute_par") == "ajout" or db.q1("SELECT 1 FROM annonces WHERE produit_id = ? AND remplace_vinted_id != ''", (produit_id,)):
+        # Modification d'une annonce en ligne, ou son ajout sur d'autres comptes : Ethan choisit toujours la variante ET les photos avant la rédaction
         db.ex("UPDATE annonces SET statut = 'variante', erreur = '', maj = ? WHERE produit_id = ? "
               "AND statut IN ('lecture', 'echec', 'variante')", (time.time(), produit_id))
         return
@@ -2315,7 +2315,8 @@ def choisir_variante(produit_id: int, nom: str, photos_voulues=None) -> list:
     for a in db.q("SELECT * FROM annonces WHERE produit_id = ? AND statut IN ('a_photographier', 'prete', 'programmee', 'echec', 'annulee')",
                   (produit_id,)):
         champs = {"erreur": "" if a["erreur"].startswith(("Choisis la variante", "Photos auto")) else a["erreur"],
-                  "prix": a["prix"] if a["remplace_vinted_id"] else prix_vente(prix_achat_produit(p), regl)}
+                  # rédigée à l'instant (elle attendait ce choix) : son prix vient d'être posé
+                  "prix": a["prix"] if a["remplace_vinted_id"] or a["id"] in [x["id"] for x in en_attente] else prix_vente(prix_achat_produit(p), regl)}
         if ancienne != nom and noms[nom].get("image"):
             # Autre variante = autre aspect : les anciennes photos ne montrent plus le bon article
             champs.update(photo_face="", photo_dos="", photos_en_ligne=[], statut="a_photographier")

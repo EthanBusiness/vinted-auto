@@ -17,7 +17,7 @@ function pageSurVinted(h) {
   if (h && h.q && h.q.q != null) FV.q = h.q.q;
   var lignes = [], comptes = [], montrees = NB_VUES;
   function option(v, t, choisi) { return '<option value="' + esc(v) + '"' + (v === choisi ? " selected" : "") + ">" + esc(t) + "</option>"; }
-  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Toutes les annonces de tes comptes actifs. Clique sur une annonce pour la modifier.", "All the listings of your active accounts. Click a listing to edit it.") + '</p></div><button id="relireV">' + L("Actualiser", "Refresh") + "</button></div>" +
+  $("#page").innerHTML = '<div class="entete"><div class="etire"><h1>' + L("Articles", "Items") + '</h1><p class="sous-titre">' + L("Toutes les annonces de tes comptes actifs. Clique sur une annonce pour la modifier, ou ajoute-la sur d'autres comptes.", "All the listings of your active accounts. Click a listing to edit it, or add it to other accounts.") + '</p></div><button id="relireV">' + L("Actualiser", "Refresh") + "</button></div>" +
     basculeArticles("vinted") +
     '<div class="filtres"><input id="rv" type="search" placeholder="' + L("Chercher un SKU, un titre ou un numéro", "Search a SKU, a title or a number") + '" value="' + esc(FV.q) + '">' +
     '<select id="cv"><option value="">' + L("Tous les comptes", "All accounts") + "</option></select>" +
@@ -45,7 +45,7 @@ function pageSurVinted(h) {
       '<div style="min-width:0"><div class="t">' + esc(l.titre) + '</div><div class="m"><b>' + euros(l.prix) + "</b> · " + esc(l.compte) + " · " + l.vues + L(" vues", " views") + " · " + l.favoris + L(" favoris", " favourites") + (j != null ? " · " + j + L(" j", " d") : "") + "</div>" +
       '<div class="m"><span class="badge ' + (l.etat === "en_ligne" ? "b-ok" : "") + '">' + texteEtatVinted(l.etat) + "</span> " + (l.sku ? '<span class="sku">' + esc(l.sku) + "</span>" : '<span class="aide">' + L("SKU inconnu", "SKU unknown") + "</span>") + (l.variante ? " · " + esc(l.variante) : "") +
       (enModif ? ' · <span class="badge b-modif">' + L("modification en cours", "edit in progress") + "</span>" : "") + '</div><div class="zone"></div></div>' +
-      '<div class="ligne"><button class="petit principal" data-modifier="' + esc(l.id) + '">' + (enModif ? L("Reprendre", "Resume") : L("Modifier", "Edit")) + '</button><button class="petit" data-prix="' + esc(l.id) + '">' + L("Prix", "Price") + "</button></div></div>";
+      '<div class="ligne"><button class="petit principal" data-modifier="' + esc(l.id) + '">' + (enModif ? L("Reprendre", "Resume") : L("Modifier", "Edit")) + '</button><button class="petit" data-prix="' + esc(l.id) + '">' + L("Prix", "Price") + '</button><button class="petit" data-ajouter>' + L("Ajouter sur d'autres comptes", "Add to other accounts") + '</button></div><div class="zone large"></div></div>';
   }
   function dessiner() {
     if (!$("#listeV")) return;
@@ -59,6 +59,7 @@ function pageSurVinted(h) {
       $("[data-modifier]", el).onclick = ouvrir;
       $("img, .vignette", el).onclick = ouvrir; $(".t", el).onclick = ouvrir;
       $("[data-prix]", el).onclick = function () { formulairePrix(l, zone, dessiner); };
+      $("[data-ajouter]", el).onclick = function () { panneauComptes($(".zone.large", el), "en-ligne", vid); };
     });
   }
   var signature = "", enCours = false;

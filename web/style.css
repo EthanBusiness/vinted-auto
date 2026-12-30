@@ -550,3 +550,8 @@ kbd { font: 11px/1 monospace; border: 1px solid currentColor; border-radius: 4px
 @media (max-width: 640px) { .produit.sur-vinted { grid-template-columns: 60px 1fr; } .produit.sur-vinted > .ligne { grid-column: 1 / -1; } }
 .produit.sur-vinted.sans-annonce .t { cursor: default; }
 label.bouton { cursor: pointer; margin: 0; }
+.zone.large { grid-column: 1 / -1; min-width: 0; }
+.zone.large:empty { display: none; }
+.ajout-comptes { margin: 10px 0 16px; cursor: default; }
+.ajout-comptes .photos-shein img { width: 60px; height: 78px; }
+.produit a.t { display: block; color: inherit; }

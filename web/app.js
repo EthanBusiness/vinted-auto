@@ -385,7 +385,8 @@ var EVENEMENTS = {
   verif_signalee: ["⚑", "Signalée à Ethan", "Flagged to Ethan", "var(--rouge)"],
   tache_faite: ["☑️", "Tâche spéciale faite", "Special task done", "var(--vert)"],
   journee_finie: ["🏁", "Journée terminée", "Day done", "var(--vert)"],
-  remise: ["🏆", "Best-seller remis", "Best-seller re-posted", "var(--violet)"]
+  remise: ["🏆", "Best-seller remis", "Best-seller re-posted", "var(--violet)"],
+  ajout_comptes: ["➕", "Article ajouté sur d'autres comptes", "Item added to other accounts", "var(--accent)"]
 };
 function quiLibelle(qui, distance) {
   if (qui === "auto") return L("Automatique", "Automatic");
@@ -958,8 +959,8 @@ function pageArticles(h) {
         var a = p.a, err = p.annonces.filter(function (x) { return x.erreur; })[0];
         var attente = p.annonces.some(function (x) { return x.statut === "variante"; });
         return '<div class="produit"><input type="checkbox" class="coche" data-p="' + p.id + '"' + (coches[p.id] ? " checked" : "") + ">" +
-          (a.image ? '<img src="' + esc(a.image) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="vignette"></div>') +
-          '<div style="min-width:0"><div class="t">' + esc(a.titre) + '</div><div class="m">' + badgeType(a.type) + (a.variante ? " · " + esc(a.variante) : "") + (a.prix ? " · " + euros(a.prix) : "") + "</div>" +
+          '<a href="#article/' + a.id + '">' + (a.image ? '<img src="' + esc(a.image) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="vignette"></div>') + "</a>" +
+          '<div style="min-width:0"><a class="t" href="#article/' + a.id + '">' + esc(a.titre) + '</a><div class="m">' + badgeType(a.type) + (a.variante ? " · " + esc(a.variante) : "") + (a.prix ? " · " + euros(a.prix) : "") + "</div>" +
           (attente ? '<div class="alerte orange" style="margin:6px 0 0;padding:6px 10px">' + L("Choisis la variante achetée", "Choose the variant you bought") + ' <a href="#article/' + a.id + '">' + L("→ choisir", "→ choose") + "</a></div>" : "") +
           (err && !attente ? '<div class="erreur">' + esc(err.erreur) + "</div>" : "") +
           '<div class="annonces-mini">' + p.annonces.map(function (x) { return '<a href="#article/' + x.id + '" title="' + esc(x.compte) + '">' + esc(x.compte) + " " + badge(x.statut) + (x.modif ? ' <span class="badge b-modif">' + L("modification", "edit") + "</span>" : "") + "</a>"; }).join("") + "</div></div>" +
@@ -1052,8 +1053,9 @@ function pageArticle(h) {
     var html = '<div class="entete"><div class="etire" style="min-width:0"><h1 style="font-size:22px">' + esc(a.titre) + "</h1>" +
       '<p class="sous-titre">' + badge(a.statut) + " " + badgeType(a.type) + " · " + L("Compte", "Account") + " <b>" + esc(a.compte) + "</b>" + (a.compte_statut && !a.compte_publiable ? " " + badgeCompte(a.compte_statut) : "") +
       (a.lien ? ' · <a href="' + esc(a.lien) + '" target="_blank" rel="noopener">' + L("Fiche produit ↗", "Product page ↗") + "</a>" : "") + (a.cout_eur ? " · " + L("coût IA ", "AI cost ") + eurosPrecis(a.cout_eur) : "") + "</p></div>" +
+      (pleinAcces() ? '<button class="principal petit" id="ajouterComptes">' + L("Ajouter sur d'autres comptes", "Add to other accounts") + "</button> " : "") +
       '<button class="danger petit" id="supprProduit">' + L("Supprimer le produit", "Delete the product") + "</button></div>" +
-      (autres.length ? '<div class="annonces-mini" style="margin:-6px 0 16px"><span class="aide">' + L("Même produit sur :", "Same product on:") + "</span>" + autres.map(function (x) { return '<a href="#article/' + x.id + '">' + esc(x.compte) + " " + badge(x.statut) + "</a>"; }).join("") + "</div>" : "");
+      (autres.length ? '<div class="annonces-mini" style="margin:-6px 0 16px"><span class="aide">' + L("Même produit sur :", "Same product on:") + "</span>" + autres.map(function (x) { return '<a href="#article/' + x.id + '">' + esc(x.compte) + " " + badge(x.statut) + "</a>"; }).join("") + "</div>" : "") + '<div id="zoneComptes"></div>';
     if (a.modif) html += bandeauModif(a);
     if (a.statut === "bloquee") {
       var dispo = (ETAT.comptes || []).filter(function (c) { return c.publiable && c.id !== a.compte_id && !autres.some(function (x) { return x.compte === c.login; }); });
@@ -1214,6 +1216,10 @@ function pageArticle(h) {
       if (!confirm(L("Supprimer ce produit et ses annonces sur tous les comptes de la liste ?\nLes annonces en file Scalency en sont retirées. Rien n'est supprimé sur Vinted.", "Delete this product and its listings on every account from the list?\nListings in the Scalency queue are removed from it. Nothing is deleted on Vinted."))) return;
       api("POST", "/api/produits/" + a.produit_id + "/supprimer").then(function (r) { toast(r.message); location.hash = "#articles"; }).catch(function (e) { toast(e.message, 6000); });
     };
+    if ($("#ajouterComptes")) $("#ajouterComptes").onclick = function () {
+      if (resteAEnregistrer()) return toast(L("Enregistre d'abord tes changements (texte ou photos choisies).", "Save your changes first (text or chosen photos)."), 6000);
+      panneauComptes($("#zoneComptes"), "annonces", a.id);
+    };
     if ($("#relancer")) $("#relancer").onclick = function () {
       var b = this; b.disabled = true;
       api("POST", "/api/annonces/" + a.id + "/relancer").then(function (r) {
@@ -1230,7 +1236,7 @@ function pageArticle(h) {
   ETAT.minuteur = setInterval(function () {
     var actif = document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].indexOf(document.activeElement.tagName) >= 0;
     var st = ETAT.annonce && ETAT.annonce.statut;
-    if (!actif && !ETAT.choixEnCours && ["lecture", "generation", "programmee", "envoi", "en_file"].indexOf(st) >= 0) charger();
+    if (!actif && !ETAT.choixEnCours && !$("#zoneComptes .ajout-comptes") && ["lecture", "generation", "programmee", "envoi", "en_file"].indexOf(st) >= 0) charger();
   }, 5000);
 }
 
