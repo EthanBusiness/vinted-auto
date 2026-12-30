@@ -195,10 +195,10 @@ Onglet **À acheter** : les articles vendus dont le colis n'est pas prêt et que
 - **Peut-être déjà en stock** : un achat Shein plus vieux que la vente correspond. Clique « Il faut l'acheter » si tu ne l'as plus.
 - Après avoir payé : **J'ai payé : relire mes commandes Shein**, et les articles sortent de la liste.
 
-## Stock Shein (toi seul)
+## Stock (toi seul)
 
-Onglet **Stock Shein** : tu achètes après la vente, donc un article épuisé entre-temps t'oblige à annuler. Le logiciel relit
-tout seul la fiche Shein de tes articles en ligne et te montre ceux qui posent problème. **Rien n'est retiré ni changé sur
+Onglet **Stock** : tu achètes après la vente, donc un article épuisé entre-temps t'oblige à annuler. Le logiciel relit
+tout seul la fiche Shein ou Temu de tes articles en ligne et te montre ceux qui posent problème. **Rien n'est retiré ni changé sur
 Vinted tout seul** : tu décides.
 
 - **Épuisé** : l'article entier, ou seulement la variante que tu vends. **Fiche introuvable** : la page ne s'ouvre plus, à deux
@@ -214,8 +214,11 @@ Vinted tout seul** : tu décides.
   article dans Vinted Auto partent aussi du nouveau prix Shein.
 - **Vu** cache l'alerte tant que rien ne change. Pour un prix, le nouveau devient la référence.
 - **Rythme** : une fiche toutes les 5 minutes, chaque article environ une fois par jour, dans un Chrome ouvert avec l'extension
-  (3.10 conseillée : elle voit aussi les articles retirés de la vente). Si Shein demande une vérification, pause de 4 heures.
-- **Pas vérifiés** : les articles Temu et les annonces sans lien Shein connu (leur nombre est affiché).
+  (3.10 conseillée : elle voit aussi les articles retirés de la vente). Si Shein ou Temu demande une vérification,
+  pause de 4 heures pour cette boutique, l'autre continue.
+- **Temu** : il faut l'extension 3.14 et être connecté à temu.com dans le Chrome qui fait les tâches automatiques. Les prix Temu lus
+  ne comptent pas les frais d'importation, ajoutés au paiement.
+- **Pas vérifiées** : les annonces sans lien Shein ou Temu connu (leur nombre est affiché).
 - Variante inconnue : seul un article entièrement épuisé est signalé, rien n'est deviné.
 
 ## Envoi (toi seul)
@@ -292,7 +295,7 @@ comptes et annonces, et chaque modification envoyée sur GitHub arrive toute seu
 
 Le site fait seul, sans aucun PC : ventes (toutes les heures), comptes, suivi des publications, chauffage, textes et photos de l'IA.
 Ce qui passe par Shein, Temu ou la session Scalency demande un Chrome ouvert avec l'extension : fiches collées, commandes
-Shein, stock Shein, catégories, photos d'avis, « J'ai expédié ». Pour le confier au mini PC, toujours allumé :
+Shein, stock Shein et Temu, catégories, photos d'avis, « J'ai expédié ». Pour le confier au mini PC, toujours allumé :
 
 1. Sur le mini PC, dans Chrome : ouvre l'adresse en ligne (`….up.railway.app`), connecte-toi, page Extension, installe l'extension (3.14).
 2. En bas de cette page : **Ce PC fait les tâches automatiques**.
@@ -326,7 +329,7 @@ dans `VintedAuto-donnees\erreurs.log`.
 - Test de la comptabilité (faux Scalency) : `python tests/test_compta.py`.
 - Test de l'actualisation automatique : `python tests/test_actualisation.py` (serveur) et `node tests/test_achats.js` (extension).
 - Test de l'onglet À acheter : `python tests/test_panier.py` (règles) et `node tests/test_panier.js` (extension et faux Shein).
-- Test de l'onglet Stock Shein : `python tests/test_dispo.py` (règles) et `node tests/test_dispo.js` (extension et faux Shein).
+- Test de l'onglet Stock : `python tests/test_dispo.py` (règles) et `node tests/test_dispo.js` (extension et faux Shein).
 - Test du mode chauffage (limite par jour, redémarrage, pas de doublon) : `python tests/test_chauffage.py`.
 - Test de l'onglet Ma journée (vérification, signalements, sourcing) : `python tests/test_journee.py`.
 - Test des modifications d'un clic dans Vérification (Chromium) : `node tests/test_modif_verification.js`.

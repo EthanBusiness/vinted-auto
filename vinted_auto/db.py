@@ -105,14 +105,14 @@ CREATE TABLE IF NOT EXISTS envoi_faits (commande TEXT PRIMARY KEY, quand REAL);
 CREATE TABLE IF NOT EXISTS envoi_relectures (commande TEXT PRIMARY KEY, quand REAL);
 -- Variantes d'une fiche Shein (goods_id) lues par l'extension pour les articles qui ne viennent pas de Vinted Auto
 CREATE TABLE IF NOT EXISTS panier_fiches (goods_id TEXT PRIMARY KEY, variantes TEXT DEFAULT '[]', quand REAL);
--- Onglet « Stock Shein » : dernière lecture de la fiche des articles en ligne (dispo.py). premiers = prix de la 1re lecture ;
+-- Onglet « Stock » : dernière lecture de la fiche des articles en ligne (dispo.py). premiers = prix de la 1re lecture ;
 -- acceptes = nouveaux prix validés par Ethan ; masques = alertes déjà vues
 CREATE TABLE IF NOT EXISTS dispo (
     goods_id TEXT PRIMARY KEY, demande REAL DEFAULT 0, lu REAL DEFAULT 0, ratees INTEGER DEFAULT 0, ratee_le REAL DEFAULT 0,
     en_vente TEXT DEFAULT '', stock INTEGER, variantes TEXT DEFAULT '[]', premiers TEXT DEFAULT '{}',
     acceptes TEXT DEFAULT '{}', masques TEXT DEFAULT '{}'
 );
--- Changements de prix demandés par Ethan depuis « Stock Shein » (le dernier de chaque annonce). shein = prix d'achat qui les a motivés.
+-- Changements de prix demandés par Ethan depuis « Stock » (le dernier de chaque annonce). shein = prix d'achat qui les a motivés.
 -- etat : attente (pas encore envoyé à Scalency) / en_file / fait / echec
 CREATE TABLE IF NOT EXISTS dispo_prix (
     vinted_id TEXT PRIMARY KEY, cle TEXT, compte_id TEXT, prix REAL, shein REAL,
@@ -221,6 +221,7 @@ COLONNES_AJOUTEES = {
                  "variante_auto": "INTEGER DEFAULT 0",
                  "variante_auto_faite": "TEXT DEFAULT ''",   # variante choisie toute seule (montrée à la vérification)
                  "pc": "TEXT DEFAULT ''"},               # PC d'où la lecture est lancée (postes.py)
+    "dispo": {"boutique": "TEXT DEFAULT 'shein'"},      # shein / temu
     "avis_shein": {"pc": "TEXT DEFAULT ''"},            # PC d'où les photos d'avis sont demandées (postes.py)
 }
 COLONNES_AJOUTEES["comptes"].update({

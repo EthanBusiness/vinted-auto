@@ -958,7 +958,7 @@ def r_a_lire(h):
     if h.headers.get("X-Vinted-Extension"):
         ventes.LECTURE_CAT["vu"] = time.time()
         if auto and not produits and not atelier.lecture_ailleurs(pc):
-            produits = ventes.categories_a_lire() or dispo.a_lire()
+            produits = ventes.categories_a_lire() or dispo.a_lire(h.headers["X-Vinted-Extension"])
     # En-tête de l'extension 3.8 ou plus, quand elle est libre. Jamais l'employée : ce sont les achats d'Ethan.
     achats = bool(auto and not produits and h.headers.get("X-Vinted-Achats") and h.role() == "admin" and compta.achats_a_relire_auto())
     # Étapes des ventes dans Scalency (onglet Envoi) : dans la session d'Ethan, jamais l'employée
@@ -976,9 +976,10 @@ def r_pc_auto(h):
 
 
 def r_categorie_lue(h, gid):
-    """Fiche ouverte en arrière-plan : elle donne à la fois la catégorie (Best-sellers) et le stock (Stock Shein)."""
+    """Fiche ouverte en arrière-plan : elle donne à la fois la catégorie (Best-sellers) et le stock (onglet Stock)."""
     d = json.loads(h.corps(4 * 1024 * 1024).decode("utf-8") or "{}")
-    ventes.recevoir_categorie(gid, d)
+    if dispo.boutique_de(gid) == "shein":            # les catégories des best-sellers n'existent que chez Shein
+        ventes.recevoir_categorie(gid, d)
     dispo.recevoir(gid, d)
     h.json({"ok": True})
 
@@ -1581,7 +1582,7 @@ equipe.json_annonce = json_annonce
 ROUTES += compta.ROUTES   # onglet « Comptabilité » : Ethan seul
 ROUTES += panier.ROUTES   # onglet « À acheter » : Ethan seul
 ROUTES += envoi.ROUTES    # onglet « Envoi » : Ethan seul
-ROUTES += dispo.ROUTES    # onglet « Stock Shein » : Ethan seul
+ROUTES += dispo.ROUTES    # onglet « Stock » : Ethan seul
 ROUTES += avis.ROUTES     # photos des avis Shein (choix des photos de référence)
 ROUTES += modifier.ROUTES # onglet « Articles », vue « Sur Vinted » : annonces en ligne et leur modification
 ROUTES += averifier.ROUTES # onglet « Articles », vue « À vérifier » : les annonces gardées après le tri d'Ethan
