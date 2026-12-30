@@ -30,10 +30,12 @@ function pageAVerifier() {
       '<div style="min-width:0"><div class="t">' + esc(v.titre) + '</div><div class="m"><b>' + euros(v.prix) + "</b> · " + esc(l.compte) + " · " + v.vues + L(" vues", " views") + " · " + v.favoris + L(" favoris", " favourites") + "</div>" +
       '<div class="m">' + (l.validee_le ? '<span class="badge b-ok">' + L("Validée", "Approved") + "</span> " : "") + (l.categorie ? '<span class="badge">' + esc(l.categorie) + "</span> " : "") + (v.sku ? '<span class="sku">' + esc(v.sku) + "</span>" : '<span class="aide">' + L("SKU inconnu", "SKU unknown") + "</span>") +
       (enModif ? ' · <span class="badge b-modif">' + L("modification en cours", "edit in progress") + "</span>" : "") + (l.souci ? ' · <span class="badge b-modif">' + souci(l) + "</span>" : "") + "</div>" +
+      (l.depart ? '<div class="m"><span class="badge ' + (l.depart === "ouvrir" ? "b-modif" : "b-ok") + '">' + ({ prete: L("Prête à repartir", "Ready to go"), compte: L("Prête, compte bloqué pour l'instant", "Ready, account blocked for now"), partie: L("Déjà repartie ou en route", "Already sent or on its way") }[l.depart] || L("À ouvrir dans « Modifier »", "To open in “Edit”")) + "</span>" + (l.manque ? " " + esc(l.manque) : "") + "</div>" : "") +
       (l.info ? '<div class="m">' + esc(l.info) + "</div>" : "") + (l.note ? '<div class="m">' + esc(l.note) + "</div>" : "") + '<div class="zone"></div></div>' +
-      '<div class="ligne">' + (a ? '<button class="petit" data-modifier>' + (enModif ? L("Reprendre", "Resume") : L("Modifier", "Edit")) + '</button><button class="petit" data-prix>' + L("Prix", "Price") + "</button>" : "") +
+      '<div class="ligne">' + (a ? '<button class="petit" data-modifier>' + (enModif ? L("Reprendre", "Resume") : L("Modifier", "Edit")) + '</button>' + (a.etat === "supprimee" ? "" : '<button class="petit" data-prix>' + L("Prix", "Price") + "</button>") : "") +
       '<button class="petit' + (l.validee_le ? "" : " principal") + '" data-valider>' + (l.validee_le ? L("Remettre à vérifier", "Put back to check") : L("Valider", "Approve")) + "</button></div></div>";
   }
+  function nb(etats) { return lignes.filter(function (l) { return l.validee_le && etats.indexOf(l.depart) >= 0; }).length; }
   function dessiner() {
     if (!$("#listeA")) return;
     var faites = lignes.filter(function (l) { return l.validee_le; }).length, res = choisies();
@@ -41,7 +43,7 @@ function pageAVerifier() {
       return '<button class="puce' + (FA.voir === x[0] ? " actif" : "") + '" data-voir="' + x[0] + '">' + x[1] + ' <span class="n">' + x[2] + "</span></button>";
     }).join("");
     $$("[data-voir]").forEach(function (b) { b.onclick = function () { FA.voir = b.dataset.voir; montrees = NB_VUES; dessiner(); }; });
-    $("#toutA").innerHTML = FA.voir === "validees" && faites ? '<div class="ligne" style="margin:0 0 12px"><button class="principal" id="envoyerA"' + (envoi ? " disabled" : "") + ">" + (envoi ? L("Envoi en cours…", "Sending…") : L("Remettre les validées sur Vinted", "Put approved ones back on Vinted")) + "</button></div>" : "";
+    $("#toutA").innerHTML = FA.voir === "validees" && faites ? '<div class="ligne" style="margin:0 0 12px"><button class="principal" id="envoyerA"' + (envoi ? " disabled" : "") + ">" + (envoi ? L("Envoi en cours…", "Sending…") : L("Remettre les validées sur Vinted", "Put approved ones back on Vinted")) + '</button><span class="aide">' + nb(["prete", "compte"]) + L(" prêtes · ", " ready · ") + nb(["ouvrir"]) + L(" à ouvrir dans « Modifier » · ", " to open in “Edit” · ") + nb(["partie"]) + L(" déjà reparties", " already sent") + "</span></div>" : "";
     if ($("#envoyerA")) $("#envoyerA").onclick = toutEnvoyer;
     $("#listeA").innerHTML = res.length ? res.slice(0, montrees).map(ligne).join("") + (res.length > montrees ? '<p style="text-align:center"><button id="suiteA">' + L("Afficher la suite", "Show more") + " (" + (res.length - montrees) + ")</button></p>" : "") :
       '<p class="vide">' + (faites === lignes.length && FA.voir === "reste" ? L("Tout est vérifié ✔", "Everything is checked ✔") : L("Aucune annonce ne correspond.", "No listing matches.")) + "</p>";
@@ -51,11 +53,11 @@ function pageAVerifier() {
       if (a) {
         var ouvrir = function () { ouvrirModification(a.id, $("[data-modifier]", el), zone); };
         $("[data-modifier]", el).onclick = ouvrir; $("img, .vignette", el).onclick = ouvrir; $(".t", el).onclick = ouvrir;
-        $("[data-prix]", el).onclick = function () { formulairePrix(a, zone, dessiner); };
+        if ($("[data-prix]", el)) $("[data-prix]", el).onclick = function () { formulairePrix(a, zone, dessiner); };
       }
       $("[data-valider]", el).onclick = function () {
         var b = this, validee = !l.validee_le; b.disabled = true;
-        api("POST", "/api/a-verifier/" + l.id + "/valider", { validee: validee }).then(function () { l.validee_le = validee ? Date.now() / 1000 : 0; signature = ""; dessiner(); }).catch(function (e) { toast(e.message, 6000); b.disabled = false; });
+        api("POST", "/api/a-verifier/" + l.id + "/valider", { validee: validee }).then(function () { l.validee_le = validee ? Date.now() / 1000 : 0; l.depart = ""; signature = ""; dessiner(); charger(); }).catch(function (e) { toast(e.message, 6000); b.disabled = false; });
       };
     });
   }
@@ -66,11 +68,11 @@ function pageAVerifier() {
       var raisons = {}; p.bloquees.forEach(function (x) { var c = x.compte + " : " + x.raison; raisons[c] = (raisons[c] || 0) + 1; });
       var reste = Object.keys(raisons).map(function (c) { return "- " + raisons[c] + " × " + c; }).slice(0, 12).join("\n");
       var bilan = (p.bloquees.length ? "\n\n" + p.bloquees.length + L(" pas prête(s), elles restent ici :\n", " not ready, they stay here:\n") + reste : "") +
-        (p.rien ? "\n\n" + p.rien + L(" sans changement à envoyer, ou déjà parties.", " with nothing to send, or already sent.") : "");
+        (p.parties ? "\n\n" + p.parties + L(" déjà reparties ou en route : elles ne partent pas deux fois.", " already sent or on their way: they never go twice.") : "");
       fini();
       if (!p.remplacer.length) return alert(L("Rien à envoyer pour l'instant.", "Nothing to send for now.") + bilan);
       if (!confirm(L("Remettre les annonces validées sur Vinted ?", "Put the approved listings back on Vinted?") + "\n" +
-        "\n" + p.remplacer.length + L(" remplacée(s) : la nouvelle est publiée, puis l'ancienne supprimée. Ses vues et favoris sont perdus.", " replaced: the new one is posted, then the old one deleted. Its views and favourites are lost.") + bilan)) return;
+        "\n" + p.remplacer.length + L(" nouvelle(s) annonce(s), modifiées ou non. L'ancienne est supprimée ensuite si elle est encore sur Vinted. Vues et favoris sont perdus.", " new listing(s), edited or not. The old one is then deleted if it is still on Vinted. Views and favourites are lost.") + bilan)) return;
       b.disabled = true;
       return api("POST", "/api/a-verifier/envoi", { ids: p.remplacer.map(function (x) { return x.id; }) }).then(function () {
         toast(L("C'est parti. Les annonces partent peu à peu, compte par compte.", "On its way. Listings go out gradually, account by account."), 7000); enCours = true; charger();
@@ -100,6 +102,7 @@ function pageAVerifier() {
         cadre(); dessiner();
       }
       if ($("#infoA")) $("#infoA").innerHTML = L("Valider coche l'annonce ici, rien ne part sur Vinted.", "Approving only ticks the listing here, nothing is sent to Vinted.") +
+        " " + L("Copies gardées ici : ", "Copies kept here: ") + L("photos de ", "photos of ") + r.copies.validees.photos + L(" validées sur ", " approved out of ") + r.copies.validees.total + ", " + r.copies.photos + L(" annonces sur ", " listings out of ") + r.copies.total + L(" en tout.", " in all.") +
         (r.en_cours ? " <b>" + L("Lecture en cours", "Reading") + (r.progression ? " : " + esc(r.progression) : "") + "…</b>" : "") + (r.erreur ? ' <span class="erreur">' + esc(r.erreur) + "</span>" : "");
     }).catch(function (e) { if ($("#corpsA") && !lignes.length) $("#corpsA").innerHTML = '<p class="erreur">' + esc(e.message) + "</p>"; });
   }

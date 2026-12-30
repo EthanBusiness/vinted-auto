@@ -203,6 +203,11 @@ def boucle_ventes(stop: threading.Event, intervalle=600):
             modifier.rafraichir(modifier.FRAIS)
         except Exception as e:  # noqa
             atelier.log_erreur("lecture des annonces sur Vinted", e)
+        try:
+            averifier.liste()                    # rapproche les annonces du fichier, puis garde une copie de ce qui manque
+            averifier.sauvegarder_si_besoin()
+        except Exception as e:  # noqa
+            atelier.log_erreur("copie des annonces à vérifier", e)
 
 
 # ------------------------------------------------------------------ serveur HTTP

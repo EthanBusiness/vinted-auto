@@ -2566,7 +2566,7 @@ def doublon(a: dict, p: dict, cache: dict):
                 skus.append((str(it.get("id")), it["sku"]))
         for j in scalency.demandes_actives(cle):
             s = (j.get("refs") or {}).get("sku")
-            if s:
+            if s and j.get("type") != "delete":      # une suppression en attente porte le SKU de l'annonce qui s'en va
                 skus.append(("", s))
         cache[cle] = skus
     if any(s == sku and not (remplacee and i == remplacee) for i, s in cache[cle]):
